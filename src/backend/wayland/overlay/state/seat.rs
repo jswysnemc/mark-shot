@@ -28,8 +28,7 @@ impl SeatHandler for OverlayState {
                 let Ok(pointer) = self.seat.get_pointer(qh, &seat) else {
                     return;
                 };
-                let device = self.cursor_shape_manager.get_shape_device(&pointer, qh);
-                self.cursor_shape_device = Some(device);
+                self.cursor_shape_device = self.cursor_shape_manager.as_ref().map(|manager| manager.get_shape_device(&pointer, qh));
             }
             Capability::Keyboard => {
                 // Initialize keyboard
