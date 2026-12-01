@@ -1,12 +1,14 @@
 //! 【门户录制】【授权绑定】自己持有授权会话与持续 PipeWire，不把来源选择交给外部录制器
 
+mod token;
+
 use super::{
     Frame, Source, Step,
     pipewire::{Input, Stream},
 };
 use crate::{features::recording::Target, types::Output};
 use ashpd::desktop::{
-    Session,
+    PersistMode, Session,
     screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType},
 };
 use std::sync::{
@@ -60,6 +62,13 @@ impl Capture {
             None
         };
         let closed = Arc::new(AtomicBool::new(false));
+        let token_key = output
+            .info
+            .name
+            .clone()
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| target.display.clone());
+        let saved_token = token::read(&token_key);
         let (session, stream, monitor) = runtime.block_on(async {
             // 1. 【门户录制】【独立连接】每次录制持有自己的总线连接，结束后不会遗留绑定旧运行时的全局连接
             let connection = zbus::Connection::session()
@@ -96,7 +105,9 @@ impl Capture {
                                 CursorMode::Embedded
                             } else {
                                 CursorMode::Hidden
-                            }),
+                            })
+                            .set_restore_token(saved_token.as_deref())
+                            .set_persist_mode(PersistMode::ExplicitlyRevoked),
                     )
                     .await
                     .map_err(|e| e.to_string())?
@@ -112,13 +123,23 @@ impl Capture {
                     return Err("请选择一个录制来源 / Select one recording source".into());
                 }
                 let source = &response.streams()[0];
-                verify_source(
+                if let Err(error) = verify_source(
                     target,
                     &output,
                     source.position(),
                     source.size(),
                     expected_size,
-                )?;
+                ) {
+                    // 【门户录制】【失效授权】恢复的授权指向其它来源时丢弃，下次重新询问
+                    if saved_token.is_some() {
+                        token::forget(&token_key);
+                    }
+                    return Err(error);
+                }
+                // 【门户录制】【保存授权】门户每次返回新的单次恢复令牌，按显示器保存供下次免确认
+                if let Some(restore_token) = response.restore_token() {
+                    token::write(&token_key, restore_token);
+                }
                 let fd = portal
                     .open_pipe_wire_remote(&session, Default::default())
                     .await
