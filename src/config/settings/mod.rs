@@ -64,6 +64,13 @@ impl Entry {
                     "No output action"
                 }
             }
+            ("ocr", "engine", "deepseek") => {
+                if chinese {
+                    "DeepSeek 云端 OCR"
+                } else {
+                    "DeepSeek OCR"
+                }
+            }
             ("ocr", "engine", "system") => {
                 if chinese {
                     "Windows 系统 OCR"

@@ -41,8 +41,14 @@ fn request(image: OcrImage, source: Source, cancel: &AtomicBool) -> AppResult<Oc
     let mut output = tempfile::tempfile()?;
     let mut command = Command::new(std::env::current_exe()?);
     command.arg(WORKER_ARG);
-    if matches!(source, Source::System) {
-        command.arg("--system-ocr");
+    match source {
+        Source::System => {
+            command.arg("--system-ocr");
+        }
+        Source::Deepseek => {
+            command.arg("--deepseek-ocr");
+        }
+        Source::Paddle(_) => {}
     }
     crate::config::pass_to(&mut command);
     #[cfg(target_os = "linux")]
@@ -113,13 +119,16 @@ fn request(image: OcrImage, source: Source, cancel: &AtomicBool) -> AppResult<Oc
 /// 【识别任务】【识别进程入口】args 为空或指定系统引擎；读取一次任务并返回有界结果帧，不创建窗口
 pub fn cli(args: &[String]) -> AppResult {
     let system = args.len() == 1 && args[0] == "--system-ocr";
-    if !args.is_empty() && !system {
-        return Err("recognition worker accepts only --system-ocr".into());
+    let deepseek = args.len() == 1 && args[0] == "--deepseek-ocr";
+    if !args.is_empty() && !system && !deepseek {
+        return Err("recognition worker accepts only --system-ocr or --deepseek-ocr".into());
     }
     let result = (|| {
         let mut input = std::io::stdin().lock();
         let source = if system {
             Source::System
+        } else if deepseek {
+            Source::Deepseek
         } else {
             let Request::Load(files) = protocol::read_request(&mut input)? else {
                 return Err("recognition worker expected model files".into());

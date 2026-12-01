@@ -39,6 +39,7 @@ pub mod daemon;
 #[path = "ocr/daemon_windows.rs"]
 pub mod daemon;
 pub mod dawn;
+pub mod deepseek;
 pub mod download;
 pub mod draw;
 pub mod engine_choice;

@@ -4,8 +4,8 @@
 
 ## Text recognition
 
-Mark Shot recognizes text locally with PP-OCRv5 models running on ONNX Runtime. No image leaves
-your machine, and no Python or external OCR program is involved. Ordinary screenshots never load
+By default Mark Shot recognizes text locally with PP-OCRv5 models running on ONNX Runtime. With
+the local engine no image leaves your machine, and no Python or external OCR program is involved. Ordinary screenshots never load
 the models.
 
 ### First use
@@ -90,6 +90,28 @@ an explicit **Windows OCR** choice using installed system OCR language packs. Ex
 The system engine reuses its recognizer and enlarges small text regions. Recognition is cancelled
 after fifteen seconds with guidance to use local models. System language packs and the WinRT
 service still affect recognition quality.
+
+### DeepSeek OCR API
+
+Recognition can also be delegated to the DeepSeek OCR API instead of the local models:
+
+```toml
+[ocr]
+engine = "deepseek"
+
+[ocr.deepseek]
+api_key = ""                                      # or MARK_SHOT_DEEPSEEK_API_KEY
+endpoint = "https://api.deepseek.com/v1/tools/ocr"
+purpose = "rich_layout_recognition"
+```
+
+The service returns each page as `<|ref|>`/`<|box|>` marked text with boxes normalized to 0–1000,
+which Mark Shot maps back onto the capture. Boxes are block level, so every block is split into one
+selectable row per text line. Unlike local recognition, each scan uploads the cropped region and is
+billed per page by the service. If the layout pass finds no text on a screenshot, Mark Shot retries
+with `text_recognition` and lays the plain text rows evenly over the region, which costs a second
+page. Without an API key the engine reports an error instead of silently falling back to the local
+models.
 
 ## Translation
 

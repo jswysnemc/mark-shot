@@ -80,6 +80,25 @@ daemon_idle_secs = 900    # 设为 0 时常驻进程不退出
 系统引擎复用识别对象，小型文字选区会适度放大。系统识别超过十五秒会取消并提示切换本地模型；
 缺少语言包时会显示安装指引。系统语言包和 WinRT 服务状态仍会影响识别效果。
 
+### DeepSeek OCR API
+
+也可以把识别交给 DeepSeek OCR 接口，而不使用本地模型：
+
+```toml
+[ocr]
+engine = "deepseek"
+
+[ocr.deepseek]
+api_key = ""                                      # 或使用 MARK_SHOT_DEEPSEEK_API_KEY
+endpoint = "https://api.deepseek.com/v1/tools/ocr"
+purpose = "rich_layout_recognition"
+```
+
+接口按页返回带 `<|ref|>`/`<|box|>` 标记的文本，坐标归一化到 0–1000，Mark Shot 会按原图尺寸映射回截图；
+区块框会按文字行数切成可逐行选择的区域。与本地识别不同，每次识别都会上传裁剪后的区域，并按页计费。
+如果排版识别在截图里找不到文字，会再用 `text_recognition` 识别一次，把纯文本行按等高铺在区域上，
+这一路会多消耗一页。未配置 API Key 时该引擎直接报错，不会静默回退到本地模型。
+
 ## 翻译
 
 翻译有三个入口：编辑器中的翻译按钮，用于翻译选区内的文字；文字识别结果窗口；贴图的右键菜单。

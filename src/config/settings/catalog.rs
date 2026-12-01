@@ -529,6 +529,7 @@ pub fn value_label(value: &str, chinese: bool) -> &str {
         "on-demand" => "按需启动",
         "ask" => "首次使用时选择",
         "paddle" => "本地模型 OCR",
+        "deepseek" => "DeepSeek 云端 OCR",
         "daemon" => "常驻后台",
         "selection" => "选区",
         "pick" => "选择标注",
