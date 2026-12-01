@@ -84,6 +84,20 @@ impl Entry {
                     "No output action"
                 }
             }
+            ("ocr", "engine", "paddle") => {
+                if chinese {
+                    "本地模型 OCR"
+                } else {
+                    "Local model OCR"
+                }
+            }
+            ("ocr", "engine", "ask") => {
+                if chinese {
+                    "首次使用时选择"
+                } else {
+                    "Ask on first use"
+                }
+            }
             ("ocr", "engine", "deepseek") => {
                 if chinese {
                     "DeepSeek 云端 OCR"
