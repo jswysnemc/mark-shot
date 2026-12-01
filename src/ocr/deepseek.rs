@@ -66,8 +66,8 @@ impl OcrBackend for Backend {
             .iter()
             .flat_map(|page| parse_page(page, image.width, image.height, image.origin))
             .collect();
-        // 1. 【识别引擎】【纯文本回退】画面不是文档排版时接口可能只返回 image 标记，改用纯文本识别保证有文字可用
-        if lines.is_empty() {
+        // 1. 【识别引擎】【纯文本回退】画面不是文档排版时接口可能只返回 image 标记，或把界面元素拆成大量重复短块
+        if lines.is_empty() || degenerate(&lines) {
             let pages = if self.purpose == "text_recognition" {
                 pages
             } else {
@@ -257,6 +257,26 @@ fn union(boxes: &[Rect]) -> Option<Rect> {
         bottom = bottom.max(bounds.bottom());
     }
     Rect::from_ltrb(left, top, right, bottom)
+}
+
+/// 【识别引擎】【排版异常】按识别结果判断是否被拆成大量重复短块，返回是否需要改用纯文本识别
+fn degenerate(lines: &[OcrLine]) -> bool {
+    if lines.len() > 200 {
+        return true;
+    }
+    if lines.len() < 8 {
+        return false;
+    }
+    let mut counts = std::collections::HashMap::new();
+    for line in lines {
+        let text = line.text.trim();
+        if text.chars().count() <= 3 {
+            *counts.entry(text).or_insert(0usize) += 1;
+        }
+    }
+    counts
+        .values()
+        .any(|count| *count >= 20 && *count * 8 >= lines.len())
 }
 
 /// 【识别引擎】【纯文本成行】按每页文字与图像尺寸返回等高的可选行，缺少坐标时保证文字仍可选择

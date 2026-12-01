@@ -261,3 +261,25 @@ fn falls_back_to_plain_text_when_grounding_returns_nothing() {
     assert!(purposes[0].contains(PURPOSE));
     assert!(purposes[1].contains("text_recognition"));
 }
+
+/// 【识别引擎】【异常排版】无参数，验证过多文本行或重复短块会触发纯文本回退，正常结果不触发
+#[test]
+fn degenerate_layouts_fall_back_to_plain_text() {
+    let line = |text: &str| OcrLine {
+        text: text.to_string(),
+        bounds: Rect::from_ltrb(0.0, 0.0, 100.0, 10.0).unwrap(),
+        char_x: vec![0.0, 100.0],
+    };
+    let many: Vec<_> = (0..201).map(|index| line(&format!("行 {index}"))).collect();
+    assert!(degenerate(&many));
+
+    let mut repeated: Vec<_> = (0..30).map(|_| line("sh")).collect();
+    repeated.extend((0..10).map(|index| line(&format!("命令 {index}"))));
+    assert!(degenerate(&repeated));
+
+    let normal: Vec<_> = (0..17)
+        .map(|index| line(&format!("> Bash · 第 {index} 行")))
+        .collect();
+    assert!(!degenerate(&normal));
+    assert!(!degenerate(&[line("sh"), line("copy")]));
+}

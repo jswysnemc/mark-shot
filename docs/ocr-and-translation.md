@@ -109,9 +109,9 @@ purpose = "rich_layout_recognition"
 The service returns each page as `<|ref|>`/`<|box|>` marked text with boxes normalized to 0–1000,
 which Mark Shot maps back onto the capture. Boxes are block level, so every block is split into one
 selectable row per text line. Unlike local recognition, each scan uploads the cropped region and is
-billed per page by the service. If the layout pass finds no text on a screenshot, Mark Shot retries
-with `text_recognition` and lays the plain text rows evenly over the region, which costs a second
-page. Without an API key the engine reports an error instead of silently falling back to the local
+billed per page by the service. If the layout pass finds no text, or splits a UI screenshot into hundreds of repeated fragments,
+Mark Shot retries with `text_recognition` and lays the plain text rows evenly over the region, which
+costs a second page. Without an API key the engine reports an error instead of silently falling back to the local
 models.
 
 ## Translation
