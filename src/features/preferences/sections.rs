@@ -23,8 +23,8 @@ pub(super) fn description(page: Page, chinese: bool) -> &'static str {
             "Click a shortcut to record; conflicting bindings are checked",
         ),
         Page::Ocr => (
-            "选择识别引擎与运行方式；识别资源按需下载",
-            "Choose an OCR engine; resources are installed on demand",
+            "本地模型或云端接口；选项随所选引擎变化",
+            "Local models or a cloud API; options follow the selected engine",
         ),
         Page::Translation => (
             "选择翻译服务，分别保存接口、模型与请求选项",
@@ -80,6 +80,18 @@ pub(super) fn group(entry: &Entry) -> (u8, &'static str, &'static str) {
             (2, "标注与编辑", "Annotation and editing")
         }
         Page::Keys => (1, "编辑器快捷键", "Editor shortcuts"),
+        Page::Ocr if entry.key.starts_with("deepseek.") => (2, "云端识别", "Cloud recognition"),
+        Page::Ocr
+            if matches!(
+                entry.key,
+                "mode" | "download_mirror" | "device" | "resources"
+            ) =>
+        {
+            (1, "本地模型", "Local models")
+        }
+        Page::Ocr if entry.key == "result_panel" || entry.section == "ocr_result_window" => {
+            (3, "识别结果", "Recognition results")
+        }
         Page::Ocr => (0, "识别引擎", "Recognition engine"),
         Page::Advanced if entry.section == "log" => (1, "诊断日志", "Diagnostics"),
         Page::Advanced if entry.section == "about" => (2, "应用信息", "Application"),

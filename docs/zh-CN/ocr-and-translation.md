@@ -82,7 +82,8 @@ daemon_idle_secs = 900    # 设为 0 时常驻进程不退出
 
 ### DeepSeek OCR API
 
-也可以把识别交给 DeepSeek OCR 接口，而不使用本地模型：
+也可以把识别交给 DeepSeek OCR 接口，而不使用本地模型。在**设置 → OCR** 里切换引擎，
+页面会按所选引擎显示云端字段或本地模型选项。
 
 ```toml
 [ocr]

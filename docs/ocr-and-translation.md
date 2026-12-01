@@ -93,7 +93,8 @@ service still affect recognition quality.
 
 ### DeepSeek OCR API
 
-Recognition can also be delegated to the DeepSeek OCR API instead of the local models:
+Recognition can also be delegated to the DeepSeek OCR API instead of the local models. Pick the
+engine in **Settings → OCR**; the page shows the cloud fields or the local model fields to match.
 
 ```toml
 [ocr]
