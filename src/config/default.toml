@@ -245,7 +245,7 @@ main = [
     "magnifier", "ruler", "laser", "eyedropper", "recording", "separator", "clear", "undo", "redo",
 ]
 actions = [
-"scope", "separator", "open_with", "extensions", "scroll", "pin", "ocr", "ocr_copy", "scan_code", "translate",
+"scope", "separator", "open_with", "extensions", "scroll", "pin", "ocr", "scan_code", "translate",
     "separator", "copy", "save_as", "upload", "separator", "settings", "separator", "cancel",
 ]
 main_vertical = false
@@ -651,6 +651,14 @@ min_region = 16.0
 # handle visually identical Cyrillic/Greek letters in Latin words
 # not sure why would it be disabled, aside from testing of course
 lookalikes = true
+
+[ocr.deepseek]
+# 【云端识别】【接口密钥】配合 engine = "deepseek" 使用；也可设置 MARK_SHOT_DEEPSEEK_API_KEY
+api_key = ""
+# 【云端识别】【接口地址】留空使用 DeepSeek 官方 OCR 接口
+endpoint = "https://api.deepseek.com/v1/tools/ocr"
+# 【云端识别】【识别方式】rich_layout_recognition 返回文字坐标；text_recognition 只返回纯文本
+purpose = "rich_layout_recognition"
 
 [ocr.look]
 region_shade = "#10161760"
