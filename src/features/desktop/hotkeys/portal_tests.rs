@@ -119,3 +119,18 @@ fn has_registered_shortcuts_accepts_existing_ids_even_when_unbound() {
     both.extend(shortcuts("active-window", ""));
     assert!(has_registered_shortcuts(&both, true));
 }
+
+/// 【全局快捷键测试】【重绑判断】无参数，验证门户 v2 每次会话都重新绑定，v1 只在登记缺失时补绑
+#[test]
+fn portal_v2_rebinds_every_session_and_v1_only_when_the_registration_is_missing() {
+    let bound = shortcuts("screenshot", "Alt+1");
+    assert!(should_rebind(2, &bound, false));
+    assert!(!should_rebind(1, &bound, false));
+    assert!(should_rebind(1, &[], false));
+
+    let mut both = shortcuts("screenshot", "Alt+1");
+    both.extend(shortcuts("active-window", "Alt+Print"));
+    assert!(should_rebind(2, &both, true));
+    assert!(!should_rebind(1, &both, true));
+    assert!(should_rebind(1, &bound, true));
+}

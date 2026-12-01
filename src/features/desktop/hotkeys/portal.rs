@@ -57,6 +57,13 @@ fn has_all_bindings(shortcuts: &[Shortcut], require_window: bool) -> bool {
     has("screenshot") && (!require_window || has("active-window"))
 }
 
+/// 【全局快捷键】【重绑判断】按门户版本、已有登记与窗口需求判断本次会话是否需要重新绑定，返回是否绑定
+fn should_rebind(version: u32, shortcuts: &[Shortcut], require_window: bool) -> bool {
+    // 【会话激活】ListShortcuts 只回报持久化配置，桌面要靠本次会话的 BindShortcuts 才会激活动作并抓取按键；
+    // 门户 v2 对已登记的标识不再弹窗，因此每次都重新绑定；v1（Plasma 6.3 等）每次绑定都会打开系统设置，只在登记缺失时补绑
+    version >= 2 || !has_registered_shortcuts(shortcuts, require_window)
+}
+
 /// 【全局快捷键】【动作路由】按 id 返回截图动作，忽略其他门户快捷键，不创建界面
 fn action(id: &str) -> Option<Action> {
     match id {
@@ -113,7 +120,7 @@ pub(super) async fn run(
         let mut changed = portal.receive_shortcuts_changed().await?;
         let mut closed = session.receive_closed().await?;
         let require_window = window_shortcut.is_some();
-        // 1. 【全局快捷键】【已有绑定优先】先用 ListShortcuts 核对已有登记，避免 Plasma 6.3 等门户在 BindShortcuts 时反复弹出系统设置
+        // 1. 【全局快捷键】【已有绑定】先用 ListShortcuts 读取持久化登记，只是配置快照，不代表本次会话已抓取按键
         let existing = match portal.list_shortcuts(&session, Default::default()).await {
             Ok(request) => match request.response() {
                 Ok(listed) => listed.shortcuts().to_vec(),
@@ -127,7 +134,9 @@ pub(super) async fn run(
                 Vec::new()
             }
         };
-        let bound_shortcuts = if has_registered_shortcuts(&existing, require_window) {
+        // 2. 【全局快捷键】【会话激活】按门户版本决定是否重新绑定，避免快捷键停留在"已注册但不响应"的状态
+        let rebind = should_rebind(portal.version(), &existing, require_window);
+        let bound_shortcuts = if !rebind {
             existing
         } else {
             let preferred = trigger(shortcut)?;
@@ -144,7 +153,7 @@ pub(super) async fn run(
                 .bind_shortcuts(&session, &requested, None, Default::default())
                 .await?
                 .response()?;
-            // 2. 【全局快捷键】【绑定补查】部分桌面门户的 BindShortcuts 响应不完整，缺失时用 ListShortcuts 核对真实绑定
+            // 3. 【全局快捷键】【绑定补查】部分桌面门户的 BindShortcuts 响应不完整，缺失时用 ListShortcuts 核对真实绑定
             if has_all_bindings(response.shortcuts(), require_window) {
                 response.shortcuts().to_vec()
             } else {
@@ -160,7 +169,7 @@ pub(super) async fn run(
                 }
             }
         };
-        // 3. 【全局快捷键】【非侵入汇报】仅汇报实际绑定状态，后台启动不主动弹出系统快捷键设置窗口打扰用户
+        // 4. 【全局快捷键】【非侵入汇报】仅汇报实际绑定状态，后台启动不主动弹出系统快捷键设置窗口打扰用户
         report_binding(&bound_shortcuts, reporter);
         if require_window {
             report_window_binding(&bound_shortcuts, reporter);
