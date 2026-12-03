@@ -38,9 +38,9 @@ pub fn draw(p: &mut Painter, panel: &ModelPopover) {
                     "Local model OCR (recommended)"
                 },
                 if chinese {
-                    "手动下载推理库和语言模型"
+                    "内置 MNN 引擎，按需下载语言模型"
                 } else {
-                    "Download runtime and language model manually"
+                    "Built-in MNN runtime; download language model on demand"
                 },
                 panel.setup.engine == Engine::Paddle,
             ),
