@@ -23,14 +23,16 @@ fn load(path: &Path) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
-/// 【门户录制】【写入文件】保存令牌表，失败只记录日志
+/// 【门户录制】【写入文件】先写同目录临时文件再原子重命名，避免中断破坏其他显示器的令牌，失败只记录日志
 fn save(path: &Path, tokens: &BTreeMap<String, String>) {
     let written = path
         .parent()
         .map_or(Ok(()), fs::create_dir_all)
         .and_then(|()| {
             let text = serde_json::to_string_pretty(tokens).map_err(std::io::Error::other)?;
-            fs::write(path, text)
+            let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+            fs::write(&tmp, text)?;
+            fs::rename(&tmp, path)
         });
     if let Err(e) = written {
         log::error!("【门户录制】【令牌保存】{}: {e}", path.display());
