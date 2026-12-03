@@ -105,7 +105,8 @@ impl OverlayRunTime {
         let cursor_shape_manager =
             smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager::bind(
                 &globals, &qh,
-            ).ok();
+            )
+            .ok();
 
         let pool = crate::backend::wayland::utils::shm_pool::SlotPool::new(256 * 1024, &shm)?;
 
@@ -171,7 +172,9 @@ impl OverlayState {
         xdg_shell: smithay_client_toolkit::shell::xdg::XdgShell,
         registry_state: smithay_client_toolkit::registry::RegistryState,
         output_state: smithay_client_toolkit::output::OutputState,
-        cursor_shape_manager: Option<smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager>,
+        cursor_shape_manager: Option<
+            smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager,
+        >,
         seat: smithay_client_toolkit::seat::SeatState,
         pool: crate::backend::wayland::utils::shm_pool::SlotPool,
         frac: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
