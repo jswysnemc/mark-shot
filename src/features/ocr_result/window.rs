@@ -386,6 +386,7 @@ impl ResultWindow {
                     && !table.table.rows.is_empty()
                 {
                     table.active = Some((0, 0));
+                    table.selection_anchor = Some((0, 0));
                 }
                 self.preview.release();
                 self.status = None;

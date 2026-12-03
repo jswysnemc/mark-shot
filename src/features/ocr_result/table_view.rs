@@ -19,9 +19,19 @@ use crate::{
     ui::{controls, text_editor::TextEditor},
 };
 
+/// 【文字识别】【表格拖拽模式】区分单元格拖选、按整行拖选与按整列拖选
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DragMode {
+    Cells,
+    Rows,
+    Columns,
+}
+
 pub(super) struct TableView {
     pub table: Table,
     pub active: Option<(usize, usize)>,
+    pub selection_anchor: Option<(usize, usize)>,
+    pub(super) drag_mode: Option<DragMode>,
     pub editor: Option<TextEditor>,
     pub editor_offset: f32,
     pub scroll: (f32, f32),
@@ -47,6 +57,8 @@ impl TableView {
             header_fonts,
             header_cache: SwashCache::new(),
             active: None,
+            selection_anchor: None,
+            drag_mode: None,
             editor: None,
             editor_offset: 0.0,
             scroll: (0.0, 0.0),
@@ -54,6 +66,70 @@ impl TableView {
             bars: Interaction::default(),
             raster: None,
         }
+    }
+
+    /// 【文字识别】【选区边界】返回当前规范化矩形选区 ((起始行, 起始列), (结束行, 结束列))，无活动单元格返回空
+    pub fn selected_range(&self) -> Option<((usize, usize), (usize, usize))> {
+        let active = self.active?;
+        let anchor = self.selection_anchor.unwrap_or(active);
+        Some((
+            (active.0.min(anchor.0), active.1.min(anchor.1)),
+            (active.0.max(anchor.0), active.1.max(anchor.1)),
+        ))
+    }
+
+    /// 【文字识别】【选区子表】按当前矩形选区返回对应子表；若当前未选中多格且 require_multi 为真则返回空
+    pub fn selected_table(&self, require_multi: bool) -> Option<Table> {
+        let ((r0, c0), (r1, c1)) = self.selected_range()?;
+        if require_multi && r0 == r1 && c0 == c1 {
+            return None;
+        }
+        Some(self.table.slice(r0, r1, c0, c1))
+    }
+
+    /// 【文字识别】【表头命中】检测 position 是否命中表格角区、行号头或列号头，返回对应拖拽区域
+    pub(super) fn header_hit(&self, body: Rect, position: (f64, f64)) -> Option<(DragMode, usize)> {
+        let grid = self.grid(body);
+        let local = (
+            position.0 - f64::from(body.x()),
+            position.1 - f64::from(body.y()),
+        );
+        if contains(grid.corner, local) {
+            return Some((DragMode::Cells, usize::MAX));
+        }
+        if contains(grid.vertical_header, local) {
+            let row = self
+                .rows
+                .at(local.1 as f32 - grid.viewport.y() + self.scroll.1)?;
+            return Some((DragMode::Rows, row));
+        }
+        if contains(grid.horizontal_header, local) {
+            let column = grid.column_at(local.0 as f32 - grid.viewport.x() + self.scroll.0)?;
+            return Some((DragMode::Columns, column));
+        }
+        None
+    }
+
+    /// 【文字识别】【钳位单元格】拖拽超出数据区边界时按最近行列钳位，保证多行拖选过程不中断
+    pub(super) fn cell_clamped(&self, body: Rect, position: (f64, f64)) -> Option<(usize, usize)> {
+        let row_count = self.table.rows.len();
+        let col_count = self.table.columns();
+        if row_count == 0 || col_count == 0 {
+            return None;
+        }
+        let grid = self.grid(body);
+        let local_x = (position.0 - f64::from(body.x())) as f32;
+        let local_y = (position.1 - f64::from(body.y())) as f32;
+        let content_x = (local_x - grid.viewport.x() + self.scroll.0).max(0.0);
+        let content_y = (local_y - grid.viewport.y() + self.scroll.1).max(0.0);
+        let column = grid
+            .column_at(content_x)
+            .unwrap_or_else(|| col_count.saturating_sub(1));
+        let row = self
+            .rows
+            .at(content_y)
+            .unwrap_or_else(|| row_count.saturating_sub(1));
+        Some((row, column))
     }
 
     /// 【文字识别】【共享网格】按 body 返回表格本地网格，供绘制、滚动和编辑命中复用
@@ -153,6 +229,7 @@ impl TableView {
         {
             self.raster = Pixmap::new(width, height);
         }
+        let selection = self.selected_range();
         let Some(raster) = self.raster.as_mut() else {
             return;
         };
@@ -164,6 +241,7 @@ impl TableView {
             rows: &self.rows,
             grid: &grid,
             active: self.active,
+            selection,
             editing: self.editor.is_some(),
             scroll: self.scroll,
         };

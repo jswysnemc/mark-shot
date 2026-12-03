@@ -42,6 +42,18 @@ impl ResultWindow {
             && !input.mods.logo
             && input.key == Some(Key::Char('c'))
         {
+            if self.view == View::Table
+                && let Some(table) = &mut self.table
+            {
+                table.finish(true);
+                let sub = table.selected_table(true);
+                let text = super::export::text(
+                    sub.as_ref().unwrap_or(&table.table),
+                    super::export::Format::Tsv,
+                );
+                self.copy_pane_text(&text, super::feedback::Pane::Table);
+                return WindowAction::Redraw;
+            }
             let translation = self.view == View::Text
                 && self.focus_target == super::control_input::FocusTarget::Translation
                 && self.translation.state.visible;
@@ -376,6 +388,9 @@ impl ResultWindow {
             } => {
                 let split = std::mem::take(&mut self.translation.splitter_drag);
                 self.dragging = false;
+                if let Some(table) = &mut self.table {
+                    table.drag_mode = None;
+                }
                 if self.preview.release() {
                     return WindowAction::Redraw;
                 }

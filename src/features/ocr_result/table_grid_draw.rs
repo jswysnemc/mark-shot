@@ -18,11 +18,21 @@ pub(super) struct DrawGrid<'a> {
     pub rows: &'a RowGeometry,
     pub grid: &'a Grid,
     pub active: Option<(usize, usize)>,
+    pub selection: Option<((usize, usize), (usize, usize))>,
     pub editing: bool,
     pub scroll: (f32, f32),
 }
 
 impl DrawGrid<'_> {
+    /// 【文字识别】【选中判断】判断单元格 (row, column) 是否落在当前单格或矩形多格选区内
+    fn is_selected(&self, row: usize, column: usize) -> bool {
+        if let Some(((r0, c0), (r1, c1))) = self.selection {
+            (r0..=r1).contains(&row) && (c0..=c1).contains(&column)
+        } else {
+            self.active == Some((row, column))
+        }
+    }
+
     /// 【文字识别】【单元格绘制】用 painter、colors 绘制可见单元格；表头、空白和滚动保留区不接收正文像素
     pub fn cells(&self, painter: &mut Painter<'_>, colors: Palette) {
         painter.clipped_scene(Some(self.grid.viewport), |painter| {
@@ -36,11 +46,12 @@ impl DrawGrid<'_> {
                     let y = self.grid.viewport.y() + self.rows.top(row) - self.scroll.1;
                     let height = self.rows.height(row);
                     let cell = Rect::from_xywh(x, y, width - 1.0, height - 1.0).unwrap();
-                    let selected = self.active == Some((row, column));
+                    let selected = self.is_selected(row, column);
+                    let is_active = self.active == Some((row, column));
                     if selected {
                         painter.fill_rounded(cell, 0.0, colors.accent);
                     }
-                    if !selected || !self.editing {
+                    if !is_active || !self.editing {
                         painter.clipped_scene(Some(cell), |painter| {
                             let text = controls::fit_label(
                                 painter,
@@ -88,7 +99,11 @@ impl DrawGrid<'_> {
                 let header =
                     Rect::from_xywh(x, 1.0, width, self.grid.horizontal_header.height()).unwrap();
                 painter.fill_rounded(header, 0.0, colors.alternate);
-                let weight = if self.active.is_some_and(|(_, current)| current == column) {
+                let col_selected = self
+                    .selection
+                    .is_some_and(|((_, c0), (_, c1))| (c0..=c1).contains(&column))
+                    || self.active.is_some_and(|(_, current)| current == column);
+                let weight = if col_selected {
                     cosmic_text::Weight::BOLD
                 } else {
                     cosmic_text::Weight::NORMAL
@@ -129,7 +144,11 @@ impl DrawGrid<'_> {
                 )
                 .unwrap();
                 painter.fill_rounded(header, 0.0, colors.alternate);
-                let weight = if self.active.is_some_and(|(current, _)| current == row) {
+                let row_selected = self
+                    .selection
+                    .is_some_and(|((r0, _), (r1, _))| (r0..=r1).contains(&row))
+                    || self.active.is_some_and(|(current, _)| current == row);
+                let weight = if row_selected {
                     cosmic_text::Weight::BOLD
                 } else {
                     cosmic_text::Weight::NORMAL

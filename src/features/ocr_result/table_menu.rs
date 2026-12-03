@@ -39,7 +39,7 @@ pub(super) fn open(state: &mut ResultWindow) -> WindowAction {
     action
 }
 
-/// 【文字识别】【表格格式交付】按 index 导出 state 表格全文，原生菜单销毁后复制，返回窗口动作；不改变原文
+/// 【文字识别】【表格格式交付】按 index 导出 state 当前选中多格或整张表格，原生菜单销毁后复制，返回窗口动作；不改变原文
 pub(super) fn activate(state: &mut ResultWindow, index: usize) -> WindowAction {
     let Some(format) = FORMATS.get(index) else {
         return WindowAction::None;
@@ -47,7 +47,8 @@ pub(super) fn activate(state: &mut ResultWindow, index: usize) -> WindowAction {
     let Some(table) = &state.table else {
         return WindowAction::None;
     };
-    let text = export::text(&table.table, *format);
+    let target = table.selected_table(true);
+    let text = export::text(target.as_ref().unwrap_or(&table.table), *format);
     state.copy_pane_text(&text, super::feedback::Pane::Table);
     WindowAction::Redraw
 }
