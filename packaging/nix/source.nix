@@ -7,7 +7,6 @@ let
     map (name: root + "/${name}") [
       "Cargo.toml"
       "Cargo.lock"
-      "build.rs"
       "rust-toolchain.toml"
       "LICENSE-MIT"
       "LICENSE-APACHE"

@@ -8,10 +8,10 @@ on:
         type: string
         default: ''
   pull_request:
-    paths: ['flake.nix', 'flake.lock', 'packaging/nix/**', 'packaging/desktop/**', 'Cargo.*', 'rust-toolchain.toml', 'build.rs', 'src/**', 'crates/**', 'assets/**', 'tests/**', 'scripts/media/**', 'scripts/packaging/**', 'scripts/ci-reference-fonts.py', 'release/about.toml', 'release/license-notices.hbs', '.github/workflows/nix-build.yml']
+    paths: ['flake.nix', 'flake.lock', 'packaging/nix/**', 'packaging/desktop/**', 'Cargo.*', 'rust-toolchain.toml', 'src/**', 'crates/**', 'assets/**', 'tests/**', 'scripts/media/**', 'scripts/packaging/**', 'scripts/ci-reference-fonts.py', 'release/about.toml', 'release/license-notices.hbs', '.github/workflows/nix-build.yml']
   push:
     branches: [main]
-    paths: ['flake.nix', 'flake.lock', 'packaging/nix/**', 'packaging/desktop/**', 'Cargo.*', 'rust-toolchain.toml', 'build.rs', 'src/**', 'crates/**', 'assets/**', 'tests/**', 'scripts/media/**', 'scripts/packaging/**', 'scripts/ci-reference-fonts.py', 'release/about.toml', 'release/license-notices.hbs', '.github/workflows/nix-build.yml']
+    paths: ['flake.nix', 'flake.lock', 'packaging/nix/**', 'packaging/desktop/**', 'Cargo.*', 'rust-toolchain.toml', 'src/**', 'crates/**', 'assets/**', 'tests/**', 'scripts/media/**', 'scripts/packaging/**', 'scripts/ci-reference-fonts.py', 'release/about.toml', 'release/license-notices.hbs', '.github/workflows/nix-build.yml']
 
 permissions:
   contents: read
