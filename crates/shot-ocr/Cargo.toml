@@ -1,0 +1,18 @@
+[package]
+name = "shot-ocr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+
+[features]
+default = []
+vulkan = ["mnn-runtime/vulkan"]
+opencl = ["mnn-runtime/opencl"]
+
+[dependencies]
+image = { version = "0.25.10", default-features = false }
+mnn-runtime = { version = "0.1.0", default-features = false, features = ["prebuilt", "static", "mnn-threadpool"] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

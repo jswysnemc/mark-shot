@@ -47,14 +47,14 @@ pub fn draw(p: &mut Painter, panel: &ModelPopover) {
             _ => (
                 ModelPopoverElement::Runtime,
                 if chinese {
-                    "推理库 · ONNX Runtime"
+                    "推理库 · MNN"
                 } else {
-                    "Runtime · ONNX Runtime"
+                    "Runtime · MNN"
                 },
                 if chinese {
-                    "下载一次，安装后可离线识别"
+                    "已内置，无需单独下载"
                 } else {
-                    "Install once for offline recognition"
+                    "Built-in; no separate download needed"
                 },
                 panel.setup.runtime == ModelStatus::Installed,
             ),
@@ -108,10 +108,8 @@ pub fn draw(p: &mut Painter, panel: &ModelPopover) {
             let status = match panel.setup.runtime {
                 ModelStatus::Downloading(percent) => format!("{percent}%"),
                 ModelStatus::Queued => "…".into(),
-                ModelStatus::Installed => if chinese { "已安装" } else { "Installed" }.into(),
-                _ => crate::ocr::runtime_library::manifest::current()
-                    .map(|dist| format!("{:.1} MB", dist.archive.size as f64 / 1_000_000.0))
-                    .unwrap_or_else(|| "Unavailable".into()),
+                ModelStatus::Installed => if chinese { "已内置" } else { "Built-in" }.into(),
+                _ => if chinese { "内置" } else { "Built-in" }.into(),
             };
             p.text(
                 Rect::from_xywh(

@@ -61,7 +61,7 @@ mod tests {
     /// 【镜像测试】【前缀拼接】验证空前缀、缺少斜杠前缀与非 GitHub 地址均生成确定且安全的候选顺序
     #[test]
     fn mirror_prefix_rewrites_github_urls_and_keeps_direct_fallback() {
-        let direct = "https://github.com/GreatV/oar-ocr/releases/download/v0.3.0/ppocrv5_dict.txt";
+        let direct = "https://github.com/zibo-chen/ocr-rs/raw/v2.4.1/models/ppocr_keys_v5.txt";
         assert_eq!(candidates_with_prefix("", direct), vec![direct.to_owned()]);
         assert_eq!(
             candidates_with_prefix("https://ghfast.top", direct),
@@ -72,8 +72,8 @@ mod tests {
             vec![format!("{GHFAST}{direct}"), direct.to_owned()]
         );
         assert_eq!(
-            apply_prefix(GHFAST, "http://127.0.0.1:8080/model.onnx"),
-            "http://127.0.0.1:8080/model.onnx"
+            apply_prefix(GHFAST, "http://127.0.0.1:8080/model.mnn"),
+            "http://127.0.0.1:8080/model.mnn"
         );
         assert_eq!(apply_prefix("ftp://invalid", direct), direct);
     }

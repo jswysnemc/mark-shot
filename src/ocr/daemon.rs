@@ -14,7 +14,7 @@ pub mod server;
 #[cfg(test)]
 mod tests;
 
-use log::{error, info};
+use log::info;
 use std::error::Error;
 use std::fs::{self, OpenOptions};
 use std::io;
@@ -25,7 +25,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use nix::fcntl::{Flock, FlockArg};
 
-use super::dawn;
 use super::models::ModelFiles;
 use super::paddle_backend::PaddleBackend;
 use super::settings::{Device, EngineSettings, GPU_BUILD, Mode};
@@ -143,16 +142,7 @@ pub fn resolve_mode(settings: &EngineSettings) -> Mode {
             }
             _ => format!("device {:?}", settings.device),
         };
-        let fetch =
-            if mode == Mode::Daemon && settings.device != Device::Cpu && dawn::find().is_none() {
-                format!(
-                    "; the daemon downloads {} (14 MB) first, OCR runs here meanwhile",
-                    dawn::LIBRARY
-                )
-            } else {
-                String::new()
-            };
-        info!("ocr: engine mode = {mode:?} ({how}{fetch})");
+        info!("ocr: engine mode = {mode:?} ({how})");
     } else {
         let why = if paths.is_none() {
             "no XDG_RUNTIME_DIR".to_owned()
@@ -196,7 +186,6 @@ pub fn engine_factory(device: Device, paths: Paths) -> server::Factory {
         Device::Auto if GPU_BUILD => match measurement().map(|record| record.verdict) {
             Some(Verdict::Gpu) => gpu_engine(&paths, files),
             Some(Verdict::Cpu) => Err(server::BuildError::NoGpu),
-            None if let Err(e) = gpu_library() => Err(e),
             None => match calibrate::run(files, &save_measurement).verdict {
                 Verdict::Gpu => gpu_engine(&paths, files),
                 Verdict::Cpu => Err(server::BuildError::NoGpu),
@@ -215,19 +204,8 @@ fn cpu_engine(files: &ModelFiles) -> Result<server::Engine, server::BuildError> 
         .map_err(|e| server::BuildError::Failed(e.to_string()))
 }
 
-// failed load is marked as Failed, not NoGpu
-// so without network, it ll try again later rather than waiting until reboot
-fn gpu_library() -> Result<(), server::BuildError> {
-    dawn::ensure().map_err(|e| {
-        error!("ocr-daemon: {e}");
-        server::BuildError::Failed(e)
-    })
-}
-
 fn gpu_engine(paths: &Paths, files: &ModelFiles) -> Result<server::Engine, server::BuildError> {
-    gpu_library()?;
-    // fixxxx, segfault in the driver cannot be caught by catch_unwind
-    // next daemon learns about it from the leftover file
+    // 驱动段错误无法通过 catch_unwind 捕获，借助标记文件让下次启动自动跳过 GPU
     let marker = paths.dir.join("ocr.gpu-loading");
     let pid = std::process::id().to_string();
     if fs::read_to_string(&marker).is_ok_and(|owner| owner.trim() != pid) {
@@ -239,9 +217,12 @@ fn gpu_engine(paths: &Paths, files: &ModelFiles) -> Result<server::Engine, serve
     }
     let _ = fs::write(&marker, &pid);
     let built = PaddleBackend::on_gpu(files)
-        .map(|backend| server::Engine {
-            backend: Box::new(backend),
-            device: "webgpu".into(),
+        .map(|backend| {
+            let device = backend.backend_name().to_owned();
+            server::Engine {
+                backend: Box::new(backend),
+                device,
+            }
         })
         .map_err(|e| server::BuildError::Failed(e.to_string()));
     let _ = fs::remove_file(&marker);
@@ -386,9 +367,6 @@ fn recalibrate(paths: &Paths) -> Result<(), Box<dyn Error>> {
         .active()
         .and_then(|idx| models.files(idx))
         .ok_or("no OCR model is installed yet, install one in the overlay first")?;
-    if GPU_BUILD {
-        dawn::ensure()?;
-    }
     let record = calibrate::run(&files, &save_measurement);
     clear_strikes(paths);
     println!("ocr: {}", record.summary());
@@ -444,12 +422,10 @@ fn status(paths: &Paths) -> Result<(), Box<dyn Error>> {
         println!("measured:   {}", record.summary());
     }
     if GPU_BUILD {
-        match dawn::find() {
-            Some(path) => println!("gpu lib:    {}", path.display()),
-            None => println!(
-                "gpu lib:    not downloaded yet, the daemon fetches it when it needs the GPU"
-            ),
-        }
+        println!(
+            "gpu lib:    built-in (MNN {})",
+            crate::ocr::runtime_library::version()
+        );
     }
     println!(
         "served:     {} scan(s), last took {} ms",

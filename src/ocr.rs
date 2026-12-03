@@ -38,7 +38,6 @@ pub mod daemon;
 #[cfg(target_os = "windows")]
 #[path = "ocr/daemon_windows.rs"]
 pub mod daemon;
-pub mod dawn;
 pub mod deepseek;
 pub mod download;
 pub mod draw;

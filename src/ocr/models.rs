@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::download::{Downloader, Job, Update};
 
-pub const BASE_URL: &str = "https://github.com/GreatV/oar-ocr/releases/download/v0.3.0";
+pub const BASE_URL: &str = "https://github.com/zibo-chen/ocr-rs/raw/v2.4.1/models";
 
 #[derive(Debug, Clone, Copy)]
 pub struct Asset {
@@ -50,9 +50,9 @@ impl Model {
 }
 
 pub const DETECTOR: Asset = Asset {
-    file: "pp-ocrv5_mobile_det.onnx",
-    size: 4_826_518,
-    sha256: "1eb7b4f7ab657ebd1c66d5f79bca7497f29768a2e3c15e52daecbba1a8e4a039",
+    file: "PP-OCRv5_mobile_det.mnn",
+    size: 4_760_244,
+    sha256: "326f846bb5c903282e116ea089e8796b67921586726cca9457730436a79684c3",
 };
 
 pub const MODELS: &[Model] = &[
@@ -61,12 +61,12 @@ pub const MODELS: &[Model] = &[
         name: "Latin",
         note: "English, French, German and etc",
         recognizer: Asset {
-            file: "latin_pp-ocrv5_mobile_rec.onnx",
-            size: 8_069_614,
-            sha256: "e3a6bfeea1c8a01d6fccfd480a0bd363fd907f8c65931e228bb2736f5c3e142f",
+            file: "latin_PP-OCRv5_mobile_rec_infer.mnn",
+            size: 4_065_440,
+            sha256: "f3da21186ade13e0d3553867205a8983d9fda46e10b6a15e5f6308325e6e7a55",
         },
         dict: Asset {
-            file: "ppocrv5_latin_dict.txt",
+            file: "ppocr_keys_latin.txt",
             size: 2_616,
             sha256: "ccbcc45730b3fbbd9050c5bc74db6a99067141ef1035e3d14889a84a6b9b1aff",
         },
@@ -76,12 +76,12 @@ pub const MODELS: &[Model] = &[
         name: "Cyrillic",
         note: "Russian, Ukrainian, Bulgarian",
         recognizer: Asset {
-            file: "cyrillic_pp-ocrv5_mobile_rec.onnx",
-            size: 8_076_390,
-            sha256: "a18d96d7c8d73d90f2ed056549caa1de3a8e6cb744cccba16cd593ea8cd2d569",
+            file: "cyrillic_PP-OCRv5_mobile_rec_infer.mnn",
+            size: 4_068_856,
+            sha256: "5fe37fb8382e9cd227afa2605ba99202466960bc7aa9e22ae6b1ce05ecedf2e1",
         },
         dict: Asset {
-            file: "ppocrv5_cyrillic_dict.txt",
+            file: "ppocr_keys_cyrillic.txt",
             size: 2_781,
             sha256: "db40aa52ceb112055be80c694afdf655d5d2c4f7873704524cc16a447ca913ba",
         },
@@ -91,12 +91,12 @@ pub const MODELS: &[Model] = &[
         name: "Arabic",
         note: "Arabic, Persian, Urdu",
         recognizer: Asset {
-            file: "arabic_pp-ocrv5_mobile_rec.onnx",
-            size: 8_026_538,
-            sha256: "2768206d9a0ce48eba45b59619184e18161dde8f44115f029920ca17a9dc0384",
+            file: "arabic_PP-OCRv5_mobile_rec_infer.mnn",
+            size: 4_043_724,
+            sha256: "6c5d0653cdcf78317321b3932b62f02814b8d3b8bd2a8760ffc7316f8727cf33",
         },
         dict: Asset {
-            file: "ppocrv5_arabic_dict.txt",
+            file: "ppocr_keys_arabic.txt",
             size: 2_369,
             sha256: "7f92f7dbb9b75a4787a83bfb4f6d14a8ab515525130c9d40a9036f61cf6999e9",
         },
@@ -106,12 +106,12 @@ pub const MODELS: &[Model] = &[
         name: "Greek",
         note: "Modern Greek",
         recognizer: Asset {
-            file: "el_pp-ocrv5_mobile_rec.onnx",
-            size: 7_836_326,
-            sha256: "5a4a020e48e8783e035e1af135423c2161a363acab9ef16e48238c3d181f0f71",
+            file: "el_PP-OCRv5_mobile_rec_infer.mnn",
+            size: 3_947_832,
+            sha256: "302097ec28112f9be70a1edd1147f9392755c2ea4d7831cdf95d04f1bc065e2b",
         },
         dict: Asset {
-            file: "ppocrv5_el_dict.txt",
+            file: "ppocr_keys_el.txt",
             size: 1_103,
             sha256: "31defc62c0c3ad3674a82da6192226a2ba98ef4ff014a7045cb88d59f9c3de31",
         },
@@ -121,14 +121,14 @@ pub const MODELS: &[Model] = &[
         name: "Chinese & Japanese",
         note: "Hanzi, kanji and kana",
         recognizer: Asset {
-            file: "pp-ocrv5_mobile_rec.onnx",
-            size: 16_562_373,
-            sha256: "243a0f06d826761323e9045e9b113ab2c191c3aa50565585e628300b8eda0224",
+            file: "PP-OCRv5_mobile_rec.mnn",
+            size: 16_531_596,
+            sha256: "c809800b09263a8d18c678c211e470ffc464cbb33db2e6bde0244766f3feb0db",
         },
         dict: Asset {
-            file: "ppocrv5_dict.txt",
-            size: 74_012,
-            sha256: "d1979e9f794c464c0d2e0b70a7fe14dd978e9dc644c0e71f14158cdf8342af1b",
+            file: "ppocr_keys_v5.txt",
+            size: 74_008,
+            sha256: "f2ed6bb20a850ce4767fa9b4622d9b282985ab7f0ea8f8c11abd790ca6d2ff94",
         },
     },
     Model {
@@ -136,12 +136,12 @@ pub const MODELS: &[Model] = &[
         name: "Korean",
         note: "Hangul",
         recognizer: Asset {
-            file: "korean_pp-ocrv5_mobile_rec.onnx",
-            size: 13_446_374,
-            sha256: "2d7ed96308065a86103325d22af07a88c4d06afc009f21602a4882342c0cc054",
+            file: "korean_PP-OCRv5_mobile_rec_infer.mnn",
+            size: 6_776_036,
+            sha256: "806d9773f5f0b00c16eac2b13ba91d50de3485f28ca7669be2e7ea9a66a41e38",
         },
         dict: Asset {
-            file: "ppocrv5_korean_dict.txt",
+            file: "ppocr_keys_korean.txt",
             size: 47_451,
             sha256: "a88071c68c01707489baa79ebe0405b7beb5cca229f4fc94cc3ef992328802d7",
         },
@@ -151,12 +151,12 @@ pub const MODELS: &[Model] = &[
         name: "Thai",
         note: "Thai script",
         recognizer: Asset {
-            file: "th_pp-ocrv5_mobile_rec.onnx",
-            size: 7_918_606,
-            sha256: "5f6ee21242691681261fee01bc39867da9cc8ff9b889f2f048b3cb7f74380217",
+            file: "th_PP-OCRv5_mobile_rec_infer.mnn",
+            size: 3_989_312,
+            sha256: "da289707e95c01dcf1e927f2512525bd1260602aa12ae677534d8f36754322ff",
         },
         dict: Asset {
-            file: "ppocrv5_th_dict.txt",
+            file: "ppocr_keys_th.txt",
             size: 1_767,
             sha256: "57f5406f94bb6688fb7077f7be65f08bbd71cecf48c01ea26c522cb5c4836b7a",
         },
