@@ -58,4 +58,24 @@ rec {
     url = "https://github.com/notofonts/latin-greek-cyrillic/releases/download/NotoSans-v2.015/NotoSans-v2.015.zip";
     sha256 = "0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5";
   };
+  mnnPrebuiltSpec =
+    {
+      x86_64-linux = {
+        name = "mnn-3.6.1-d407447e-r1-linux-x86_64.tar.gz";
+        sha256 = "f1cf3e509deb82769db038f55af7eb63aeab1c5ffd8d4ba80efbf9af38b17474";
+      };
+      aarch64-linux = {
+        name = "mnn-3.6.1-d407447e-r1-linux-aarch64.tar.gz";
+        sha256 = "069967b5d83d90339c6a553ed2820051e53f5a7d45b6c741221e2e988f0f474d";
+      };
+    }
+    .${pkgs.stdenv.hostPlatform.system};
+  mnnPrebuiltArchive = pkgs.fetchurl {
+    url = "https://github.com/zibo-chen/mnn-native-prebuilds/releases/download/mnn-3.6.1-d407447e-r1/${mnnPrebuiltSpec.name}";
+    inherit (mnnPrebuiltSpec) sha256;
+  };
+  mnnPrebuiltCache = pkgs.runCommand "mark-shot-mnn-prebuilt-cache" { } ''
+    mkdir -p "$out"
+    ln -s ${mnnPrebuiltArchive} "$out/${mnnPrebuiltSpec.name}"
+  '';
 }

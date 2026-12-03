@@ -56,6 +56,14 @@ def prepare(repository, commit, package_version, destination, kind, revision="1"
             "reference-fonts",
             epoch,
         )
+        # 4. 【原生源码】【MNN预编译】保留固定校验的 MNN 离线归档，确保离线环境直接链接本地 OCR 引擎
+        if (source / "mnn-prebuilt").is_dir():
+            archive(
+                source / "mnn-prebuilt",
+                destination / f"mark-shot_{upstream}.orig-mnn-prebuilt.tar.xz",
+                "mnn-prebuilt",
+                epoch,
+            )
         shutil.move(
             source / "packaging/licenses", source / "debian/dependency-licenses"
         )

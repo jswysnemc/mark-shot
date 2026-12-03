@@ -98,14 +98,16 @@ class InstallScriptTest(unittest.TestCase):
 
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         port = server.server_address[1]
-        release_payload["assets"][3]["browser_download_url"] = f"http://127.0.0.1:{port}/tar"
+        release_payload["assets"][3]["browser_download_url"] = (
+            f"http://127.0.0.1:{port}/tar"
+        )
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 tmp_path = Path(tmp)
                 fedora_os = tmp_path / "fedora-os-release"
-                fedora_os.write_text('ID=fedora\nVERSION_ID=45\n', encoding="utf-8")
+                fedora_os.write_text("ID=fedora\nVERSION_ID=45\n", encoding="utf-8")
                 env = os.environ.copy()
                 env.update(
                     {

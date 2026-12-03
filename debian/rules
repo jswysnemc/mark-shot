@@ -28,6 +28,7 @@ override_dh_auto_test:
 	python3 scripts/ci-reference-fonts.py --root target/ci-private/fonts \
 		--archive reference-fonts/NotoSans-v2.015.zip
 	FONTCONFIG_FILE="$(CURDIR)/target/ci-private/fonts/fonts.conf" LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+		MNN_PREBUILT_CACHE_DIR="$(CURDIR)/mnn-prebuilt" MNN_REQUIRE_PREBUILT=1 \
 		CARGO_HOME="$(CARGO_HOME)" cargo test --workspace --locked --offline -j 2 \
 		--config 'source.crates-io.replace-with="vendored-sources"' \
 		--config 'source.vendored-sources.directory="$(CURDIR)/vendor"'
@@ -41,7 +42,7 @@ override_dh_auto_clean:
 	rm -rf target debian/cargo-home
 
 override_dh_clean:
-	dh_clean -Xvendor/ -Xmedia/
+	dh_clean -Xvendor/ -Xmedia/ -Xmnn-prebuilt/
 
 override_dh_shlibdeps:
 	dh_shlibdeps -- -ldebian/mark-shot/usr/lib/mark-shot/media

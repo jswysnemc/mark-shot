@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 <# .SYNOPSIS 打包默认 CPU OCR 的 Windows x64 程序、实际运行依赖、源码标识和校验和。 #>
 [CmdletBinding()]
 param(
@@ -43,8 +43,7 @@ try {
 Windows x86_64 MSVC / default features / CPU OCR
 Keep mark-shot.exe and every DLL in this directory together.
 Choose Windows system OCR or local model OCR on first use.
-The default package contains neither ONNX Runtime nor DirectML.
-Local OCR requires separate manual downloads of its runtime and language models.
+Local OCR uses the built-in MNN engine; only language models are downloaded on demand.
 Recording uses Windows Graphics Capture and Media Foundation, with a software fallback.
 The media subdirectory includes the in-process GIF/MKV shared library, notices and corresponding sources.
 Windows system DLLs are supplied by the OS; required MSVC CRT DLLs are app-local.

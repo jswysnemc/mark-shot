@@ -20,6 +20,10 @@ if [[ "${1:-}" == --offline ]]; then
   export CARGO_NET_OFFLINE=true
   test -f "$root/media/SOURCE-SHA256SUMS"
   export MARK_SHOT_MEDIA_SOURCES="$root/media"
+  if [[ -d "$root/mnn-prebuilt" ]]; then
+    export MNN_PREBUILT_CACHE_DIR="$root/mnn-prebuilt"
+    export MNN_REQUIRE_PREBUILT=1
+  fi
   test -d "$root/vendor"
   configuration=(--config 'source.crates-io.replace-with="vendored-sources"'
     --config "source.vendored-sources.directory=\"$root/vendor\"")

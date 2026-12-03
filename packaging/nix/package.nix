@@ -33,6 +33,8 @@ rustPlatform.buildRustPackage {
   doCheck = true;
   CARGO_PROFILE_DEV_DEBUG = "0";
   CARGO_PROFILE_TEST_DEBUG = "0";
+  MNN_PREBUILT_CACHE_DIR = dependencies.mnnPrebuiltCache;
+  MNN_REQUIRE_PREBUILT = "1";
   LANG = "C.UTF-8";
   LC_ALL = "C.UTF-8";
 
