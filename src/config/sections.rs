@@ -485,6 +485,12 @@ section!(OcrFilter {
     rule_reach: f32 = 0.5,
 });
 
+section!(OcrDeepseek {
+    api_key: String = String::new(),
+    endpoint: String = "https://api.deepseek.com/v1/tools/ocr".into(),
+    purpose: String = "rich_layout_recognition".into(),
+});
+
 section!(Ocr {
     engine: crate::ocr::engine_choice::Engine = crate::ocr::engine_choice::Engine::default(),
     mode: Mode = Mode::OnDemand,
@@ -499,6 +505,7 @@ section!(Ocr {
     min_region: f32 = 16.0,
     lookalikes: bool = true,
     look: OcrLook = OcrLook::default(),
+    deepseek: OcrDeepseek = OcrDeepseek::default(),
     layout: OcrLayout = OcrLayout::default(),
     detect: OcrDetect = OcrDetect::default(),
     filter: OcrFilter = OcrFilter::default(),

@@ -50,6 +50,30 @@ pub(super) const ENTRIES: &[Entry] = &[
         Kind::Link(Page::Ocr)
     ),
     field!(
+        Ocr,
+        "ocr",
+        "deepseek.api_key",
+        "云端 OCR 密钥",
+        "Cloud OCR API key",
+        Kind::Text
+    ),
+    field!(
+        Ocr,
+        "ocr",
+        "deepseek.endpoint",
+        "云端 OCR 接口地址",
+        "Cloud OCR endpoint",
+        Kind::Text
+    ),
+    field!(
+        Ocr,
+        "ocr",
+        "deepseek.purpose",
+        "云端 OCR 识别方式",
+        "Cloud OCR mode",
+        Kind::Choice(&["rich_layout_recognition", "text_recognition"])
+    ),
+    field!(
         Toolbar,
         "toolbar_layout",
         "layout",

@@ -172,11 +172,9 @@ impl Preferences {
             .enumerate()
             .filter(|(_, entry)| {
                 if query.is_empty() {
+                    let engine = self.values["ocr"]["engine"].as_str().unwrap_or("paddle");
                     entry.page == self.page
-                        && !(entry.section == "ocr"
-                            && ((entry.key == "engine" && !cfg!(target_os = "windows"))
-                                || (self.values["ocr"]["engine"] == "system"
-                                    && matches!(entry.key, "mode" | "device" | "download_mirror"))))
+                        && crate::config::settings::ocr_visible(entry.section, entry.key, engine)
                 } else {
                     entry.search_text().to_lowercase().contains(&query)
                 }

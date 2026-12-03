@@ -12,6 +12,7 @@ pub enum Engine {
     Ask,
     Paddle,
     System,
+    Deepseek,
 }
 
 impl Default for Engine {
@@ -25,6 +26,7 @@ impl Default for Engine {
 pub enum Source {
     Paddle(ModelFiles),
     System,
+    Deepseek,
 }
 
 impl From<ModelFiles> for Source {
@@ -59,6 +61,7 @@ pub fn select(engine: Engine) -> Result<(), String> {
 pub fn source(models: &OcrModels) -> Option<Source> {
     match current() {
         Engine::System if cfg!(target_os = "windows") => Some(Source::System),
+        Engine::Deepseek => Some(Source::Deepseek),
         Engine::Paddle if models.library.status == super::models::ModelStatus::Installed => models
             .active()
             .and_then(|index| models.files(index))
@@ -74,6 +77,7 @@ pub fn build(
 ) -> Result<Box<dyn OcrBackend>, OcrError> {
     match source {
         Source::Paddle(files) => super::build_backend(mode, files),
+        Source::Deepseek => Ok(Box::new(super::deepseek::Backend::new()?)),
         Source::System => {
             #[cfg(target_os = "windows")]
             {

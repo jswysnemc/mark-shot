@@ -87,30 +87,23 @@ fn legacy_default_main_gains_recording_without_changing_custom_layouts() {
     assert_eq!(custom.main, list(&["selection", "rectangle"]));
 }
 
-/// 【工具栏回归】【快速复制升级】无参数，旧默认侧栏在 OCR 后补充快速复制，自定义侧栏保持选择，无返回值
+/// 【工具栏回归】【文字识别合并】无参数，默认侧栏只保留一个文字识别按钮，旧布局里的快速复制仍可解析，无返回值
 #[test]
-fn legacy_default_actions_gain_ocr_copy_without_changing_custom_layouts() {
-    let legacy = ACTION_ITEMS
-        .iter()
-        .copied()
-        .filter(|item| catalog::id(*item) != "ocr_copy")
-        .collect::<Vec<_>>();
-    let old = serde_json::to_value(ToolbarLayout {
-        actions: legacy,
-        ..Default::default()
-    })
-    .unwrap();
-    let upgraded: ToolbarLayout = serde_json::from_value(old).unwrap();
-    assert_eq!(upgraded.actions, ACTION_ITEMS);
-    let ids = upgraded
-        .actions
+fn default_actions_keep_one_ocr_button_and_legacy_copy_still_parses() {
+    let ids: Vec<_> = ACTION_ITEMS
         .iter()
         .map(|item| catalog::id(*item))
-        .collect::<Vec<_>>();
+        .filter(|id| id.starts_with("ocr"))
+        .collect();
+    assert_eq!(ids, vec!["ocr"]);
+    let legacy: ToolbarLayout =
+        serde_json::from_value(json!({"actions":["ocr","ocr_copy","copy"]})).unwrap();
     assert_eq!(
-        ids[ids.iter().position(|id| *id == "ocr").unwrap() + 1],
-        "ocr_copy"
+        legacy
+            .actions
+            .iter()
+            .map(|item| catalog::id(*item))
+            .collect::<Vec<_>>(),
+        vec!["ocr", "ocr_copy", "copy"]
     );
-    let custom: ToolbarLayout = serde_json::from_value(json!({"actions":["ocr","copy"]})).unwrap();
-    assert_eq!(custom.actions, list(&["ocr", "copy"]));
 }

@@ -302,7 +302,12 @@ pub(super) fn draw(state: &mut Preferences, canvas: &mut Pixmap, scale: f32) {
                     };
                     widgets::action_link(painter, row.control, link_label, focused);
                 } else {
-                    let label = entry.option_label(&values[row.index], chinese);
+                    let shown = if entry.secret() && !values[row.index].is_empty() {
+                        "••••••••".to_owned()
+                    } else {
+                        values[row.index].clone()
+                    };
+                    let label = entry.option_label(&shown, chinese);
                     if matches!(entry.kind, Kind::Choice(_)) {
                         widgets::select(
                             painter,

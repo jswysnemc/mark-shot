@@ -117,7 +117,6 @@ pub const ACTION_ITEMS: &[ToolbarItem] = &[
     I(B::Scroll),
     I(B::Finish(Finish::Pin)),
     I(B::Tool(Tool::Ocr)),
-    I(B::Integration(Integration::OcrCopy)),
     I(B::Integration(Integration::ScanCode)),
     I(B::Integration(Integration::Translate)),
     S,

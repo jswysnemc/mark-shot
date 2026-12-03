@@ -8,12 +8,32 @@ mod effective;
 mod effective_tests;
 mod extra;
 mod metadata;
+#[cfg(test)]
+#[path = "ocr_tests.rs"]
+mod ocr_tests;
 mod recording;
 mod shortcuts;
 pub(crate) mod translation;
 pub use catalog::{Entry, Kind, Page, value_label};
 use serde_json::Value;
 use std::{io, sync::LazyLock};
+
+/// 【应用设置】【识别页可见】按 section、key 与当前引擎返回该行是否显示，云端与本地选项互斥
+pub fn ocr_visible(section: &str, key: &str, engine: &str) -> bool {
+    if section != "ocr" {
+        return true;
+    }
+    if key == "engine" || key == "result_panel" {
+        return true;
+    }
+    if key.starts_with("deepseek.") {
+        return engine == "deepseek";
+    }
+    if engine == "deepseek" {
+        return false;
+    }
+    !(engine == "system" && matches!(key, "mode" | "device" | "download_mirror"))
+}
 
 pub static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     let mut entries: Vec<_> = catalog::BASE
@@ -64,6 +84,41 @@ impl Entry {
                     "No output action"
                 }
             }
+            ("ocr", "engine", "paddle") => {
+                if chinese {
+                    "本地模型 OCR"
+                } else {
+                    "Local model OCR"
+                }
+            }
+            ("ocr", "engine", "ask") => {
+                if chinese {
+                    "首次使用时选择"
+                } else {
+                    "Ask on first use"
+                }
+            }
+            ("ocr", "engine", "deepseek") => {
+                if chinese {
+                    "DeepSeek 云端 OCR"
+                } else {
+                    "DeepSeek OCR"
+                }
+            }
+            ("ocr", "deepseek.purpose", "rich_layout_recognition") => {
+                if chinese {
+                    "排版识别（带坐标）"
+                } else {
+                    "Layout with boxes"
+                }
+            }
+            ("ocr", "deepseek.purpose", "text_recognition") => {
+                if chinese {
+                    "纯文本识别"
+                } else {
+                    "Plain text"
+                }
+            }
             ("ocr", "engine", "system") => {
                 if chinese {
                     "Windows 系统 OCR"
@@ -95,6 +150,11 @@ impl Entry {
             _ => value_label(value, chinese),
         }
     }
+    /// 【应用设置】【敏感字段】无参数，返回该字段是否在设置列表中遮蔽显示
+    pub fn secret(&self) -> bool {
+        matches!((self.section, self.key), ("ocr", "deepseek.api_key"))
+    }
+
     /// 【应用设置】【存储路径】无参数，返回分组和字段组成的规范路径
     pub fn path(&self) -> String {
         format!("{}.{}", self.section, self.key)

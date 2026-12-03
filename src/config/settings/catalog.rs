@@ -191,8 +191,20 @@ impl Entry {
                 "Next capture; on-demand releases the engine after OCR",
             ),
             ("ocr", "engine") => (
-                "下次截图生效；本地模型和推理库均需手动下载",
-                "Next capture; local models and runtime require manual downloads",
+                "下次截图生效；本地模型需要手动下载，云端接口会上传裁剪区域并按页计费",
+                "Next capture; local models need a manual download, the cloud API uploads the region and bills per page",
+            ),
+            ("ocr", "deepseek.api_key") => (
+                "保存在配置文件中；也可用 MARK_SHOT_DEEPSEEK_API_KEY 覆盖",
+                "Stored in the config file; MARK_SHOT_DEEPSEEK_API_KEY overrides it",
+            ),
+            ("ocr", "deepseek.endpoint") => (
+                "留空使用 https://api.deepseek.com/v1/tools/ocr",
+                "Empty uses https://api.deepseek.com/v1/tools/ocr",
+            ),
+            ("ocr", "deepseek.purpose") => (
+                "排版识别返回文字坐标；找不到文字时自动再按纯文本识别一次",
+                "Layout returns text boxes; falls back to plain text when it finds none",
             ),
             ("ocr", "resources") => (
                 "查看安装状态、下载推理库与其他语言",
@@ -434,9 +446,9 @@ pub(super) const BASE: &[Entry] = &[
         "识别引擎",
         "OCR engine",
         Kind::Choice(if cfg!(target_os = "windows") {
-            &["ask", "system", "paddle"]
+            &["ask", "system", "paddle", "deepseek"]
         } else {
-            &["paddle"]
+            &["paddle", "deepseek"]
         })
     ),
     entry!(
@@ -529,6 +541,7 @@ pub fn value_label(value: &str, chinese: bool) -> &str {
         "on-demand" => "按需启动",
         "ask" => "首次使用时选择",
         "paddle" => "本地模型 OCR",
+        "deepseek" => "DeepSeek 云端 OCR",
         "daemon" => "常驻后台",
         "selection" => "选区",
         "pick" => "选择标注",
