@@ -21,6 +21,21 @@ impl Header {
         } else {
             34.0
         };
+        Self::with_title_width(copy, width)
+    }
+
+    /// 【OCR 公式】【公式表头】按 copy、language 返回公式页标题与统计矩形，保持与表格表头一致的间距规范
+    pub fn for_formula(copy: Rect, language: Language) -> Self {
+        let width = if language == Language::Chinese {
+            28.0
+        } else {
+            52.0
+        };
+        Self::with_title_width(copy, width)
+    }
+
+    /// 【OCR 表头】【通用排列】按 copy 与标题像素宽度 width 计算标题与统计矩形
+    fn with_title_width(copy: Rect, width: f32) -> Self {
         let title = rect(8.0, copy.top(), width, copy.height());
         // 2. 【OCR 表格】【统计留白】标题和复制入口各保留原版六像素间隔，失败反馈只缩短统计区域
         let left = title.right() + 6.0;

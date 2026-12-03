@@ -34,6 +34,7 @@ impl ResultWindow {
             Control::Undo => self.can_undo(),
             Control::Copy => self.source.has_non_whitespace(),
             Control::TableCopy => self.table.is_some() && self.view == View::Table,
+            Control::FormulaCopy => self.formula.is_some() && self.view == View::Formula,
             Control::TranslationToggle => {
                 self.source.has_non_whitespace()
                     || self.translation.state.visible

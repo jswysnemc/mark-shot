@@ -283,3 +283,23 @@ fn degenerate_layouts_fall_back_to_plain_text() {
     assert!(!degenerate(&normal));
     assert!(!degenerate(&[line("sh"), line("copy")]));
 }
+
+/// 【识别引擎】【公式与表格区块】验证 equation 自动补齐边界与 HTML table 转为可读 Markdown 表格行
+#[test]
+fn preserves_equation_delimiters_and_converts_html_table_blocks() {
+    let raw = "<|ref|>equation<|/ref|><|box|>[[0, 0, 1000, 200]]<|/box|>E = mc^2\
+               <|ref|>table<|/ref|><|box|>[[0, 250, 1000, 900]]<|/box|><table><tr><th>列1</th><th>列2</th></tr><tr><td>A</td><td>1</td></tr></table>";
+    let lines = parse_page(raw, 1000, 1000, (0.0, 0.0));
+    assert_eq!(lines[0].text, "$$E = mc^2$$");
+    let joined: String = lines
+        .iter()
+        .map(|l| l.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let formulas = crate::features::ocr_result::formula::extract(&joined);
+    assert_eq!(formulas.len(), 1);
+    assert_eq!(formulas[0].latex, "E = mc^2");
+    let table = crate::features::ocr_result::table::infer_document(&joined, &lines)
+        .expect("table should infer from converted markdown");
+    assert_eq!(table.rows, vec![vec!["列1", "列2"], vec!["A", "1"]]);
+}

@@ -79,6 +79,9 @@ impl ResultWindow {
             View::Table => self.table.as_mut().map_or(EditEvent::None, |table| {
                 table.key(&mut self.fonts, self.layout.table_body, &input)
             }),
+            View::Formula => self.formula.as_mut().map_or(EditEvent::None, |formula| {
+                formula.key(&mut self.fonts, &input)
+            }),
             View::Image => return WindowAction::None,
         };
         self.edit_event(event)
@@ -121,6 +124,17 @@ impl ResultWindow {
             View::Table => {
                 if let Some(table) = &mut self.table {
                     table.pointer(
+                        &mut self.fonts,
+                        self.layout.table_body,
+                        position,
+                        drag,
+                        clicks,
+                    );
+                }
+            }
+            View::Formula => {
+                if let Some(formula) = &mut self.formula {
+                    formula.pointer(
                         &mut self.fonts,
                         self.layout.table_body,
                         position,
@@ -176,6 +190,14 @@ impl ResultWindow {
         {
             self.focus_control(super::control_input::FocusTarget::Content);
             self.control_press = None;
+            if self.view == View::Formula
+                && let Some(formula) = &mut self.formula
+                && let Some(index) = formula.hit_pill(self.layout.table_body, position)
+            {
+                formula.select(index, &mut self.fonts);
+                self.dragging = false;
+                return WindowAction::Redraw;
+            }
             let clicks = self.clicks(position);
             if self.view == View::Image {
                 if clicks == 2 {
@@ -234,13 +256,15 @@ impl ResultWindow {
                 self.translation.layout_dirty = true;
                 self.source_menu = None;
                 self.more_menu.clear();
-                self.layout = Layout::localized(
+                self.layout = Layout::localized_with_formula(
                     size,
                     self.table.is_some(),
+                    self.formula.is_some(),
                     true,
                     self.view,
                     self.feedback.label(super::feedback::Pane::Source),
                     self.feedback.label(super::feedback::Pane::Table),
+                    self.feedback.label(super::feedback::Pane::Formula),
                     self.view == View::Text && self.source.can_undo(),
                     self.status.is_some(),
                     self.language,
@@ -367,6 +391,11 @@ impl ResultWindow {
                         .table
                         .as_mut()
                         .is_some_and(|table| table.bar_motion(self.layout.table_body, position));
+                let formula_hover = self.view == View::Formula
+                    && self
+                        .formula
+                        .as_mut()
+                        .is_some_and(|formula| formula.hover(self.layout.table_body, position));
                 let hovered = self.layout.control(position, self.view);
                 let changed = self.hovered != hovered;
                 self.hovered = hovered;
@@ -391,7 +420,7 @@ impl ResultWindow {
                 if self.dragging {
                     self.select(position, true, 1);
                 }
-                if changed || self.dragging || table_hover {
+                if changed || self.dragging || table_hover || formula_hover {
                     WindowAction::Redraw
                 } else {
                     WindowAction::None
@@ -400,6 +429,9 @@ impl ResultWindow {
             WindowEvent::PointerLeave => {
                 if let Some(table) = &mut self.table {
                     table.bars.hovered = None;
+                }
+                if let Some(formula) = &mut self.formula {
+                    formula.hovered_pill = None;
                 }
                 self.hovered = None;
                 self.dragging = false;
@@ -468,6 +500,11 @@ impl ResultWindow {
                             position,
                             ..super::table_scroll_model::legacy(delta, crate::keys::Mods::default())
                         });
+                    }
+                    View::Formula => {
+                        if let Some(formula) = &mut self.formula {
+                            formula.editor.scroll(&mut self.fonts, delta.1 as f32);
+                        }
                     }
                     View::Image => return WindowAction::None,
                 }

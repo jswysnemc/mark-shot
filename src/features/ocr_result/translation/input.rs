@@ -17,6 +17,7 @@ pub(crate) enum Field {
     Translation,
     Language,
     Table,
+    Formula,
 }
 
 /// 【OCR 翻译】【字段查找】返回 window 当前具有焦点的可见编辑字段，不以页面替代译文或语言身份
@@ -32,6 +33,7 @@ pub(crate) fn field(window: &ResultWindow) -> Option<Field> {
         (View::Table, FocusTarget::Content) if window.table.as_ref()?.editor.is_some() => {
             Some(Field::Table)
         }
+        (View::Formula, FocusTarget::Content) if window.formula.is_some() => Some(Field::Formula),
         _ => None,
     }
 }
@@ -48,6 +50,7 @@ pub(crate) fn editor(window: &ResultWindow, field: Field) -> Option<&TextEditor>
         Field::Translation => &window.translation.editor,
         Field::Language => &window.translation.language,
         Field::Table => window.table.as_ref()?.editor.as_ref()?,
+        Field::Formula => &window.formula.as_ref()?.editor,
     })
 }
 
@@ -62,6 +65,7 @@ pub(crate) fn with_editor<T>(
         Field::Translation => &mut window.translation.editor,
         Field::Language => &mut window.translation.language,
         Field::Table => window.table.as_mut()?.editor.as_mut()?,
+        Field::Formula => &mut window.formula.as_mut()?.editor,
     };
     Some(operation(editor, &mut window.fonts))
 }

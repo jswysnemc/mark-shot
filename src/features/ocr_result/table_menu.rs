@@ -7,7 +7,13 @@ use super::{
 };
 use crate::{backend::window::WindowAction, ui::context_menu::Row};
 
-const FORMATS: [Format; 4] = [Format::Tsv, Format::Markdown, Format::Csv, Format::Html];
+const FORMATS: [Format; 5] = [
+    Format::Tsv,
+    Format::Markdown,
+    Format::Csv,
+    Format::Html,
+    Format::Latex,
+];
 
 /// 【文字识别】【表格菜单打开】确认 state 当前表格草稿后在复制按钮下方打开格式菜单，返回窗口动作，无其他输入
 pub(super) fn open(state: &mut ResultWindow) -> WindowAction {

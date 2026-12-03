@@ -57,7 +57,11 @@ pub(super) fn cancel(state: &mut ResultWindow) -> bool {
         .as_mut()
         .and_then(|table| table.editor.as_mut())
         .is_some_and(|editor| editor.cancel_preedit());
-    source || table || translation || language
+    let formula = state
+        .formula
+        .as_mut()
+        .is_some_and(|formula| formula.editor.cancel_preedit());
+    source || table || formula || translation || language
 }
 
 /// 【文字识别】【切页候选】仅清除 state 的语言和单元格候选，返回是否变化；多行编辑器按 Qt 保留显示状态，协议资格由页面独立停用
@@ -68,7 +72,11 @@ pub(super) fn cancel_non_text(state: &mut ResultWindow) -> bool {
         .as_mut()
         .and_then(|table| table.editor.as_mut())
         .is_some_and(|editor| editor.cancel_preedit());
-    language || table
+    let formula = state
+        .formula
+        .as_mut()
+        .is_some_and(|formula| formula.editor.cancel_preedit());
+    language || table || formula
 }
 
 /// 【文字识别】【上下文快照】按 state、focus、target_id、previous 和 cause 生成变化后的真实光标与有限正文，未变化返回空值
@@ -99,6 +107,13 @@ pub(super) fn snapshot(
             crate::ui::text_editor::InputArea {
                 rect: table.input_rect(state.layout.table_body)?,
                 offset: table.editor_offset,
+            }
+        }
+        Field::Formula => {
+            let formula = state.formula.as_ref()?;
+            crate::ui::text_editor::InputArea {
+                rect: formula.editor_rect(state.layout.table_body),
+                offset: 0.0,
             }
         }
     };

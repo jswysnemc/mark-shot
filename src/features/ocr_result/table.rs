@@ -82,6 +82,11 @@ fn column_for(seed: &[&OcrLine], cell: &OcrLine) -> usize {
         .unwrap_or(seed.len() - 1)
 }
 
+/// 【文字识别】【文档表格推断】优先解析云端多模态返回的 HTML/Markdown 表格，无标记表格时回退空间坐标推断
+pub fn infer_document(text: &str, lines: &[OcrLine]) -> Option<Table> {
+    super::table_markup::parse(text).or_else(|| infer(lines))
+}
+
 /// 【文字识别】【表格推断】从 lines 中推断至少两行、两列的表格；段落或稀疏布局返回空值
 pub fn infer(lines: &[OcrLine]) -> Option<Table> {
     // 1. 聚合文字行，以单元格最多的一行作为列位置参考

@@ -15,6 +15,7 @@ pub(super) enum Control {
     View(View),
     Copy,
     TableCopy,
+    FormulaCopy,
     Undo,
     Close,
     More,
@@ -35,6 +36,8 @@ pub(super) struct Layout {
     pub table_body: Rect,
     pub table_copy: Rect,
     pub table_header: super::table_header_layout::Header,
+    pub formula_copy: Rect,
+    pub formula_header: super::table_header_layout::Header,
     pub close: Rect,
     pub more: Rect,
     pub copy: Rect,
@@ -91,6 +94,7 @@ impl Layout {
     }
 
     /// 【文字识别】【语言布局】按 size、可选页签、view、两区反馈、undo、status 和 language 返回完整控件几何，正文数据不参与翻译
+    #[cfg(test)]
     pub fn localized(
         size: (u32, u32),
         has_table: bool,
@@ -102,12 +106,48 @@ impl Layout {
         status: bool,
         language: crate::ui::language::Language,
     ) -> Self {
+        Self::localized_with_formula(
+            size,
+            has_table,
+            false,
+            has_image,
+            view,
+            source_label,
+            table_label,
+            "Copy",
+            undo,
+            status,
+            language,
+        )
+    }
+
+    /// 【文字识别】【完整布局】在原版布局基础上按 has_formula 与 formula_label 排布公式页签及公式标题栏
+    pub fn localized_with_formula(
+        size: (u32, u32),
+        has_table: bool,
+        has_formula: bool,
+        has_image: bool,
+        view: View,
+        source_label: &str,
+        table_label: &str,
+        formula_label: &str,
+        undo: bool,
+        status: bool,
+        language: crate::ui::language::Language,
+    ) -> Self {
         let (width, height) = (
             size.0.max(MINIMUM_SIZE.0) as f32,
             size.1.max(MINIMUM_SIZE.1) as f32,
         );
-        let titlebar =
-            Titlebar::localized(width, has_table, has_image, view, source_label, language);
+        let titlebar = Titlebar::localized_with_formula(
+            width,
+            has_table,
+            has_formula,
+            has_image,
+            view,
+            source_label,
+            language,
+        );
         let body = rect(8.0, 37.0, width - 16.0, height - 63.0);
         let undo = (view == View::Text && undo).then(|| rect(width - 36.0, 37.0, 28.0, 20.0));
         let top = if undo.is_some() { 59.0 } else { 37.0 };
@@ -115,6 +155,8 @@ impl Layout {
         let editor_viewport = rect(11.0, top + 3.0, width - 22.0, editor_frame.height() - 6.0);
         let table_width = super::labels::table_copy_width(table_label, language);
         let table_copy = rect(width - 8.0 - table_width, 39.0, table_width, 30.0);
+        let formula_width = super::labels::table_copy_width(formula_label, language);
+        let formula_copy = rect(width - 8.0 - formula_width, 39.0, formula_width, 30.0);
         Self {
             size: (width, height),
             body,
@@ -123,6 +165,8 @@ impl Layout {
             table_body: rect(8.0, 75.0, width - 16.0, body.height() - 38.0),
             table_copy,
             table_header: super::table_header_layout::Header::new(table_copy, language),
+            formula_copy,
+            formula_header: super::table_header_layout::Header::for_formula(formula_copy, language),
             close: titlebar.slots[3].unwrap(),
             more: titlebar.slots[1].unwrap(),
             copy: titlebar.copy,
@@ -177,6 +221,9 @@ impl Layout {
         }
         if view == View::Table && contains(self.table_copy, position) {
             return Some(Control::TableCopy);
+        }
+        if view == View::Formula && contains(self.formula_copy, position) {
+            return Some(Control::FormulaCopy);
         }
         if contains(self.close, position) {
             return Some(Control::Close);
