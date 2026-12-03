@@ -4,35 +4,30 @@
 
 ## Text recognition
 
-By default Mark Shot recognizes text locally with PP-OCRv5 models running on ONNX Runtime. With
-the local engine no image leaves your machine, and no Python or external OCR program is involved. Ordinary screenshots never load
-the models.
+By default Mark Shot recognizes text locally with PP-OCRv5 models running on the built-in MNN
+inference engine. With the local engine no image leaves your machine, and no separate runtime,
+Python or external OCR program is involved. Ordinary screenshots never load the models.
 
 ### First use
 
-OCR needs two resources. Neither is downloaded automatically; the OCR panel shows a download
-button, the size and the progress for each.
+The inference engine is built in, so only language models are needed. Models are never downloaded
+automatically; the OCR panel shows a download button, the size and the progress for each pack.
 
 | Resource | Content |
 | --- | --- |
-| Inference library | ONNX Runtime 1.28.0, verified by SHA-256 |
-| Language model | Latin, Cyrillic, Arabic, Greek, Chinese and Japanese, Korean, or Thai |
+| Inference engine | Built-in MNN runtime (no separate download required) |
+| Language models | Latin, Cyrillic, Arabic, Greek, Chinese and Japanese, Korean, or Thai (verified by SHA-256) |
 
 Downloads can be cancelled and resumed, and remain open when managed from
-**Settings → OCR → Manage models & runtime** so multiple language packs can be installed or removed
-in one session. Once installed, OCR works offline. A build with the `bundled-ocr` feature embeds
-the inference library, see [Installation](installation.md).
+**Settings → OCR → Manage language packs** so multiple language packs can be installed or removed
+in one session. Once installed, OCR works offline. For optional Vulkan GPU acceleration when
+building from source, see [Installation](installation.md).
 
 If direct GitHub downloads are slow or blocked, configure an HTTP/HTTPS mirror prefix (such as
 `https://ghfast.top/` or `https://gh-proxy.com/`) on the OCR settings page, in
 `[ocr].download_mirror`, or through `MARK_SHOT_OCR_MIRROR`. Mirror failures fall back to direct
-GitHub automatically, and every downloaded archive is still verified against its pinned SHA-256
+GitHub automatically, and every downloaded model file is verified against its pinned SHA-256
 digest.
-
-The inference library downloads from the official ONNX Runtime package on PyPI. Mark Shot verifies
-the archive and native libraries, extracts only the libraries and license notices, and requires no
-Python installation. Previously installed libraries from the official GitHub archive remain valid
-when their original checksums match.
 
 ### Starting recognition
 
@@ -53,8 +48,15 @@ Recognition opens a separate result window.
 - **Text page.** The recognized text is editable, with undo and redo. `Ctrl+C` copies the
   selection and `Ctrl+Shift+C` copies everything.
 - **Image page.** The original region; scroll to zoom, drag to pan, double-click to reset.
-- **Table page.** Shown when the text forms rows and columns. Cells are editable and the table can
-  be copied as TSV, CSV, Markdown or HTML.
+- **Table page.** Shown when recognized content forms rows and columns (from local grid detection
+  or HTML/Markdown tables returned by cloud OCR). Cells are editable; drag across cells, click or
+  drag row and column headers, click the top-left corner, press `Ctrl+A` or use `Shift+Arrow` to
+  select multiple rows and cells. `Ctrl+C` copies the selected range as TSV, and the copy menu
+  exports the selection or full table as TSV, CSV, Markdown, HTML or LaTeX (`tabular`).
+- **Formula page.** Shown when mathematical formulas are detected (for example from DeepSeek OCR
+  equation blocks or LaTeX math expressions). Displays a readable Unicode preview alongside an
+  editable LaTeX source box, with one-click copy as raw LaTeX, inline (`$...$`), display
+  (`$$...$$`), `\[...\]` or all formulas.
 - **Translation.** Translates the text into the target language next to the original.
 
 The capture process exits once the result window is ready, so the models do not stay in memory.
@@ -107,12 +109,14 @@ purpose = "rich_layout_recognition"
 ```
 
 The service returns each page as `<|ref|>`/`<|box|>` marked text with boxes normalized to 0–1000,
-which Mark Shot maps back onto the capture. Boxes are block level, so every block is split into one
-selectable row per text line. Unlike local recognition, each scan uploads the cropped region and is
-billed per page by the service. If the layout pass finds no text, or splits a UI screenshot into hundreds of repeated fragments,
-Mark Shot retries with `text_recognition` and lays the plain text rows evenly over the region, which
-costs a second page. Without an API key the engine reports an error instead of silently falling back to the local
-models.
+which Mark Shot maps back onto the capture. Equation blocks and HTML/Markdown tables returned by
+`rich_layout_recognition` are parsed automatically for the **Formula** and **Table** pages. Boxes
+are block level, so every block is split into one selectable row per text line. Unlike local
+recognition, each scan uploads the cropped region and is billed per page by the service. If the
+layout pass finds no text, or splits a UI screenshot into hundreds of repeated fragments, Mark Shot
+retries with `text_recognition` and lays the plain text rows evenly over the region, which costs a
+second page. Without an API key the engine reports an error instead of silently falling back to the
+local models.
 
 ## Translation
 

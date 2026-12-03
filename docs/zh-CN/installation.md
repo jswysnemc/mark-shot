@@ -3,8 +3,22 @@
 [English](../installation.md) | **简体中文**
 
 当前正式版为
-[0.2.6](https://github.com/jswysnemc/mark-shot/releases/tag/v0.2.6)。
+[0.2.7](https://github.com/jswysnemc/mark-shot/releases/tag/v0.2.7)。
 0.1.x 安装包属于此前的 Qt 实现，源码保留在 `qt-old` 分支。
+
+## Linux 一键安装脚本
+
+在 Debian、Ubuntu、Fedora、Arch Linux 或其他 x86_64/aarch64 Linux 系统上，可直接运行官方管理脚本完成安装、检查、升级与卸载。脚本会自动识别发行版与架构，校验 GitHub Releases 的 SHA-256 摘要，并安装对应安装包或便携归档：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash
+```
+
+也支持显式传入子命令与选项（`install`、`update`、`check`、`uninstall`、`--method`、`--version`、`--prefix`、`-y`、`-f`），例如一键升级：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash -s -- update -y
+```
 
 ## 包管理器安装
 
@@ -52,8 +66,8 @@ Arch 安装包、AppImage、Flatpak、Linux 便携归档和 Windows x86_64 归�
 Linux x86_64 便携归档解压后应保留完整目录：
 
 ```sh
-tar -xzf mark-shot-native-0.2.6-linux-x86_64.tar.gz
-./mark-shot-native-0.2.6-linux-x86_64/mark-shot
+tar -xzf mark-shot-native-0.2.7-linux-x86_64.tar.gz
+./mark-shot-native-0.2.7-linux-x86_64/mark-shot
 ```
 
 ARM64 使用 `linux-aarch64` 归档。Windows 解压完整 ZIP 后运行 `mark-shot.exe`，
@@ -65,14 +79,23 @@ ARM64 使用 `linux-aarch64` 归档。Windows 解压完整 ZIP 后运行 `mark-s
 摘要文件和内部 JSON 元数据不再作为独立发布资产上传。
 
 ```sh
-sha256sum mark-shot-native-0.2.6-linux-x86_64.tar.gz
+sha256sum mark-shot-native-0.2.7-linux-x86_64.tar.gz
 ```
 
 Windows 使用 PowerShell：
 
 ```powershell
-Get-FileHash .\mark-shot-native-0.2.6-windows-x86_64-msvc.zip -Algorithm SHA256
+Get-FileHash .\mark-shot-native-0.2.7-windows-x86_64-msvc.zip -Algorithm SHA256
 ```
+
+## 检查与升级
+
+Mark Shot 会定期检查 GitHub Releases 最新稳定版（默认每 24 小时检查一次，不静默覆盖），下载安装前均强制校验 SHA-256 摘要。
+
+- **设置窗口：** 打开**设置 → 关于**可手动检查更新、一键下载安装或跳过指定版本。
+- **托盘菜单：** 点击**检查更新**即可立即查询。
+- **命令行：** 支持 `mark-shot --check-update`、`mark-shot --update` 与 `mark-shot --skip-update <版本号>`。
+- **支持的安装方式：** Windows 安装包/便携 ZIP 以及 Linux DEB/RPM/pacman/AppImage/便携包可直接完成升级；AUR 与 Flatpak 安装会提示对应包管理器升级命令。
 
 发布文件名用 `.` 替换 `~`，以符合 GitHub 资产命名规则。
 文件名规范化不改变安装包内容或包内版本。
@@ -152,15 +175,12 @@ cp -r target/media-linux/. target/release/media/
 
 ### 文字识别构建选项
 
-默认构建在运行时加载 ONNX Runtime。只有在文字识别面板中点击下载按钮后，程序才会下载推理库和语言模型。
+默认构建已直接内置 MNN CPU 推理引擎，无需单独下载运行库；首次使用时只需在文字识别面板中按需下载语言模型。
 
 | 命令 | 结果 |
 | --- | --- |
-| `cargo build --release --locked` | 默认方式，推理库在文字识别面板中下载 |
-| `cargo build --release --locked --no-default-features --features bundled-ocr` | 内嵌推理库，模型仍按需下载 |
-| `cargo build --release --locked --no-default-features --features ocr-gpu` | 内嵌推理库并启用 WebGPU 加速 |
-
-`ocr-dynamic`（默认）与 `bundled-ocr` 互斥，因此不能使用 `--all-features`。
+| `cargo build --release --locked` | 默认方式，内置 MNN CPU 推理引擎，语言模型按需下载 |
+| `cargo build --release --locked --no-default-features --features ocr-gpu` | 内置 MNN 引擎并启用 Vulkan GPU 加速 |
 
 ### Windows
 

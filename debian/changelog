@@ -1,3 +1,12 @@
+mark-shot (0.2.7-1) unstable; urgency=medium
+
+  * Migrate local PP-OCRv5 inference to the built-in MNN engine without separate runtime downloads.
+  * Add DeepSeek cloud OCR API support, formula recognition view with LaTeX copy formats, HTML/Markdown table parsing, LaTeX table export, and multi-row/multi-cell table selection and copy.
+  * Add cross-platform update checks, Windows/Linux automatic updates, Settings About update card, and Linux one-line installer script.
+  * Persist Wayland ScreenCast recording restore tokens per display with automatic stale-token retry, fix GNOME multi-monitor subset portal capture, niri optional includes and DMS 2.x island panels, portal global shortcuts activation, optional cursor-shape protocol support, pin display scaling, and scroll stitching.
+
+ -- Mark Shot maintainers <snemc@qq.com>  Fri, 04 Dec 2026 04:55:00 +0900
+
 mark-shot (0.2.6-1) unstable; urgency=medium
 
   * Add multi-region capture mode with transparent gaps/holes and editor handoff.

@@ -3,8 +3,26 @@
 **English** | [简体中文](zh-CN/installation.md)
 
 The current release is
-[0.2.6](https://github.com/jswysnemc/mark-shot/releases/tag/v0.2.6).
+[0.2.7](https://github.com/jswysnemc/mark-shot/releases/tag/v0.2.7).
 The 0.1.x packages contain the earlier Qt implementation, preserved on `qt-old`.
+
+## One-line Linux installer
+
+On Debian, Ubuntu, Fedora, Arch Linux, or any x86_64/aarch64 Linux system, you can install, check,
+update, or uninstall Mark Shot with the official installer script. It detects your distribution and
+architecture, verifies the release SHA-256 digest, and installs the matching package or portable
+archive:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash
+```
+
+You can also pass subcommands and options (`install`, `update`, `check`, `uninstall`, `--method`,
+`--version`, `--prefix`, `-y`, `-f`), for example:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash -s -- update -y
+```
 
 ## Package managers
 
@@ -53,8 +71,8 @@ library and license notices; Rust is only needed for source builds.
 For the Linux x86_64 portable archive, keep the extracted directory intact:
 
 ```sh
-tar -xzf mark-shot-native-0.2.6-linux-x86_64.tar.gz
-./mark-shot-native-0.2.6-linux-x86_64/mark-shot
+tar -xzf mark-shot-native-0.2.7-linux-x86_64.tar.gz
+./mark-shot-native-0.2.7-linux-x86_64/mark-shot
 ```
 
 Use the `linux-aarch64` archive on ARM64. On Windows, extract the complete ZIP and run
@@ -66,14 +84,28 @@ Expand **Files and SHA-256** on the release page and compare the complete digest
 Checksum files and internal JSON metadata are not separate release assets.
 
 ```sh
-sha256sum mark-shot-native-0.2.6-linux-x86_64.tar.gz
+sha256sum mark-shot-native-0.2.7-linux-x86_64.tar.gz
 ```
 
 On Windows, use PowerShell:
 
 ```powershell
-Get-FileHash .\mark-shot-native-0.2.6-windows-x86_64-msvc.zip -Algorithm SHA256
+Get-FileHash .\mark-shot-native-0.2.7-windows-x86_64-msvc.zip -Algorithm SHA256
 ```
+
+## Updating
+
+Mark Shot checks GitHub Releases for newer stable versions periodically (every 24 hours by default)
+and verifies the SHA-256 digest before installing any update.
+
+- **Settings window:** Open **Settings → About** to check for updates, download and install, or
+  skip a specific version.
+- **Tray menu:** Click **Check for updates** to query immediately.
+- **Command line:** Run `mark-shot --check-update`, `mark-shot --update`, or
+  `mark-shot --skip-update <version>`.
+- **Supported install types:** Windows Setup/portable ZIP and Linux DEB/RPM/pacman/AppImage/portable
+  installations update automatically; AUR and Flatpak installations show the matching upgrade
+  command.
 
 Release filenames use `.` instead of `~` to comply with GitHub asset naming. Package contents and internal versions remain unchanged by filename normalization.
 
@@ -154,17 +186,13 @@ one private shared library. No recording program is installed or started.
 
 ### OCR build options
 
-The default build loads ONNX Runtime at run time. The library and the language models are
-downloaded only after you click the download buttons in the OCR panel.
+The default build embeds the MNN CPU inference engine directly into the executable. Only the
+language models are downloaded after you click the download buttons in the OCR panel.
 
 | Command | Result |
 | --- | --- |
-| `cargo build --release --locked` | Default. The inference library is downloaded from the OCR panel |
-| `cargo build --release --locked --no-default-features --features bundled-ocr` | The inference library is embedded. Models are still downloaded on request |
-| `cargo build --release --locked --no-default-features --features ocr-gpu` | Embedded library with WebGPU acceleration |
-
-`ocr-dynamic` (the default) and `bundled-ocr` are mutually exclusive, so do not use
-`--all-features`.
+| `cargo build --release --locked` | Default. Built-in MNN CPU engine; language models download on request |
+| `cargo build --release --locked --no-default-features --features ocr-gpu` | Built-in MNN engine with Vulkan GPU acceleration |
 
 ### Windows
 

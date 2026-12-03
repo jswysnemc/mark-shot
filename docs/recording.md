@@ -101,6 +101,8 @@ Audio is either the system sound or the default microphone; the two are not mixe
 - On portal-based desktops the recorded source must match the monitor you selected. If the portal
   omits stream coordinates (such as KDE Plasma 6.3), verification falls back to matching logical or
   physical dimensions; mismatched sources are still refused instead of recording the wrong area.
+  Portal ScreenCast restore tokens are saved per display so subsequent recordings avoid repeated
+  share dialogs, and revoked or mismatched tokens are cleared and retried automatically.
 - When DMA-BUF capture cannot be imported by the active GPU driver or format, recording
   automatically falls back to CPU frames with hardware upload (or software encoding under
   `encoder = "auto"`).

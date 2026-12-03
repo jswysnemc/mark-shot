@@ -35,10 +35,10 @@ software, so it does not depend on Qt, GTK or a web view.
 | Annotation | Pen, highlighter, line, arrow, rectangle, ellipse, shape markers, numbering, text, mosaic and blur, magnifier, ruler, laser pointer |
 | Editing | Move, resize and rotate annotations, multi-selection, undo and redo, canvas zoom and pan, export frame with padding and shadow |
 | Pinning | Pin a capture, an image file or the clipboard as an always-on-top window, preserving clipboard HTML/RTF formatting: readable local images are rendered, network/unreadable images become labelled placeholders, image paragraphs become aligned rows, and `align`/centre layouts are kept (embedded RTF images and Office vector objects are not included), with OCR text selection and translation |
-| OCR | Local PP-OCRv5 recognition, editable result window, table export to TSV, CSV, Markdown and HTML |
+| OCR | Built-in MNN local PP-OCRv5 and DeepSeek OCR API, editable result window, formula view with LaTeX copy, multi-row table selection and export to TSV, CSV, Markdown, HTML and LaTeX |
 | Translation | Bilibili Index-Translate, OpenAI, Anthropic, Gemini, Tencent, Baidu, Youdao, or a custom command |
 | Recording | MP4, MKV and GIF with pause and resume, system audio or microphone, hardware encoding where available |
-| Extras | QR code and barcode scanning, capture history, image upload, tray icon, global shortcut, light and dark themes |
+| Extras | QR code and barcode scanning, capture history, image upload, tray icon, global shortcut, built-in update check and updater, light and dark themes |
 
 ## Platform support
 
@@ -88,7 +88,7 @@ Note: Stable releases sync `mark-shot` and `mark-shot-bin` to the AUR automatica
 Download the `.deb` package matching your distribution version and architecture from [Releases](https://github.com/jswysnemc/mark-shot/releases). For example, on Ubuntu 24.04 (x86_64):
 
 ```sh
-sudo apt install ./mark-shot_0.2.6-1_amd64.ubuntu24.04.deb
+sudo apt install ./mark-shot_0.2.7-1_amd64.ubuntu24.04.deb
 ```
 
 Replace the filename with the package matching your distribution version and architecture.
@@ -98,10 +98,18 @@ Replace the filename with the package matching your distribution version and arc
 RPM packages are currently built for Fedora 43. Download the package for your architecture from [Releases](https://github.com/jswysnemc/mark-shot/releases), then install:
 
 ```sh
-sudo dnf install ./mark-shot-0.2.6-1.fc43.x86_64.rpm
+sudo dnf install ./mark-shot-0.2.7-1.fc43.x86_64.rpm
 ```
 
 Replace the filename with the package matching your architecture.
+
+#### One-line Linux installer
+
+For automatic distribution/architecture detection, SHA-256 verification, installation, updates, and uninstallation on Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash
+```
 
 #### Nix / NixOS
 

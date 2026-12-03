@@ -33,10 +33,10 @@ Mark Shot 冻结屏幕画面，由用户框选区域并添加标注，然后复�
 | 标注 | 画笔、荧光笔、直线、箭头、矩形、椭圆、形状标记、序号、文字、马赛克与模糊、放大镜、尺子、激光笔 |
 | 编辑 | 移动、缩放、旋转标注，多选，撤销与重做，画布缩放与平移，带留白和阴影的导出外框 |
 | 贴图 | 把截图、图片文件或剪贴板内容置顶显示，保留剪贴板 HTML/RTF 格式：可读取的本地图片正常渲染，网络图片和无法读取的图片显示为带标签的占位框，同一段落的多张图片排成对齐的行，`align` 与居中布局保留（不含 RTF 嵌入图片和 Office 矢量对象），支持文字识别后选择文字和翻译 |
-| 文字识别 | 本地 PP-OCRv5 识别，可编辑的结果窗口，表格可导出为 TSV、CSV、Markdown 和 HTML |
+| 文字识别 | 内置 MNN 本地 PP-OCRv5 与 DeepSeek OCR 接口，可编辑的结果窗口，公式视图与 LaTeX 复制，表格支持多行多格选择并导出为 TSV、CSV、Markdown、HTML 和 LaTeX |
 | 翻译 | 哔哩哔哩 Index-Translate、OpenAI、Anthropic、Gemini、腾讯、百度、有道，或自定义命令 |
 | 录制 | MP4、MKV 与 GIF，支持暂停和继续、系统声音或麦克风，硬件可用时使用硬件编码 |
-| 其他 | 二维码与条形码识别、截图历史、图片上传、托盘图标、全局快捷键、浅色与深色主题 |
+| 其他 | 二维码与条形码识别、截图历史、图片上传、托盘图标、全局快捷键、内置检查更新与升级、浅色与深色主题 |
 
 ## 平台支持
 
@@ -85,7 +85,7 @@ yay -S mark-shot
 在 [Releases](https://github.com/jswysnemc/mark-shot/releases) 页面按系统版本与硬件架构下载对应的 `.deb` 安装包。例如在 Ubuntu 24.04 (x86_64) 下执行：
 
 ```sh
-sudo apt install ./mark-shot_0.2.6-1_amd64.ubuntu24.04.deb
+sudo apt install ./mark-shot_0.2.7-1_amd64.ubuntu24.04.deb
 ```
 
 请按实际使用的系统版本与架构替换文件名。
@@ -95,10 +95,18 @@ sudo apt install ./mark-shot_0.2.6-1_amd64.ubuntu24.04.deb
 当前预编译 RPM 安装包针对 Fedora 43 构建。在 [Releases](https://github.com/jswysnemc/mark-shot/releases) 页面下载对应架构的 `.rpm` 文件后执行：
 
 ```sh
-sudo dnf install ./mark-shot-0.2.6-1.fc43.x86_64.rpm
+sudo dnf install ./mark-shot-0.2.7-1.fc43.x86_64.rpm
 ```
 
 请按实际使用的硬件架构替换文件名。
+
+#### Linux 一键安装脚本
+
+自动识别发行版与架构、校验 SHA-256 并完成安装、升级或卸载：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash
+```
 
 #### Nix / NixOS
 
