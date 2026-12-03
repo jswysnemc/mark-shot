@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 pub(super) enum Pane {
     Source,
     Table,
+    Formula,
     Translation,
 }
 
@@ -13,6 +14,7 @@ pub(super) enum Pane {
 pub(super) struct Feedback {
     source: Option<(bool, Instant)>,
     table: Option<(bool, Instant)>,
+    formula: Option<(bool, Instant)>,
     translation: Option<(bool, Instant)>,
 }
 
@@ -21,7 +23,7 @@ impl Feedback {
     pub fn show(&mut self, pane: Pane, success: bool, now: Instant) {
         let duration = match pane {
             Pane::Source | Pane::Translation => Duration::from_millis(1800),
-            Pane::Table => Duration::from_millis(1600),
+            Pane::Table | Pane::Formula => Duration::from_millis(1600),
         };
         *self.entry(pane) = Some((success, now + duration));
     }
@@ -31,6 +33,7 @@ impl Feedback {
         match pane {
             Pane::Source => &mut self.source,
             Pane::Table => &mut self.table,
+            Pane::Formula => &mut self.formula,
             Pane::Translation => &mut self.translation,
         }
     }
@@ -40,6 +43,7 @@ impl Feedback {
         let value = match pane {
             Pane::Source => self.source,
             Pane::Table => self.table,
+            Pane::Formula => self.formula,
             Pane::Translation => self.translation,
         };
         match value {
@@ -54,6 +58,7 @@ impl Feedback {
         self.source
             .into_iter()
             .chain(self.table)
+            .chain(self.formula)
             .chain(self.translation)
             .map(|(_, deadline)| deadline)
             .min()
@@ -62,7 +67,12 @@ impl Feedback {
     /// 【文字识别】【反馈到期】只清除期限不晚于 now 的分区，返回是否需要重绘；不重置另一分区或安排周期任务
     pub fn expire(&mut self, now: Instant) -> bool {
         let mut changed = false;
-        for entry in [&mut self.source, &mut self.table, &mut self.translation] {
+        for entry in [
+            &mut self.source,
+            &mut self.table,
+            &mut self.formula,
+            &mut self.translation,
+        ] {
             if entry.is_some_and(|(_, deadline)| deadline <= now) {
                 *entry = None;
                 changed = true;

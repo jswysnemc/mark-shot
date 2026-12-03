@@ -24,6 +24,29 @@ impl Table {
         *cell = text;
         true
     }
+
+    /// 【文字识别】【子表切片】按闭区间起止行列截取子表格，自动钳位至有效边界，供多行多格复制复用
+    pub fn slice(
+        &self,
+        row_start: usize,
+        row_end: usize,
+        col_start: usize,
+        col_end: usize,
+    ) -> Self {
+        let cols = self.columns();
+        if self.rows.is_empty() || cols == 0 {
+            return Self { rows: Vec::new() };
+        }
+        let r0 = row_start.min(self.rows.len() - 1);
+        let r1 = row_end.min(self.rows.len() - 1).max(r0);
+        let c0 = col_start.min(cols - 1);
+        let c1 = col_end.min(cols - 1).max(c0);
+        let rows = self.rows[r0..=r1]
+            .iter()
+            .map(|row| row[c0..=c1].to_vec())
+            .collect();
+        Self { rows }
+    }
 }
 
 struct Row<'a> {
@@ -80,6 +103,11 @@ fn column_for(seed: &[&OcrLine], cell: &OcrLine) -> usize {
     seed.windows(2)
         .position(|pair| center < (pair[0].bounds.right() + pair[1].bounds.left()) / 2.0)
         .unwrap_or(seed.len() - 1)
+}
+
+/// 【文字识别】【文档表格推断】优先解析云端多模态返回的 HTML/Markdown 表格，无标记表格时回退空间坐标推断
+pub fn infer_document(text: &str, lines: &[OcrLine]) -> Option<Table> {
+    super::table_markup::parse(text).or_else(|| infer(lines))
 }
 
 /// 【文字识别】【表格推断】从 lines 中推断至少两行、两列的表格；段落或稀疏布局返回空值

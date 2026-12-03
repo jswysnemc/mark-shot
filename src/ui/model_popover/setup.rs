@@ -17,11 +17,11 @@ pub struct State {
 }
 
 impl Default for State {
-    /// 【识别安装】【初始状态】无参数，返回未安装显示，不查询系统或启动网络任务
+    /// 【识别安装】【初始状态】无参数，返回内置运行库已就绪状态，不查询系统或启动网络任务
     fn default() -> Self {
         Self {
             engine: Engine::default(),
-            runtime: ModelStatus::Missing,
+            runtime: ModelStatus::Installed,
             message: String::new(),
         }
     }
@@ -39,7 +39,7 @@ pub fn prepare_text(fonts: &mut cosmic_text::FontSystem, panel: &ModelPopover) {
     if crate::ui::language::Language::current() == crate::ui::language::Language::Chinese {
         crate::fonts::ui_fallback::ensure_text(
             fonts,
-            "引擎与资源自行选择下载不会自动推理库使用系统语言包无需本地模型手动一次安装后可离线识别已其他语言展开收起就绪需安装模型中文日文英文拉丁西里尔阿拉伯希腊韩语泰语推荐适合简单单语言文本",
+            "引擎与资源自行选择下载不会自动推理库使用系统语言包无需本地模型手动一次安装后可离线识别已内置单独按其他语言展开收起就绪需安装模型中文日文英文拉丁西里尔阿拉伯希腊韩语泰语推荐适合简单单语言文本",
         );
     }
     crate::fonts::ui_fallback::ensure_text(fonts, &panel.setup.message);

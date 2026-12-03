@@ -84,6 +84,16 @@ pub(super) fn draw(state: &mut ResultWindow, canvas: &mut Pixmap, scale: f32) {
                 13.0,
             );
         }
+        if state.view == View::Formula {
+            super::formula_draw::draw_header(
+                &state.layout,
+                state.language,
+                state.formula.as_ref().map(|f| f.count()),
+                state.feedback.label(super::feedback::Pane::Formula),
+                &buttons,
+                &mut painter,
+            );
+        }
     }
     // 2. 【文字识别】【内容页面】切页只改变绘制入口，不销毁正文及撤销历史
     let focused = state.focused
@@ -111,6 +121,7 @@ pub(super) fn draw(state: &mut ResultWindow, canvas: &mut Pixmap, scale: f32) {
                 );
             }
         }
+        View::Formula => super::formula_draw::draw_body(state, canvas, scale, focused),
         View::Image => {
             super::source_preview_draw::draw(
                 &mut state.preview,

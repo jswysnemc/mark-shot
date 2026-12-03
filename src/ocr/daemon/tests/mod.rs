@@ -368,7 +368,6 @@ fn gpu_traces() -> Vec<String> {
         .filter_map(|line| line.split_whitespace().nth(5))
         .filter(|lib| {
             [
-                "libwebgpu_dawn",
                 "libvulkan",
                 "libnvidia",
                 "libGLX",

@@ -8,6 +8,8 @@ use tiny_skia::Pixmap;
 use super::{
     document::OcrDocument,
     feedback::{Feedback, Pane},
+    formula,
+    formula_view::FormulaView,
     layout::{Control, Layout, contains},
     table,
     table_view::TableView,
@@ -23,6 +25,7 @@ pub(super) enum View {
     Text,
     Image,
     Table,
+    Formula,
 }
 
 pub(super) struct ResultWindow {
@@ -39,6 +42,7 @@ pub(super) struct ResultWindow {
     pub image: Pixmap,
     pub png: Vec<u8>,
     pub table: Option<TableView>,
+    pub formula: Option<FormulaView>,
     pub view: View,
     pub layout: Layout,
     pub hovered: Option<Control>,
@@ -90,18 +94,23 @@ impl ResultWindow {
                 colors: Some([colors.text, colors.text, colors.accent, colors.on_accent]),
             },
         );
-        let table = table::infer(&document.lines).map(|table| TableView::new(table, &mut fonts));
+        let table = table::infer_document(&document.text, &document.lines)
+            .map(|table| TableView::new(table, &mut fonts));
+        let formulas = formula::extract(&document.text);
+        let formula = (!formulas.is_empty()).then(|| FormulaView::new(formulas, &mut fonts));
         #[cfg(test)]
         let translation_config = crate::config::Translation::default();
         #[cfg(not(test))]
         let translation_config = crate::config::get().translation.clone();
         let translation =
             super::translation::Translation::localized(&mut fonts, translation_config, language);
-        let layout = Layout::localized(
+        let layout = Layout::localized_with_formula(
             super::layout::INITIAL_SIZE,
             table.is_some(),
+            formula.is_some(),
             true,
             View::Text,
+            "Copy",
             "Copy",
             "Copy",
             false,
@@ -122,6 +131,7 @@ impl ResultWindow {
             image,
             png: document.png,
             table,
+            formula,
             view: View::Text,
             layout,
             hovered: None,
@@ -151,6 +161,7 @@ impl ResultWindow {
         super::translation::controller::refresh(self);
         let source = self.feedback.label(Pane::Source);
         let table = self.feedback.label(Pane::Table);
+        let formula = self.feedback.label(Pane::Formula);
         let undo = self.view == View::Text && self.source.can_undo();
         let status = self.status.is_some();
         let translation = self.view == View::Text && self.translation.state.visible;
@@ -165,21 +176,32 @@ impl ResultWindow {
                 .iter()
                 .any(|(view, _)| *view == View::Table)
                 == self.table.is_some()
+            && self
+                .layout
+                .titlebar
+                .tabs
+                .iter()
+                .any(|(view, _)| *view == View::Formula)
+                == self.formula.is_some()
             && self.layout.table_copy.width()
                 == super::labels::table_copy_width(table, self.language)
+            && self.layout.formula_copy.width()
+                == super::labels::table_copy_width(formula, self.language)
             && (self.layout.grip.right() == self.layout.size.0 - 8.0) == (status || translation)
             && self.layout.translation.is_some() == translation
             && !self.translation.layout_dirty
         {
             return;
         }
-        self.layout = Layout::localized(
+        self.layout = Layout::localized_with_formula(
             (self.layout.size.0 as u32, self.layout.size.1 as u32),
             self.table.is_some(),
+            self.formula.is_some(),
             true,
             self.view,
             source,
             table,
+            formula,
             undo,
             status,
             self.language,
@@ -304,7 +326,7 @@ impl ResultWindow {
         WindowAction::Redraw
     }
 
-    /// 【文字识别】【撤销可用】返回当前编辑区是否具有撤销记录；原图页不执行文字或表格撤销
+    /// 【文字识别】【撤销可用】返回当前编辑区是否具有撤销记录；原图页不执行文字、表格或公式撤销
     pub(super) fn can_undo(&self) -> bool {
         match self.view {
             View::Text => self.source.can_undo(),
@@ -313,6 +335,10 @@ impl ResultWindow {
                 .as_ref()
                 .and_then(|table| table.editor.as_ref())
                 .is_some_and(TextEditor::can_undo),
+            View::Formula => self
+                .formula
+                .as_ref()
+                .is_some_and(|formula| formula.editor.can_undo()),
             View::Image => false,
         }
     }
@@ -360,6 +386,7 @@ impl ResultWindow {
                     && !table.table.rows.is_empty()
                 {
                     table.active = Some((0, 0));
+                    table.selection_anchor = Some((0, 0));
                 }
                 self.preview.release();
                 self.status = None;
@@ -367,6 +394,10 @@ impl ResultWindow {
             Control::Undo => {
                 if self.view == View::Text {
                     self.source.undo(&mut self.fonts);
+                } else if self.view == View::Formula
+                    && let Some(formula) = &mut self.formula
+                {
+                    formula.editor.undo(&mut self.fonts);
                 } else if let Some(table) = &mut self.table
                     && let Some(editor) = &mut table.editor
                 {
@@ -379,6 +410,7 @@ impl ResultWindow {
                 self.copy_text(&text);
             }
             Control::TableCopy => return super::table_menu::open(self),
+            Control::FormulaCopy => return super::formula_menu::open(self),
             Control::More => return super::more_menu::open(self),
             Control::TranslationToggle => return super::translation::controller::toggle(self),
             Control::Translate => {
@@ -626,6 +658,10 @@ impl WindowContent for ResultWindow {
             return WindowCursor::Resize;
         }
         let text = (self.view == View::Text && contains(self.layout.editor, position))
+            || (self.view == View::Formula
+                && self.formula.as_ref().is_some_and(|formula| {
+                    contains(formula.editor_rect(self.layout.table_body), position)
+                }))
             || (self.view == View::Table
                 && self.table.as_ref().is_some_and(|table| {
                     table.editor.is_some()

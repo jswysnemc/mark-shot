@@ -12,6 +12,7 @@ pub(super) fn view(view: View) -> &'static str {
     match view {
         View::Text => "Text",
         View::Table => "Table",
+        View::Formula => "Formula",
         View::Image => "Source image",
     }
 }
@@ -21,6 +22,7 @@ pub(super) fn tab_width(view: View) -> f32 {
     match view {
         View::Text => 43.0,
         View::Table => 48.0,
+        View::Formula => 62.0,
         View::Image => 95.0,
     }
 }

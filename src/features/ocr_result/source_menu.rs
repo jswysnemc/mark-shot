@@ -17,6 +17,7 @@ pub(super) enum Kind {
     Text,
     Image,
     Table,
+    Formula,
     More,
     Translation,
     Language,
@@ -55,7 +56,9 @@ pub(super) fn open_field(
         super::translation::input::Field::Language => {
             (Kind::Language, super::control_input::FocusTarget::Language)
         }
-        super::translation::input::Field::Table => return WindowAction::None,
+        super::translation::input::Field::Table | super::translation::input::Field::Formula => {
+            return WindowAction::None;
+        }
     };
     state.focus_target = focus;
     if focus != super::control_input::FocusTarget::Language {
@@ -267,6 +270,7 @@ pub(super) fn closed(state: &mut ResultWindow, id: u64, action: Option<usize>) -
             Kind::Text => actions::activate(state, index),
             Kind::Image => super::source_image_menu::activate(state, index),
             Kind::Table => super::table_menu::activate(state, index),
+            Kind::Formula => super::formula_menu::activate(state, index),
             Kind::More => WindowAction::Redraw,
             Kind::Translation => {
                 actions::activate_for(state, super::translation::input::Field::Translation, index)

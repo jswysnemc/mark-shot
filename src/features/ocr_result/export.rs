@@ -8,6 +8,7 @@ pub enum Format {
     Csv,
     Markdown,
     Html,
+    Latex,
 }
 
 impl Format {
@@ -18,6 +19,7 @@ impl Format {
             Self::Csv => "Copy as CSV",
             Self::Markdown => "Copy as Markdown",
             Self::Html => "Copy as HTML",
+            Self::Latex => "Copy as LaTeX table",
         }
     }
 }
@@ -70,7 +72,27 @@ fn markdown_row(row: &[String]) -> String {
     format!("| {cells} |")
 }
 
-/// 【文字识别】【表格导出】将 table 转换为 format；首行作为 Markdown 与 HTML 表头
+/// 【文字识别】【LaTeX 单元格转义】转义表格单元格中的 LaTeX 特殊控制字符，保留换行可读性
+fn latex_cell(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\textbackslash{}"),
+            '&' | '%' | '$' | '#' | '_' | '{' | '}' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            '~' => out.push_str("\\textasciitilde{}"),
+            '^' => out.push_str("\\textasciicircum{}"),
+            '\r' => {}
+            '\n' => out.push(' '),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// 【文字识别】【表格导出】将 table 转换为 format；首行作为 Markdown、HTML 与 LaTeX 表头
 pub fn text(table: &Table, format: Format) -> String {
     match format {
         Format::Tsv => delimited(table, '\t', "\n"),
@@ -99,5 +121,43 @@ pub fn text(table: &Table, format: Format) -> String {
             output.push_str("</table>");
             output
         }
+        Format::Latex => {
+            let cols = table.columns();
+            if cols == 0 {
+                return String::new();
+            }
+            let spec = "l".repeat(cols);
+            let mut output = format!("\\begin{{tabular}}{{{spec}}}\n\\hline\n");
+            for (index, row) in table.rows.iter().enumerate() {
+                let cells: Vec<String> = row.iter().map(|cell| latex_cell(cell)).collect();
+                output.push_str(&cells.join(" & "));
+                output.push_str(" \\\\\n");
+                if index == 0 {
+                    output.push_str("\\hline\n");
+                }
+            }
+            output.push_str("\\hline\n\\end{tabular}");
+            output
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exports_latex_table_with_escaped_special_characters() {
+        let table = Table {
+            rows: vec![
+                vec!["Metric".into(), "A & B".into()],
+                vec!["Rate_1".into(), "50%".into()],
+            ],
+        };
+        let latex = text(&table, Format::Latex);
+        assert!(latex.starts_with("\\begin{tabular}{ll}"));
+        assert!(latex.contains("Metric & A \\& B \\\\"));
+        assert!(latex.contains("Rate\\_1 & 50\\% \\\\"));
+        assert!(latex.ends_with("\\end{tabular}"));
     }
 }

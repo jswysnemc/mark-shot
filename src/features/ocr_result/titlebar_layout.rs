@@ -39,9 +39,25 @@ impl Titlebar {
     }
 
     /// 【文字识别】【语言标题】按 width、可选页签、view、copy_label 和 language 返回原版语言对应几何，文案与宽度同步
+    #[cfg(test)]
     pub fn localized(
         width: f32,
         has_table: bool,
+        has_image: bool,
+        view: View,
+        copy_label: &str,
+        language: Language,
+    ) -> Self {
+        Self::localized_with_formula(
+            width, has_table, false, has_image, view, copy_label, language,
+        )
+    }
+
+    /// 【文字识别】【完整标题】按 width、可选表格/公式/原图页签、view、copy_label 和 language 返回标题栏几何
+    pub fn localized_with_formula(
+        width: f32,
+        has_table: bool,
+        has_formula: bool,
         has_image: bool,
         view: View,
         copy_label: &str,
@@ -69,11 +85,12 @@ impl Titlebar {
         let left = if icon.is_some() { 32.0 } else { 8.0 };
         // 2. 【文字识别】【页签裁切】保留各页签原始宽度，视区不足时不重新排列或换行
         let mut x = left;
-        let tabs = [View::Text, View::Table, View::Image]
+        let tabs = [View::Text, View::Table, View::Formula, View::Image]
             .into_iter()
             .filter(|view| match view {
                 View::Text => true,
                 View::Table => has_table,
+                View::Formula => has_formula,
                 View::Image => has_image,
             })
             .map(|view| {

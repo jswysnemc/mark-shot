@@ -1,27 +1,13 @@
 mod char_alignment;
 use char_alignment::char_boundaries;
 
-// Runs PP-OCRv5 mobile models via ONNX Runtime using the `oar-ocr` crate.
-//
-// Highlights:
-// - Uses the model picked in the language list (see `models`), e.g. Cyrillic supports Cyrillic, English, digits, and punctuation.
-// - Processes image crops one by one. Batching or multi-threading is avoided
-//   because it slows down execution and wastes memory cache.
-// - Uses direct low-level API access to get exact character positions (`return_word_box`)
-//   for precise sub-line text selection.
-// - Logs performance metrics (`ocr: timing`) to stderr. (temporary).
+// 使用自建 `shot-ocr`（MNN 运行时）执行 PP-OCRv5 本地文本检测与逐行识别。
+// 保留 Mark Shot 针对桌面界面调优的补边、去噪、行合并、表格竖线切分与逐字符边界对齐逻辑。
 
 use log::info;
 use std::time::Instant;
 
-use oar_ocr::core::config::{OrtExecutionProvider, OrtSessionConfig};
-use oar_ocr::core::traits::task::ImageTaskInput;
-use oar_ocr::core::traits::{AdapterBuilder, OrtConfigurable};
-use oar_ocr::domain::adapters::TextRecognitionAdapterBuilder;
-use oar_ocr::domain::tasks::{TextDetectionConfig, TextRecognitionConfig, TextRecognitionTask};
-use oar_ocr::predictors::{TaskPredictorCore, TextDetectionPredictor};
-use oar_ocr::processors::{LimitType, Point};
-use oar_ocr::utils::get_rotate_crop_image;
+use shot_ocr::{DetectConfig, Device, Engine, EngineConfig, crop_rotated_quad};
 use tiny_skia::Rect;
 
 use crate::config::OcrFilter;
@@ -31,110 +17,73 @@ use super::lookalikes;
 use super::models::ModelFiles;
 use super::{OcrBackend, OcrError, OcrImage, OcrLine, OcrText};
 
-type Recognizer = TaskPredictorCore<TextRecognitionTask>;
-
-/// not so sure how its going to work on low res or high res monitors
-/// (TODO)
+/// 【文字识别】【本地后端】封装基于 MNN 的 PP-OCRv5 检测与识别引擎
 pub struct PaddleBackend {
-    detector: TextDetectionPredictor,
-    recognizer: Recognizer,
+    engine: Engine,
 }
 
 impl PaddleBackend {
+    /// 【文字识别】【CPU后端】校验模型文件 files 并构建 CPU 推理后端
     pub fn new(files: &ModelFiles) -> Result<Self, OcrError> {
         Self::build(files, false)
     }
 
+    /// 【文字识别】【GPU后端】校验模型文件 files 并构建 GPU（Vulkan/OpenCL）推理后端
     pub fn on_gpu(files: &ModelFiles) -> Result<Self, OcrError> {
         Self::build(files, true)
     }
 
+    /// 【文字识别】【后端名称】无参数，返回底层 MNN 引擎当前生效的计算设备名称
+    pub fn backend_name(&self) -> &'static str {
+        self.engine.backend_name()
+    }
+
+    /// 【文字识别】【引擎构建】按 files 与 gpu 标志校验完整性、初始化 MNN 会话并加载检测与识别模型
     fn build(files: &ModelFiles, gpu: bool) -> Result<Self, OcrError> {
         let total = Instant::now();
+        // 1. 【文字识别】【引擎构建】确认运行时就绪并校验磁盘模型与字典 SHA-256
         super::runtime_library::load()?;
         super::model_integrity::verify(files)?;
+
+        // 2. 【文字识别】【引擎构建】读取线程数、检测阈值与可选 GPU 核缓存目录配置
         let threads = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4)
             .min(crate::config::get().ocr.threads.clamp(1, 16));
         super::parallelism::initialize(threads);
-        let mut providers = Vec::new();
-        if gpu {
-            super::dawn::load()?;
-            providers.push(OrtExecutionProvider::WebGPU);
-        }
-        // Explicitly configuring the CPU Execution Provider disables ORT's arena allocator.
-        // With the arena allocator enabled, scanning a 1920x2160 frame retains +-1.1 GB resident memory indefinitely;
-        // without it, memory drops to ~145 MB, at the cost of a ~5-10% latency penalty per scan.
-        providers.push(OrtExecutionProvider::CPU);
-        let mut ort = OrtSessionConfig::new()
-            .with_intra_threads(threads)
-            .with_execution_providers(providers)
-            .add_config_entry("session.intra_op.allow_spinning", "0");
-        if gpu {
-            // WebGPU keeps buffers sized for the largest image
-            // Without cache it stays under +-130 MB, with only a +-5% slowdown on scans.
-            for kind in ["storage", "uniform", "queryResolve", "default"] {
-                ort = ort.add_config_entry(
-                    format!("ep.webgpuexecutionprovider.{kind}BufferCacheMode"),
-                    "disabled",
-                );
-            }
-        }
 
-        let stage = Instant::now();
         let detect = &crate::config::get().ocr.detect;
-        let detector = TextDetectionPredictor::builder()
-            .with_config(TextDetectionConfig {
+        let gpu_cache_dir = gpu
+            .then(|| dirs::cache_dir().map(|dir| dir.join("mark-shot").join("mnn-cache")))
+            .flatten();
+
+        let config = EngineConfig {
+            device: if gpu { Device::Gpu } else { Device::Cpu },
+            threads,
+            detect: DetectConfig {
                 score_threshold: detect.score_threshold,
                 box_threshold: detect.box_threshold,
                 unclip_ratio: detect.unclip_ratio,
                 max_candidates: detect.max_candidates,
-                // longest side the detector sees; the stock 960 halves a 1080p grab and loses small UI text
-                limit_side_len: Some(detect.max_side),
-                limit_type: Some(LimitType::Max),
-                max_side_len: Some(4096),
-            })
-            .with_ort_config(ort.clone())
-            .build(files.detector.as_path())?;
-        let detector_ms = ms(stage);
-
-        let stage = Instant::now();
-        let dict: Vec<String> = std::fs::read_to_string(&files.dict)?
-            .lines()
-            .map(str::to_owned)
-            .collect();
-        let rec_config = TextRecognitionConfig {
-            score_threshold: 0.0,
+                max_side_len: detect.max_side,
+            },
+            gpu_cache_dir,
         };
-        let rec_adapter = TextRecognitionAdapterBuilder::new()
-            .with_config(rec_config.clone())
-            .character_dict(dict)
-            .return_word_box(true) // per-character x positions
-            .with_ort_config(ort.clone())
-            .build(files.recognizer.as_path())?;
-        let recognizer = TaskPredictorCore::new(
-            Box::new(rec_adapter),
-            TextRecognitionTask::new(rec_config.clone()),
-            rec_config,
-        );
-        let recognizer_ms = ms(stage);
 
+        // 3. 【文字识别】【引擎构建】加载 MNN 检测模型、识别模型与字符集
+        let engine = Engine::load(&files.detector, &files.recognizer, &files.dict, config)?;
         info!(
-            "ocr: engine ready in {:.0}ms  (detector {:.0} | recognizer {:.0})",
+            "【文字识别】【引擎构建】MNN {} 就绪，耗时 {:.0}ms（MNN {}）",
+            engine.backend_name(),
             ms(total),
-            detector_ms,
-            recognizer_ms,
+            Engine::runtime_version(),
         );
-
-        Ok(Self {
-            detector,
-            recognizer,
-        })
+        Ok(Self { engine })
     }
 }
 
 impl OcrBackend for PaddleBackend {
+    /// 【文字识别】【整图识别】对输入 RGB 图像执行补边检测、行分组裁切、逐行识别与坐标映射，返回按阅读顺序排列的识别结果
     fn recognize(
         &self,
         image: OcrImage,
@@ -142,46 +91,39 @@ impl OcrBackend for PaddleBackend {
     ) -> Result<OcrText, OcrError> {
         let total = Instant::now();
 
+        // 1. 【文字识别】【整图识别】零拷贝组装 RGB 缓冲并对小选区做背景中值补边
         let stage = Instant::now();
         let (width, height, (ox, oy)) = (image.width, image.height, image.origin);
-        // By value, so the full-screen buffer isn't copied.
         let img = image::RgbImage::from_raw(width, height, image.rgb)
             .ok_or("ocr: RGB buffer does not match its dimensions")?;
         let area = Rect::from_xywh(ox, oy, width as f32, height as f32);
-        // adding pad for image otherwise on small images where text is close to border
-        // some text will be missing, if not all
         let (img, (left, top)) = pad_for_detection(img);
-        // real positinos of text, since image could be changed
         let (ox, oy) = (ox - left as f32, oy - top as f32);
         let decode_ms = ms(stage);
 
+        // 2. 【文字识别】【整图识别】执行 MNN DBNet 文本检测
         let stage = Instant::now();
-        // `predict` takes ownership and the adapter unwraps it, so this clone
-        // is unavoidable: the pixels are needed again to cut the line crops.
-        let detected = self.detector.predict(vec![img.clone()])?;
+        let regions = self.engine.detect(&img)?;
         let detect_ms = ms(stage);
         if cancelled() {
             return Err(super::CANCELLED.into());
         }
-        let Some(regions) = detected.detections.into_iter().next() else {
+        if regions.is_empty() {
             return Ok(OcrText::default());
-        };
+        }
 
-        // Boxes in image coordinates, keeping each quad for the rotated crop.
+        // 3. 【文字识别】【整图识别】转换四点框并过滤界面噪点，再按视觉行合并与竖线分割裁切
         let stage = Instant::now();
-        let mut quads: Vec<Vec<Point>> = Vec::new();
-        let mut boxes: Vec<Rect> = Vec::new();
+        let mut quads: Vec<[(f32, f32); 4]> = Vec::with_capacity(regions.len());
+        let mut boxes: Vec<Rect> = Vec::with_capacity(regions.len());
         for region in regions {
-            let pts = region.bbox.points;
-            if pts.len() != 4 {
-                continue;
-            }
+            let pts = region.points;
             let (mut l, mut t, mut r, mut b) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-            for p in &pts {
-                l = l.min(p.x);
-                t = t.min(p.y);
-                r = r.max(p.x);
-                b = b.max(p.y);
+            for (x, y) in pts {
+                l = l.min(x);
+                t = t.min(y);
+                r = r.max(x);
+                b = b.max(y);
             }
             let Some(rect) = Rect::from_ltrb(l, t, r, b) else {
                 continue;
@@ -193,16 +135,11 @@ impl OcrBackend for PaddleBackend {
             return Ok(OcrText::default());
         }
 
-        // Specks of window chrome come back as detections. Dropping them here,
-        // by size alone, keeps them out of the merged crops below.
         let body_height = median_height(&boxes);
         let keep: Vec<usize> = (0..boxes.len())
             .filter(|&i| !is_speck(&boxes[i], body_height))
             .collect();
 
-        // One crop per visual line rather than per detection box: the detector
-        // splits a line wherever the spacing widens, and each extra call costs
-        // a fixed ~9ms on top of the per-pixel work.
         let rows = layout::row_groups(
             &keep.iter().map(|&i| boxes[i]).collect::<Vec<_>>(),
             |a, b| has_rule(&img, a, b),
@@ -212,8 +149,7 @@ impl OcrBackend for PaddleBackend {
         for row in &rows {
             let members: Vec<usize> = row.iter().map(|&r| keep[r]).collect();
             let crop = if let [only] = members[..] {
-                // A lone box may be skewed, so go through the quad.
-                match get_rotate_crop_image(&img, &quads[only]) {
+                match crop_rotated_quad(&img, &quads[only]) {
                     Ok(crop) => crop,
                     Err(_) => continue,
                 }
@@ -240,16 +176,18 @@ impl OcrBackend for PaddleBackend {
             return Ok(OcrText::default());
         }
 
+        // 4. 【文字识别】【整图识别】逐行执行 MNN CTC 识别，随时响应取消请求
         let stage = Instant::now();
         let mut reads: Vec<Read> = Vec::with_capacity(crops.len());
         for crop in &crops {
             if cancelled() {
                 return Err(super::CANCELLED.into());
             }
-            reads.push(recognize_one(&self.recognizer, crop));
+            reads.push(recognize_one(&self.engine, crop));
         }
         let recognize_ms = ms(stage);
 
+        // 5. 【文字识别】【整图识别】过滤噪声行、修正形近字、计算逐字符边界并裁回原始选区
         let stage = Instant::now();
         let mut lines: Vec<OcrLine> = rects
             .into_iter()
@@ -268,8 +206,6 @@ impl OcrBackend for PaddleBackend {
                     char_x,
                 }
             })
-            // recognizer's positions are fractions of the unclipped crop
-            // this is why its on purpose after char_boundaries
             .filter_map(|line| match area {
                 Some(area) => clip_line(line, area),
                 None => Some(line),
@@ -309,15 +245,8 @@ impl OcrBackend for PaddleBackend {
     }
 }
 
-/// adds padding around text
-/// since oar-ocr rounds each side to the nearest multiple of 32 on its own, so
-/// small crops get squashed or stretched, causing the detector to lose text closer
-/// to edge.
-///
-/// Big regions are skipped
+/// 【文字识别】【检测补边】为小尺寸选区四周补充 32 倍数对齐的边缘中值背景，返回新图像与左上角偏移
 fn pad_for_detection(img: image::RgbImage) -> (image::RgbImage, (u32, u32)) {
-    // not sure if it needs to be configurable
-    // but i will leave it as it is at least for testing (with or without pad (pad=0))
     let detect = &crate::config::get().ocr.detect;
     let (w, h) = img.dimensions();
     let grow = |n: u32| (u64::from(n) + 2 * u64::from(detect.pad)).div_ceil(32) * 32;
@@ -332,8 +261,7 @@ fn pad_for_detection(img: image::RgbImage) -> (image::RgbImage, (u32, u32)) {
     (out, (left, top))
 }
 
-/// Practically a copy of oar-ocr's `calculate_smart_padding_color`,
-/// but without its +-16 away from black and white
+/// 【文字识别】【边缘中值】采样图像四条外边框像素并计算各通道中值颜色，用于无干扰补边
 fn border_median(img: &image::RgbImage) -> image::Rgb<u8> {
     let (w, h) = img.dimensions();
     let ring = (0..w)
@@ -351,10 +279,7 @@ fn border_median(img: &image::RgbImage) -> image::Rgb<u8> {
     }))
 }
 
-/// Detector boxes are wider than the text, so near the selection's edge
-/// they stick out into the padding. Cut them back to the selection.
-///
-/// A line with nothing left inside is dropped
+/// 【文字识别】【选区裁剪】将识别行 bounds 与 char_x 限制在原始扫描区域 area 内，完全移出时丢弃
 fn clip_line(mut line: OcrLine, area: Rect) -> Option<OcrLine> {
     line.bounds = line
         .bounds
@@ -366,76 +291,47 @@ fn clip_line(mut line: OcrLine, area: Rect) -> Option<OcrLine> {
     Some(line)
 }
 
-/// One crop's recognition result.
+/// 【文字识别】【单行结果】保存单条裁切图识别出的文本、归一化字符位置与平均置信度
 #[derive(Default)]
 struct Read {
     text: String,
-    /// Per-character position, 0..1 across the crop's own width.
     positions: Vec<f32>,
     confidence: f32,
 }
 
-/// Milliseconds since `start`, for the timing line.
+/// 【文字识别】【耗时计算】返回自 start 起的毫秒数，用于阶段耗时日志
 fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }
 
-fn recognize_one(recognizer: &Recognizer, crop: &image::RgbImage) -> Read {
-    let Ok(mut out) = recognizer.predict(ImageTaskInput::new(vec![crop.clone()])) else {
+/// 【文字识别】【单行识别】调用 MNN 引擎识别单条裁切图 crop，失败时返回空结果
+fn recognize_one(engine: &Engine, crop: &image::RgbImage) -> Read {
+    let Ok(out) = engine.recognize(crop) else {
         return Read::default();
     };
-    let steps = out.sequence_lengths.first().copied().unwrap_or(0);
-    let positions = out.char_positions.drain(..).next().unwrap_or_default();
     Read {
-        text: out.texts.drain(..).next().unwrap_or_default(),
-        positions: to_crop_space(positions, steps, crop.width(), crop.height()),
-        confidence: out.scores.first().copied().unwrap_or(0.0),
+        text: out.text,
+        positions: out.char_positions,
+        confidence: out.confidence,
     }
 }
 
-// Adjusts character positions returned by the OCR model.
-//
-// recognizer scales image crops to 48px high and pads them to a fixed width.
-// Because of this extra padding, character coordinates can get squished
-// to the left, especially on short lines.
-const REC_HEIGHT: f32 = 48.0;
-const REC_WIDTH: f32 = 320.0;
-const REC_MAX_WIDTH: f32 = 3200.0;
-
-/// Padded-tensor positions -> fractions of the crop itself.
-fn to_crop_space(mut positions: Vec<f32>, steps: usize, w: u32, h: u32) -> Vec<f32> {
-    let ratio = w as f32 / h.max(1) as f32;
-    let tensor_w = (REC_HEIGHT * ratio.max(REC_WIDTH / REC_HEIGHT))
-        .floor()
-        .min(REC_MAX_WIDTH);
-    let content_w = (REC_HEIGHT * ratio).ceil().min(tensor_w).max(1.0);
-
-    let half_step = if steps > 0 { 0.5 / steps as f32 } else { 0.0 };
-    for p in &mut positions {
-        *p = ((*p + half_step) * tensor_w / content_w).clamp(0.0, 1.0);
-    }
-    positions
-}
-
+/// 【文字识别】【过滤配置】无参数，返回当前生效的文本过滤阈值配置引用
 fn filter() -> &'static OcrFilter {
     &crate::config::get().ocr.filter
 }
 
-/// A detection far smaller than the body text in both directions, which is
-/// what visual noise looks like. The recognizer cannot answer "not text" and
-/// would return its best single-character guess for it.
+/// 【文字识别】【噪点判定】依据框尺寸 bounds 与正文高度 body_height 判断是否为过小噪点或孤立图标
 fn is_speck(bounds: &Rect, body_height: f32) -> bool {
     let f = filter();
     if bounds.height() < f.speck_size * body_height && bounds.width() < f.speck_size * body_height {
         return true;
     }
-    // A detection this much taller than the body text, and no wider than it is
-    // tall, is an icon or a logo rather than a line of text.
     bounds.height() > f.glyph_height * body_height
         && bounds.width() < f.glyph_aspect * bounds.height()
 }
 
-/// Whether a read should be dropped instead of becoming a line.
+/// 【文字识别】【低置信过滤】结合识别文本 read、框高 bounds 与正文高度 body_height 判断是否丢弃噪声行
 fn is_noise(bounds: &Rect, read: &Read, body_height: f32) -> bool {
     let f = filter();
     if read.text.trim().is_empty() || read.confidence < f.min_confidence {
@@ -446,13 +342,7 @@ fn is_noise(bounds: &Rect, read: &Read, body_height: f32) -> bool {
             || read.confidence < f.single_char_confidence)
 }
 
-// Checks for a vertical ruling line in the gap between two boxes on the same line.
-// Separated boxes are split into distinct crops for OCR processing.
-//
-// rule_contrast: minimum brightness difference between a line pixel and the background.
-// rule_coverage: minimum fraction of a segment that must be such pixels.
-// rule_reach: vertical search past a text line, as a fraction of its height.
-// Cell borders usually extend beyond text boundaries, unlike pipe characters (`|`).
+/// 【文字识别】【竖线检测】检测同行相邻框 a 与 b 之间是否存在贯穿表格分隔线，避免误合并相邻列
 fn has_rule(img: &image::RgbImage, a: &Rect, b: &Rect) -> bool {
     let f = filter();
     let (top, bottom) = (a.top().min(b.top()), a.bottom().max(b.bottom()));
@@ -492,7 +382,7 @@ fn has_rule(img: &image::RgbImage, a: &Rect, b: &Rect) -> bool {
     (x0..x1).any(|x| covered(x, y0, y1) && (covered(x, above, y0) || covered(x, y1, below)))
 }
 
-/// Smallest rectangle covering the listed boxes.
+/// 【文字识别】【外接合并】计算 members 索引集合在 boxes 中的最小外接矩形
 fn union_of(members: &[usize], boxes: &[Rect]) -> Rect {
     let (mut l, mut t, mut r, mut b) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for &i in members {
@@ -504,7 +394,7 @@ fn union_of(members: &[usize], boxes: &[Rect]) -> Rect {
     Rect::from_ltrb(l, t, r, b).unwrap_or(boxes[members[0]])
 }
 
-/// Cut `rect` out of `img`, clamped to the image.
+/// 【文字识别】【轴对齐裁切】将 rect 钳位到 img 边界后切出对应 RGB 子图，无效区域返回空
 fn axis_aligned_crop(img: &image::RgbImage, rect: &Rect) -> Option<image::RgbImage> {
     let x = rect.left().floor().max(0.0) as u32;
     let y = rect.top().floor().max(0.0) as u32;
@@ -516,7 +406,7 @@ fn axis_aligned_crop(img: &image::RgbImage, rect: &Rect) -> Option<image::RgbIma
     Some(image::imageops::crop_imm(img, x, y, right - x, bottom - y).to_image())
 }
 
-/// Median detection-box height, used as the body text size.
+/// 【文字识别】【正文高度】计算所有检测框 rects 的高度中位数，作为噪点与单字过滤基准
 fn median_height(rects: &[Rect]) -> f32 {
     if rects.is_empty() {
         return 1.0;
@@ -542,8 +432,6 @@ mod tests {
     #[test]
     fn small_images_are_padded_to_multiples_of_32() {
         let mut img = image::RgbImage::from_pixel(100, 20, image::Rgb([200, 210, 220]));
-        // this pixel is used to check the image lands at (left, top) unchanged
-        // since even with pads change it stay the same
         img.put_pixel(50, 10, image::Rgb([0, 0, 0]));
         let (out, (left, top)) = pad_for_detection(img);
         assert_eq!((out.width() % 32, out.height() % 32), (0, 0));
@@ -573,5 +461,85 @@ mod tests {
         let touching = Rect::from_ltrb(0.0, 0.0, 30.0, 5.0).unwrap();
         assert!(clip_line(line.clone(), beside).is_none());
         assert!(clip_line(line, touching).is_none());
+    }
+
+    #[test]
+    #[ignore = "requires local MNN models via MARK_SHOT_TEST_MNN_DIR"]
+    fn real_mnn_engine_recognizes_rendered_english_and_chinese_text() {
+        let dir = std::path::PathBuf::from(
+            std::env::var_os("MARK_SHOT_TEST_MNN_DIR").expect("MARK_SHOT_TEST_MNN_DIR"),
+        );
+        let files = ModelFiles {
+            detector: dir.join(crate::ocr::models::DETECTOR.file),
+            recognizer: dir.join("PP-OCRv5_mobile_rec.mnn"),
+            dict: dir.join("ppocr_keys_v5.txt"),
+        };
+        crate::ocr::model_integrity::verify(&files).expect("model SHA-256 verification");
+
+        let mut pixmap = tiny_skia::Pixmap::new(640, 180).unwrap();
+        pixmap.fill(tiny_skia::Color::WHITE);
+        let mut fonts = cosmic_text::FontSystem::new();
+        crate::fonts::ui_fallback::ensure_text(&mut fonts, "Hello Mark Shot 2026自建MNN本地识别");
+        let mut swash = cosmic_text::SwashCache::new();
+        {
+            let mut painter =
+                crate::renderer::Painter::new(&mut pixmap).with_text(&mut fonts, &mut swash);
+            let style = crate::renderer::text::TextStyle::new(
+                28.0,
+                tiny_skia::Color::from_rgba8(20, 20, 20, 255),
+            );
+            painter.text(
+                Rect::from_xywh(30.0, 24.0, 580.0, 50.0).unwrap(),
+                "Hello Mark Shot 2026",
+                style,
+            );
+            painter.text(
+                Rect::from_xywh(30.0, 96.0, 580.0, 50.0).unwrap(),
+                "自建 MNN 本地识别",
+                style,
+            );
+        }
+        let mut rgb = Vec::with_capacity((pixmap.width() * pixmap.height() * 3) as usize);
+        for px in pixmap.data().as_chunks::<4>().0 {
+            rgb.extend_from_slice(&px[..3]);
+        }
+        let image = OcrImage {
+            rgb,
+            width: pixmap.width(),
+            height: pixmap.height(),
+            origin: (10.0, 20.0),
+        };
+
+        let start = Instant::now();
+        let backend = PaddleBackend::new(&files).expect("build MNN PaddleBackend");
+        let build_ms = start.elapsed().as_millis();
+        let scan_start = Instant::now();
+        let result = backend.recognize(image, &|| false).expect("run MNN OCR");
+        let scan_ms = scan_start.elapsed().as_millis();
+
+        let joined: String = result
+            .lines
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        println!("MNN E2E build={build_ms}ms scan={scan_ms}ms lines={joined}");
+
+        assert!(
+            result.lines.len() >= 2,
+            "expected at least 2 recognized lines, got: {joined}"
+        );
+        for line in &result.lines {
+            assert_eq!(line.char_x.len(), line.text.chars().count() + 1);
+            assert!(line.char_x.windows(2).all(|w| w[0] <= w[1]));
+        }
+        assert!(
+            joined.contains("Mark") && joined.contains("2026"),
+            "missing English text in: {joined}"
+        );
+        assert!(
+            joined.contains("MNN") && joined.contains("本地识别"),
+            "missing Chinese text in: {joined}"
+        );
     }
 }

@@ -185,6 +185,7 @@ fn parse_page(raw: &str, width: u32, height: u32, origin: (f32, f32)) -> Vec<Ocr
         let Some(label_end) = after.find("<|/ref|>") else {
             break;
         };
+        let label = after[..label_end].trim().to_ascii_lowercase();
         let mut tail = &after[label_end + "<|/ref|>".len()..];
         let mut boxes = Vec::new();
         if let Some(box_start) = tail.find("<|box|>") {
@@ -195,15 +196,19 @@ fn parse_page(raw: &str, width: u32, height: u32, origin: (f32, f32)) -> Vec<Ocr
             }
         }
         let next = tail.find("<|ref|>").unwrap_or(tail.len());
-        blocks.push((tail[..next].trim(), union(&boxes)));
+        blocks.push((label, tail[..next].trim(), union(&boxes)));
         rest = &tail[next..];
     }
-    // 2. 【识别引擎】【行切分】接口只给区块框，按文字行数把区块等分成可选择的单行
-    for (content, bounds) in blocks {
+    // 2. 【识别引擎】【行切分】保留公式边界与结构化表格行，其余普通区块按文字行数等分
+    for (label, content, bounds) in blocks {
         let Some(bounds) = bounds else {
             continue;
         };
-        let rows: Vec<&str> = content
+        if content.is_empty() {
+            continue;
+        }
+        let normalized = normalize_block(&label, content);
+        let rows: Vec<&str> = normalized
             .lines()
             .map(str::trim)
             .filter(|row| !row.is_empty())
@@ -222,6 +227,31 @@ fn parse_page(raw: &str, width: u32, height: u32, origin: (f32, f32)) -> Vec<Ocr
         }
     }
     lines
+}
+
+/// 【识别引擎】【区块规范】为无分隔符公式补齐 `$$...$$`，并将 HTML 表格转换为可读 Markdown 表格行
+fn normalize_block(label: &str, content: &str) -> String {
+    if matches!(label, "equation" | "formula" | "math") {
+        let trimmed = content.trim();
+        let has_delimiter = trimmed.contains('$')
+            || trimmed.contains("\\[")
+            || trimmed.contains("\\(")
+            || trimmed.contains("\\begin{");
+        return if has_delimiter {
+            trimmed.to_owned()
+        } else {
+            format!("$${trimmed}$$")
+        };
+    }
+    if label == "table"
+        && let Some(table) = crate::features::ocr_result::table_markup::parse_html(content)
+    {
+        return crate::features::ocr_result::export::text(
+            &table,
+            crate::features::ocr_result::export::Format::Markdown,
+        );
+    }
+    content.to_owned()
 }
 
 /// 【识别引擎】【坐标还原】按归一化 box 列表、图像尺寸与原点返回画布矩形，越界项忽略
