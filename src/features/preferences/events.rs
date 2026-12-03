@@ -58,6 +58,7 @@ impl WindowContent for Preferences {
     fn connected(&mut self, wake: window::WindowWake) {
         self.desktop_watch = crate::features::desktop::status::watch(&self.path, wake.clone()).ok();
         self.theme_watch = Some(crate::theme::watch_system(wake.clone()));
+        self.update_panel.wake = Some(wake.clone());
         self.translation.wake = Some(wake);
     }
     /// 【设置窗口】【首帧确认】无参数，按启动约定通知父进程窗口已经映射，无返回值
@@ -87,6 +88,8 @@ impl WindowContent for Preferences {
         }
         if matches!(event, WindowEvent::Wake) {
             self.desktop_status = crate::features::desktop::status::read(&self.path);
+            let chinese = self.chinese();
+            self.update_panel.poll(chinese);
             super::translation::input::event(self, &event);
             return WindowAction::Redraw;
         }

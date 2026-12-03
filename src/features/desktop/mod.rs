@@ -24,6 +24,8 @@ pub const ARG: &str = "--background";
 enum Event {
     Reload,
     RecordingPoll,
+    UpdatePoll,
+    UpdateChecked(Result<Option<crate::features::update::BackgroundOutcome>, String>),
     DelayDue,
     Action(Action, Option<String>),
     Status(u64, bool, status::Registration),
@@ -141,6 +143,9 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
     watcher.watch(parent, notify::RecursiveMode::NonRecursive)?;
     watcher.watch(root, notify::RecursiveMode::NonRecursive)?;
     let mut current: Option<Desktop> = None;
+    let mut update_config = crate::config::Update::default();
+    let mut update_in_flight = false;
+    let mut next_update_poll = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
     let mut workers: [Option<Worker>; 2] = [None, None];
     let mut generations = [0, 0];
     let mut paused = false;
@@ -151,6 +156,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
         language: crate::ui::language::Language::current(),
         delayed: false,
         recording: tray::recording::State::Unavailable,
+        update_available: false,
     });
     sender.send(Event::Reload)?;
     loop {
@@ -161,8 +167,56 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
             _ = tokio::time::sleep(std::time::Duration::from_secs(1)), if paused => Event::Reload,
             _ = tokio::time::sleep(recording_query.timeout()),
                 if current.as_ref().is_some_and(|desktop| desktop.tray_enabled) => Event::RecordingPoll,
+            _ = tokio::time::sleep_until(next_update_poll),
+                if update_config.check_enabled && !update_in_flight => Event::UpdatePoll,
         };
         match event {
+            Event::UpdatePoll => {
+                next_update_poll =
+                    tokio::time::Instant::now() + std::time::Duration::from_secs(3600);
+                update_in_flight = true;
+                let cfg = update_config.clone();
+                let reply = sender.clone();
+                tokio::task::spawn_blocking(move || {
+                    let result = crate::features::update::check_background(&cfg);
+                    let _ = reply.send(Event::UpdateChecked(result));
+                });
+            }
+            Event::UpdateChecked(result) => {
+                update_in_flight = false;
+                match result {
+                    Ok(Some(outcome)) => {
+                        let available = outcome.latest_version.is_some();
+                        menu_state.send_if_modified(|state| {
+                            if state.update_available == available {
+                                return false;
+                            }
+                            state.update_available = available;
+                            true
+                        });
+                        if let Some(message) = outcome.auto_updated_message {
+                            crate::backend::notify::send(
+                                crate::backend::notify::Notice::UpdateApplied(message),
+                            )
+                            .await;
+                        } else if let (Some(version), Some(summary)) =
+                            (outcome.latest_version, outcome.notify_summary)
+                        {
+                            crate::backend::notify::send(
+                                crate::backend::notify::Notice::UpdateAvailable {
+                                    version,
+                                    summary,
+                                },
+                            )
+                            .await;
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        log::error!("【版本更新】【后台检查】{error}");
+                    }
+                }
+            }
             Event::RecordingPoll => {
                 if let Some(result) = recording_query.poll() {
                     let next = match result {
@@ -201,6 +255,16 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     state.language = language;
                     true
                 });
+                update_config = config.update;
+                if !update_config.check_enabled {
+                    menu_state.send_if_modified(|state| {
+                        if !state.update_available {
+                            return false;
+                        }
+                        state.update_available = false;
+                        true
+                    });
+                }
                 let next = config.desktop;
                 if !next.tray_enabled {
                     delayed.cancel();

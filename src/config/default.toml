@@ -730,3 +730,15 @@ timeout_ms = 60000
 # MARK_SHOT_UPLOAD_API_KEY = ""
 # MARK_SHOT_UPLOAD_FIELD = "image"
 # MARK_SHOT_UPLOAD_URL_PATH = "data.url"
+
+[update]
+# 后台常驻时定期检查 GitHub Releases 最新稳定版本
+check_enabled = true
+# 检测到新版本后自动下载并执行升级（仅对 Windows 安装包/便携版及 Linux AppImage/便携版生效，不干扰 AUR/Flatpak/Nix）
+auto_install = false
+# 检查间隔（小时，范围 1–720）
+check_interval_hours = 24
+# 跳过指定版本提醒（如 "0.2.7"）
+skipped_version = ""
+# 留空使用官方 GitHub Releases 接口；也可用 MARK_SHOT_UPDATE_URL 覆盖
+endpoint = ""

@@ -296,6 +296,7 @@ impl Entry {
             ("export.image_frame", "padding") => Some((0.0, 256.0)),
             ("export.image_frame", _) => Some((0.0, 128.0)),
             ("upload", "timeout_ms") => Some((1000.0, i32::MAX as f64)),
+            ("update", "check_interval_hours") => Some((1.0, 720.0)),
             _ => None,
         }
     }

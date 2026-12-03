@@ -29,6 +29,7 @@ fn fixture() -> (
         language: Language::Chinese,
         delayed: false,
         recording: Recording::Idle,
+        update_available: false,
     });
     let window = Window::new(reporter, receiver).expect("create native tray test window");
     (window, states, actions)

@@ -79,6 +79,10 @@ pub enum Command {
     ListDisplays,
     History,
     Settings,
+    SettingsAbout,
+    CheckUpdate,
+    Update,
+    SkipUpdate(String),
     CodeScan { path: PathBuf, json: bool },
     Recording(crate::features::recording::Target),
     RecordingControl(String),
@@ -236,6 +240,10 @@ pub fn parse(values: impl IntoIterator<Item = OsString>, started: Instant) -> Ap
     let list_displays = args.contains("--list-displays");
     let history = args.contains("--history");
     let settings = args.contains("--settings");
+    let settings_about = args.contains("--settings-about");
+    let check_update = args.contains("--check-update");
+    let perform_update = args.contains("--update");
+    let skip_update: Option<String> = args.opt_value_from_str("--skip-update")?;
     let code_scan = args.contains("--scan") | args.contains("--scan-code");
     let scan_json = args.contains("--scan-json");
     if code_scan && scan_json {
@@ -359,6 +367,10 @@ pub fn parse(values: impl IntoIterator<Item = OsString>, started: Instant) -> Ap
         list_displays,
         history,
         settings,
+        settings_about,
+        check_update,
+        perform_update,
+        skip_update.is_some(),
         scan_file,
         recording,
         !controls.is_empty(),
@@ -442,6 +454,14 @@ pub fn parse(values: impl IntoIterator<Item = OsString>, started: Instant) -> Ap
         Command::ListDisplays
     } else if settings {
         Command::Settings
+    } else if settings_about {
+        Command::SettingsAbout
+    } else if check_update {
+        Command::CheckUpdate
+    } else if perform_update {
+        Command::Update
+    } else if let Some(version) = skip_update {
+        Command::SkipUpdate(version)
     } else if history {
         Command::History
     } else if let Some(name) = history_edit {

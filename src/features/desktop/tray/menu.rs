@@ -8,6 +8,7 @@ pub(in crate::features::desktop) struct State {
     pub language: Language,
     pub delayed: bool,
     pub recording: super::recording::State,
+    pub update_available: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -52,7 +53,7 @@ pub(super) fn entries(state: State) -> Vec<Item> {
         action: Action::CancelDelay,
         enabled: state.delayed,
     });
-    vec![
+    let mut items = vec![
         action("截图", "Capture", Action::Capture),
         action("全屏截图", "Fullscreen Capture", Action::Fullscreen),
         action("剪贴板贴图", "Pin Clipboard", Action::Pin),
@@ -66,9 +67,13 @@ pub(super) fn entries(state: State) -> Vec<Item> {
         },
         action("设置", "Settings", Action::Settings),
         action("截图历史", "Screenshot History", Action::History),
-        Item::Separator,
-        action("退出", "Quit", Action::Quit),
-    ]
+    ];
+    if state.update_available {
+        items.push(action("发现新版本", "Update Available", Action::Updates));
+    }
+    items.push(Item::Separator);
+    items.push(action("退出", "Quit", Action::Quit));
+    items
 }
 
 #[cfg(test)]
@@ -84,6 +89,7 @@ mod tests {
                     language,
                     delayed,
                     recording: super::super::recording::State::Idle,
+                    update_available: false,
                 });
                 let actions: Vec<_> = menu
                     .iter()

@@ -41,4 +41,5 @@ pub(crate) mod single_instance;
 pub(crate) mod single_instance;
 pub mod text;
 pub mod text_storage;
+pub mod update;
 pub mod wheel_preview;

@@ -202,7 +202,7 @@ impl Layout {
         }
         let height = if state.page == super::catalog::Page::About && state.search.text().is_empty()
         {
-            288
+            (super::about_update::PANEL_TOP + super::about_update::PANEL_HEIGHT + 16.0) as usize
         } else {
             (top - viewport.top() + state.scroll as f32).ceil() as usize
         };

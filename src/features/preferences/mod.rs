@@ -1,6 +1,7 @@
 //! 【设置窗口】【独立入口】复用原生窗口与控件，配置修改逐项保存，下次截图读取最新值
 
 mod about;
+mod about_update;
 mod catalog;
 mod colors;
 mod draw;
@@ -36,4 +37,10 @@ pub fn spawn() -> crate::AppResult {
 pub fn run(ready: bool) -> crate::AppResult {
     crate::features::autostart::reconcile(&crate::config::preferences::path()?);
     window::run(ready)
+}
+
+/// 【设置窗口】【关于与更新】打开设置窗口并直接切到关于页以查看或安装更新，返回窗口运行结果
+pub fn run_about() -> crate::AppResult {
+    crate::features::autostart::reconcile(&crate::config::preferences::path()?);
+    window::run_page(false, catalog::Page::About)
 }

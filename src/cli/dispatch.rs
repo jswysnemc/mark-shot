@@ -125,12 +125,28 @@ fn execute(values: impl IntoIterator<Item = OsString>) -> AppResult {
             _ => Err("unknown internal command".into()),
         };
     }
-    if matches!(options.command, Command::Settings) {
+    if matches!(options.command, Command::Settings | Command::SettingsAbout) {
         if let Err(error) = crate::features::desktop::ensure() {
             log::error!("【桌面集成】【服务启动】{error}");
         }
         crate::logging::init(Process::Overlay);
-        return crate::features::preferences::run(false);
+        return if matches!(options.command, Command::SettingsAbout) {
+            crate::features::preferences::run_about()
+        } else {
+            crate::features::preferences::run(false)
+        };
+    }
+    if matches!(options.command, Command::CheckUpdate) {
+        crate::logging::init(Process::Overlay);
+        return crate::features::update::cli_check();
+    }
+    if matches!(options.command, Command::Update) {
+        crate::logging::init(Process::Overlay);
+        return crate::features::update::cli_update();
+    }
+    if let Command::SkipUpdate(version) = &options.command {
+        crate::logging::init(Process::Overlay);
+        return crate::features::update::skip_version(version);
     }
     if let Command::CodeScan { path, json } = &options.command {
         crate::logging::init(Process::Overlay);

@@ -46,6 +46,13 @@ pub enum Notice<'a> {
     NoText,
     TextFailed(String),
     TextCopyFailed(String),
+    /// 【版本更新】【新版本提示】检测到最新稳定版本时通知用户
+    UpdateAvailable {
+        version: String,
+        summary: String,
+    },
+    /// 【版本更新】【自动升级提示】后台自动完成或已启动升级时通知用户
+    UpdateApplied(String),
 }
 
 impl<'a> Notice<'a> {
@@ -96,6 +103,22 @@ impl<'a> Notice<'a> {
             Notice::NoText => ("No text found", String::new(), false, None),
             Notice::TextFailed(e) => ("Couldn't read the text", e, true, None),
             Notice::TextCopyFailed(e) => ("Couldn't copy the text", e, true, None),
+            Notice::UpdateAvailable { version, summary } => {
+                let chinese = crate::ui::language::Language::current()
+                    == crate::ui::language::Language::Chinese;
+                let (title, body) = update_available_notice(&version, &summary, chinese);
+                (title, body, false, None)
+            }
+            Notice::UpdateApplied(message) => {
+                let chinese = crate::ui::language::Language::current()
+                    == crate::ui::language::Language::Chinese;
+                let title = if chinese {
+                    "Mark Shot 正在更新"
+                } else {
+                    "Mark Shot update"
+                };
+                (title, message, false, None)
+            }
         };
         Notification {
             summary,
@@ -120,6 +143,33 @@ fn recording_controls_hidden(chinese: bool) -> (&'static str, &'static str) {
             "Recording continues. Open the capture interface again or use the tray to pause, resume and stop recording.",
         )
     }
+}
+
+/// 【版本更新】【通知文案】按 version、summary 与 chinese 组装新版本桌面通知标题与正文
+fn update_available_notice(version: &str, summary: &str, chinese: bool) -> (&'static str, String) {
+    let title = if chinese {
+        "发现 Mark Shot 新版本"
+    } else {
+        "Mark Shot update available"
+    };
+    let body = if summary.trim().is_empty() {
+        if chinese {
+            format!("新版本 v{version} 已发布，可在“设置 → 关于”中查看日志并更新。")
+        } else {
+            format!("Version v{version} is available. Open Settings -> About to review and update.")
+        }
+    } else if chinese {
+        format!(
+            "新版本 v{version} 已发布（设置 → 关于 中可更新）：\n{}",
+            preview(summary)
+        )
+    } else {
+        format!(
+            "Version v{version} is available (update in Settings -> About):\n{}",
+            preview(summary)
+        )
+    };
+    (title, body)
 }
 
 fn preview(text: &str) -> String {

@@ -53,6 +53,9 @@ Screenshot history:
 
 Configuration and diagnostics:
   --background                  Run configured tray and global shortcuts until quit
+  --check-update                Check GitHub Releases for a newer stable version
+  --update                      Download, verify SHA-256 and install the latest release
+  --skip-update VERSION         Skip update reminders for a specific version
   --config FILE                 Override ~/.config/mark-shot/config.toml
   --print-default-config        Print the complete default configuration
   --debug / --no-debug          Enable or disable diagnostic logging

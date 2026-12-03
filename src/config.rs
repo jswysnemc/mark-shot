@@ -61,6 +61,8 @@ pub mod translation;
 pub use translation::Translation;
 pub mod upload;
 pub use upload::Upload;
+pub mod update;
+pub use update::Update;
 pub mod ocr_result_window;
 pub use ocr_result_window::OcrResultWindow;
 pub mod interface_language;
@@ -131,6 +133,7 @@ pub struct Config {
     pub translation: Translation,
     #[serde(alias = "imageUpload", alias = "uploader", alias = "imageHost")]
     pub upload: Upload,
+    pub update: Update,
     pub log: Log,
     pub keys: Keys,
 }
@@ -171,6 +174,7 @@ impl Default for Config {
             ocr_result_window: OcrResultWindow::default(),
             translation: Translation::default(),
             upload: Upload::default(),
+            update: Update::default(),
             log: Log::default(),
             keys: Keys::default(),
         };

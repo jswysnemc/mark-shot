@@ -281,4 +281,36 @@ pub(super) const ENTRIES: &[Entry] = &[
         "Log file path",
         Kind::Text
     ),
+    field!(
+        Advanced,
+        "update",
+        "check_enabled",
+        "自动检查更新",
+        "Check for updates automatically",
+        Kind::Toggle
+    ),
+    field!(
+        Advanced,
+        "update",
+        "auto_install",
+        "自动下载并安装更新",
+        "Download and install updates automatically",
+        Kind::Toggle
+    ),
+    field!(
+        Advanced,
+        "update",
+        "check_interval_hours",
+        "检查更新间隔（小时）",
+        "Update check interval (hours)",
+        Kind::Text
+    ),
+    field!(
+        Advanced,
+        "update",
+        "skipped_version",
+        "已跳过的版本",
+        "Skipped version",
+        Kind::Text
+    ),
 ];

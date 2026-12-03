@@ -226,6 +226,22 @@ impl Entry {
                 "主动上传时执行；环境变量可覆盖",
                 "Runs on upload; environment may override",
             ),
+            ("update", "check_enabled") => (
+                "后台运行时按周期检查 GitHub Releases 最新稳定版本并通知提醒",
+                "Periodically checks GitHub Releases for new stable versions in the background",
+            ),
+            ("update", "auto_install") => (
+                "发现新版本后自动校验并安装（Windows 安装/便携版与 Linux AppImage/便携版生效，不干扰 AUR/Flatpak）",
+                "Automatically verifies and installs updates on Windows and portable/AppImage Linux without conflicting with AUR or Flatpak",
+            ),
+            ("update", "check_interval_hours") => (
+                "两次自动检查更新之间的最小间隔小时数（1–720）",
+                "Minimum hours between automatic update checks (1–720)",
+            ),
+            ("update", "skipped_version") => (
+                "忽略该版本的更新提醒，留空恢复全部新版本提示",
+                "Skip update notifications for this version; leave empty to notify for all newer releases",
+            ),
             ("upload", "env") => (
                 "键值均为字符串，如 {\"TOKEN\":\"value\"}",
                 "String values, e.g. {\"TOKEN\":\"value\"}",

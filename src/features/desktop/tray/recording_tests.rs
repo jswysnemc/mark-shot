@@ -38,6 +38,7 @@ fn idle_recording_menu_only_offers_start() {
                 language,
                 delayed: false,
                 recording: Recording::Idle,
+                update_available: false,
             }),
             [(Action::Record, label.to_owned(), true)]
         );
@@ -107,6 +108,7 @@ fn recording_lifecycle_replaces_actions_and_labels() {
                 language,
                 delayed: true,
                 recording,
+                update_available: false,
             };
             let entries = menu::entries(state);
             let Item::Submenu { label, .. } = &entries[4] else {
@@ -135,6 +137,7 @@ fn occupied_or_unavailable_recording_cannot_start() {
                 language,
                 delayed: false,
                 recording,
+                update_available: false,
             });
             assert_eq!(actions.len(), 1);
             assert_eq!(actions[0].0, Action::Record);

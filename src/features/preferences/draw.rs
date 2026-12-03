@@ -59,7 +59,7 @@ pub(super) fn draw(state: &mut Preferences, canvas: &mut Pixmap, scale: f32) {
         .map(|group| group.title)
         .collect::<Vec<_>>()
         .join(" ");
-    state.fonts.ensure_text(&format!("{labels} {group_labels} {} {} 保存 恢复 实际导出预览 已添加外框 原图 外框关闭 按下快捷键 浅色 深色 Windows 系统 OCR 管理语言包与运行库 配置工具栏布局 配置此服务 打开 未找到匹配设置 清空搜索或尝试其他关键词 截图 标注 文字识别 翻译 原生窗口，无需浏览器运行环境 版本 操作系统 桌面环境 窗口管理器 合成器 显示协议 未识别", values.join(" "), state.resource_note));
+    state.fonts.ensure_text(&format!("{labels} {group_labels} {} {} {} 保存 恢复 实际导出预览 已添加外框 原图 外框关闭 按下快捷键 浅色 深色 Windows 系统 OCR 管理语言包与运行库 配置工具栏布局 配置此服务 打开 未找到匹配设置 清空搜索或尝试其他关键词 截图 标注 文字识别 翻译 原生窗口，无需浏览器运行环境 版本 操作系统 桌面环境 窗口管理器 合成器 显示协议 未识别 版本更新 安装方式 检查更新 立即更新 打开发布页 更新日志 跳过此版本 已跳过 处理中 正在检查最新稳定版本 正在下载并校验 发现新版本 已是最新稳定版本 点击下方按钮检查", values.join(" "), state.resource_note, state.update_panel.ensure_text_sample()));
     if layout.toolbar_preview.is_some() {
         state.fonts.ensure_text(
             "位置预览 跟随选区 屏幕顶部 屏幕底部 屏幕左侧 屏幕右侧 选区 主栏 侧栏 属性栏",
@@ -329,6 +329,13 @@ pub(super) fn draw(state: &mut Preferences, canvas: &mut Pixmap, scale: f32) {
                     &state.about,
                     hover == Some(Control::Repository),
                 );
+                let update_hover = match hover {
+                    Some(Control::Update(action)) => Some(action),
+                    _ => None,
+                };
+                state
+                    .update_panel
+                    .draw(painter, about_viewport, chinese, update_hover);
             } else if layout.rows.is_empty() {
                 painter.text(
                     rect(

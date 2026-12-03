@@ -42,6 +42,7 @@ pub(super) struct Preferences {
     pub(super) color_edit: Option<super::colors::Edit>,
     pub resource_note: String,
     pub about: super::about::Information,
+    pub update_panel: super::about_update::UpdatePanel,
     #[cfg(test)]
     test_directory: Option<tempfile::TempDir>,
 }
@@ -57,6 +58,7 @@ pub(super) enum Control {
     Apply,
     ConfigPath,
     Repository,
+    Update(super::about_update::Action),
     Scrollbar,
     Reset(usize),
     Clear(usize),
@@ -128,6 +130,7 @@ impl Preferences {
             theme_watch: None,
             resource_note: String::new(),
             about: super::about::Information::detect(),
+            update_panel: super::about_update::UpdatePanel::new(),
             #[cfg(test)]
             test_directory: None,
         })
@@ -224,12 +227,16 @@ impl Preferences {
         if self.page == Page::About
             && self.search.text().is_empty()
             && contains(super::layout::viewport(self), point)
-            && contains(
-                super::about::repository_rect(super::about::viewport(self)),
-                point,
-            )
         {
-            return Some(Control::Repository);
+            let about_view = super::about::viewport(self);
+            if contains(super::about::repository_rect(about_view), point) {
+                return Some(Control::Repository);
+            }
+            for (action, bounds) in self.update_panel.buttons(about_view) {
+                if contains(bounds, point) {
+                    return Some(Control::Update(action));
+                }
+            }
         }
         super::layout::Layout::new(self).hit(self, point)
     }
@@ -398,6 +405,47 @@ impl Preferences {
                     );
                 }
             }
+            Control::Update(action) => {
+                let chinese = self.chinese();
+                match action {
+                    super::about_update::Action::Check => {
+                        let update_cfg: crate::config::Update =
+                            serde_json::from_value(self.values["update"].clone())
+                                .unwrap_or_default();
+                        self.update_panel.start_check(
+                            update_cfg.resolved_endpoint(),
+                            update_cfg.skipped_version,
+                            chinese,
+                        );
+                    }
+                    super::about_update::Action::Install => {
+                        self.update_panel.start_install(chinese);
+                    }
+                    super::about_update::Action::ReleaseNotes => {
+                        if let Some(release) = self.update_panel.available.as_ref()
+                            && let Err(error) = crate::features::update::open_url(&release.html_url)
+                        {
+                            self.status = error.to_string();
+                        }
+                    }
+                    super::about_update::Action::Skip => {
+                        if let Some(version) = self
+                            .update_panel
+                            .available
+                            .as_ref()
+                            .map(|release| release.version.to_string())
+                            && self.save_field("update", "skipped_version", version.clone().into())
+                        {
+                            self.update_panel.skipped = true;
+                            self.update_panel.status_line = if chinese {
+                                format!("已跳过 v{version} 更新提醒")
+                            } else {
+                                format!("Skipped update reminders for v{version}")
+                            };
+                        }
+                    }
+                }
+            }
             Control::Back => {
                 self.back();
             }
@@ -541,6 +589,13 @@ pub(super) fn contains(rect: Rect, point: (f64, f64)) -> bool {
 
 /// 【设置窗口】【窗口执行】按 ready 创建普通原生窗口，返回生命周期结果
 pub(super) fn run(ready: bool) -> crate::AppResult {
+    run_page(ready, Page::Appearance)
+}
+
+/// 【设置窗口】【指定页面】按 ready 与初始 page 创建设置窗口，返回生命周期结果
+pub(super) fn run_page(ready: bool, page: Page) -> crate::AppResult {
+    let mut state = Preferences::new(ready)?;
+    state.page = page;
     window::run(
         WindowSpec {
             title: "Mark Shot — Settings".into(),
@@ -548,6 +603,6 @@ pub(super) fn run(ready: bool) -> crate::AppResult {
             size: (900, 640),
             minimum: (580, 420),
         },
-        Preferences::new(ready)?,
+        state,
     )
 }

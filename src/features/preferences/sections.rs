@@ -94,7 +94,8 @@ pub(super) fn group(entry: &Entry) -> (u8, &'static str, &'static str) {
         }
         Page::Ocr => (0, "识别引擎", "Recognition engine"),
         Page::Advanced if entry.section == "log" => (1, "诊断日志", "Diagnostics"),
-        Page::Advanced if entry.section == "about" => (2, "应用信息", "Application"),
+        Page::Advanced if entry.section == "update" => (2, "版本更新", "Updates"),
+        Page::Advanced if entry.section == "about" => (3, "应用信息", "Application"),
         Page::Advanced => (0, "窗口兼容性", "Window compatibility"),
         _ => (0, "设置", "Settings"),
     }
