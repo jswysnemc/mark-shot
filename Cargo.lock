@@ -4030,8 +4030,6 @@ dependencies = [
 name = "shot-stitch"
 version = "0.1.0"
 dependencies = [
- "bytemuck",
- "memmap2",
  "shot-image",
 ]
 

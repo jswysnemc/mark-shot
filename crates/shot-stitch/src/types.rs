@@ -1,3 +1,5 @@
+//! 【长图拼接】【基础类型】定义拼接轴向、边界、状态、配置参数与匹配结果结构
+
 pub const NO_MATCH: f32 = 1.0e9;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -29,7 +31,6 @@ pub struct Config {
     pub min_overlap: i32,
     pub accept_diff: f32,
     pub min_append: i32,
-    pub approx_diff: f32,
 }
 
 impl Default for Config {
@@ -38,12 +39,12 @@ impl Default for Config {
             min_overlap: 100,
             accept_diff: 9.0,
             min_append: 15,
-            approx_diff: 1.0,
         }
     }
 }
 
 impl Config {
+    /// 【长图拼接】【配置校验】检查当前拼接参数是否在有效范围内，返回布尔值
     pub fn valid(self) -> bool {
         self.min_overlap > 0
             && self.min_append > 0
@@ -52,9 +53,6 @@ impl Config {
             && self.accept_diff.is_finite()
             && self.accept_diff >= 0.0
             && self.accept_diff < NO_MATCH
-            && self.approx_diff.is_finite()
-            && self.approx_diff >= 0.0
-            && self.approx_diff <= self.accept_diff
     }
 }
 
@@ -72,6 +70,11 @@ pub struct Stats {
     pub frame_count: i32,
     pub total_height: i32,
     pub last_append: i32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PixelStorage {
+    pub allocated_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -95,7 +98,7 @@ impl Default for LineMatch {
     }
 }
 
-/// Computes the overhang of a frame placed at `position` relative to `full_height`.
+/// 【长图拼接】【越界计算】按放置起点 position、帧高 frame_height 与总高 full_height 计算超出量及对应边界
 pub(crate) fn overhang(position: i32, frame_height: i32, full_height: i32) -> (i32, Edge) {
     let top = (-position).max(0);
     let bottom = (position + frame_height - full_height).max(0);

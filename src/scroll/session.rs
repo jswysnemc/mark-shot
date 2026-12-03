@@ -10,7 +10,7 @@ use crate::scroll::frame;
 use crate::scroll::preview;
 
 const CAPTURE_INTERVAL_MS: u64 = 45;
-const IDLE_INTERVAL_MS: u64 = 400;
+const IDLE_INTERVAL_MS: u64 = 120;
 const SIGNATURE_COLS: usize = 18;
 const SIGNATURE_ROWS: usize = 24;
 const PREVIEW_WIDTH: u32 = 132;
@@ -25,7 +25,8 @@ pub struct ScrollSession {
     last_signature: Vec<u8>,
     last_fingerprint: Option<u64>,
     last_capture: std::time::Instant,
-    last_progress: std::time::Instant,
+    last_motion: std::time::Instant,
+    settled: bool,
     preview: Option<Pixmap>,
     preview_revision: u64,
     pub frame_count: u32,
@@ -49,7 +50,8 @@ impl ScrollSession {
             last_signature: Vec::new(),
             last_fingerprint: None,
             last_capture: std::time::Instant::now(),
-            last_progress: std::time::Instant::now(),
+            last_motion: std::time::Instant::now(),
+            settled: false,
             preview: None,
             preview_revision: u64::MAX,
             frame_count: 0,
@@ -59,9 +61,9 @@ impl ScrollSession {
         })
     }
 
-    /// Current capture interval: backs off when idle, polls fast during scrolling.
+    /// 【滚动截图】【轮询间隔】静止超过阈值时退避至 120ms，画面变动期间保持 45ms 快速轮询
     pub fn capture_interval(&self) -> Duration {
-        let idle = self.last_progress.elapsed().as_millis() >= IDLE_AFTER_MS;
+        let idle = self.last_motion.elapsed().as_millis() >= IDLE_AFTER_MS;
         Duration::from_millis(if idle {
             IDLE_INTERVAL_MS
         } else {
@@ -88,7 +90,9 @@ impl ScrollSession {
         self.status = if paused { "Paused" } else { "Capturing" }.into();
         if !paused {
             self.last_signature.clear();
-            self.last_progress = Instant::now();
+            self.last_fingerprint = None;
+            self.settled = false;
+            self.last_motion = Instant::now();
             self.last_capture = Instant::now() - Duration::from_millis(CAPTURE_INTERVAL_MS);
         }
     }
@@ -97,17 +101,19 @@ impl ScrollSession {
     pub fn move_region(&mut self, region: Rect) {
         self.region = region;
         self.last_signature.clear();
+        self.last_fingerprint = None;
+        self.settled = false;
         self.status = "Region adjusted".into();
     }
 
-    /// Checks if scrolling has stopped to back off frame capture.
+    /// 【滚动截图】【静止判定】检查自上次画面变动以来是否已进入静止退避阶段，返回布尔值
     pub fn should_idle(&self, now: Instant) -> bool {
         self.frame_count > 0
             && !self.paused
-            && now.duration_since(self.last_progress).as_millis() >= IDLE_AFTER_MS
+            && now.duration_since(self.last_motion).as_millis() >= IDLE_AFTER_MS
     }
 
-    /// 【滚动截图】【捕获消费】按rect消费完整capture，重复帧不创建裁切图；释放捕获缓冲后再拼接，返回是否增长或裁切错误
+    /// 【滚动截图】【捕获消费】按 rect 消费完整 capture，连续静止帧跳过裁切，首次静止帧仍送入拼接器补齐尾行，返回是否变化
     pub(crate) fn push_capture(
         &mut self,
         capture: crate::types::MonitorFrame,
@@ -117,8 +123,14 @@ impl ScrollSession {
         let signature = frame::capture_signature(&capture, rect, SIGNATURE_COLS, SIGNATURE_ROWS)?;
         let fingerprint = frame::capture_fingerprint(&capture, rect)?;
         if self.duplicate(&signature, fingerprint) {
-            self.status = "Waiting for scroll".into();
-            return Ok(false);
+            if self.settled {
+                self.status = "Waiting for scroll".into();
+                return Ok(false);
+            }
+            self.settled = true;
+        } else {
+            self.last_motion = Instant::now();
+            self.settled = false;
         }
         let image = frame::crop(&capture, rect)?;
         // 1. 【滚动截图】【峰值边界】拼接增长阶段不再持有完整输出帧
@@ -126,7 +138,7 @@ impl ScrollSession {
         Ok(self.push_signed(image, signature, fingerprint))
     }
 
-    /// 【滚动截图】【图像接收】将image交给拼接器，返回是否增长；已有图像调用者共用相同签名规则
+    /// 【滚动截图】【图像接收】将 image 交给拼接器，返回是否变化；连续静止帧跳过，首次静止帧允许补齐不足步长的尾行
     pub fn push(&mut self, image: Image) -> bool {
         self.last_capture = std::time::Instant::now();
 
@@ -134,8 +146,14 @@ impl ScrollSession {
         let signature = frame::signature(&image, SIGNATURE_COLS, SIGNATURE_ROWS);
         let fingerprint = super::frame_fingerprint::image(&image);
         if self.duplicate(&signature, fingerprint) {
-            self.status = "Waiting for scroll".into();
-            return false;
+            if self.settled {
+                self.status = "Waiting for scroll".into();
+                return false;
+            }
+            self.settled = true;
+        } else {
+            self.last_motion = Instant::now();
+            self.settled = false;
         }
         self.push_signed(image, signature, fingerprint)
     }
@@ -179,9 +197,6 @@ impl ScrollSession {
             Status::NoProgress => "Waiting for scroll".into(),
             Status::NoMatch => "No overlap; scroll back slowly".into(),
         };
-        if matches!(outcome.status, Status::FirstFrame | Status::Appended) {
-            self.last_progress = Instant::now();
-        }
         matches!(outcome.status, Status::FirstFrame | Status::Appended)
             || previous_range != self.capture_range
     }
@@ -202,6 +217,8 @@ impl ScrollSession {
         match self.stitcher.set_axis(next) {
             Ok(true) => {
                 self.last_signature.clear();
+                self.last_fingerprint = None;
+                self.settled = false;
                 self.status = "Waiting for scroll".into();
                 info!("【滚动截图】【方向切换】捕获方向={next:?}");
                 true

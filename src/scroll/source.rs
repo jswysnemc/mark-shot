@@ -45,7 +45,6 @@ mod tests {
                 min_overlap: 32,
                 min_append: 10,
                 accept_diff: 0.5,
-                approx_diff: 0.1,
             })
             .unwrap();
             stitcher.set_axis(axis).unwrap();

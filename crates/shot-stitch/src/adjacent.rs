@@ -1,4 +1,6 @@
-use crate::comparison::{Window, frame_diff};
+//! 【长图拼接】【相邻搜索】在相邻两帧间执行预测邻域精搜与全局粗细搜索，输出候选偏移列表
+
+use crate::comparison::{Skip, Window, frame_diff};
 use crate::profile::{Signature, Weights};
 use crate::session::Stitcher;
 use crate::types::NO_MATCH;
@@ -8,33 +10,50 @@ struct Search<'a> {
     current: &'a Signature,
     weights: &'a Weights,
     window: Window,
-    threshold: f32,
-    best: (i32, f32),
-    approaches: i32,
+    skips: (Skip<'a>, Skip<'a>),
+    top: Vec<(i32, f32)>,
 }
 
+const CANDIDATES: usize = 6;
+
 impl Search<'_> {
-    fn probe(&mut self, offset: i32) -> (bool, f32) {
+    /// 【长图拼接】【候选探测】评估单个偏移 offset 的签名差异，并在非极大抑制窗口内保留最优若干候选，无返回值
+    fn probe(&mut self, offset: i32) {
         let diff = frame_diff(
             self.previous,
             self.current,
             offset,
             self.window,
             self.weights,
+            self.skips,
         );
-        if diff < self.best.1 {
-            self.best = (offset, diff);
+        if diff >= NO_MATCH {
+            return;
         }
-        if self.best.1 < self.threshold {
-            self.approaches += 1;
-            if self.approaches > 10 || diff < self.threshold / 4.0 {
-                return (true, diff);
+        if let Some(near) = self.top.iter_mut().find(|t| (t.0 - offset).abs() <= 6) {
+            if diff < near.1 {
+                *near = (offset, diff);
             }
+        } else if self.top.len() < CANDIDATES {
+            self.top.push((offset, diff));
+        } else if let Some(worst) = self.top.iter_mut().max_by(|a, b| a.1.total_cmp(&b.1))
+            && diff < worst.1
+        {
+            *worst = (offset, diff);
         }
-        (false, diff)
+    }
+
+    /// 【长图拼接】【候选排序】按差异升序返回候选偏移列表，无候选时返回包含 NO_MATCH 的默认项
+    fn ranked(mut self) -> Vec<(i32, f32)> {
+        self.top.sort_by(|a, b| a.1.total_cmp(&b.1));
+        if self.top.is_empty() {
+            self.top.push((0, NO_MATCH));
+        }
+        self.top
     }
 }
 
+/// 【长图拼接】【偏移迭代器】以预测值 prediction 为中心向外双向遍历 [-maximum, maximum] 范围内的全部偏移
 fn offsets(maximum: i32, prediction: i32) -> impl Iterator<Item = i32> {
     let prediction = prediction.clamp(-maximum, maximum);
     std::iter::once(prediction).chain((1..=maximum * 2).flat_map(move |delta| {
@@ -45,107 +64,39 @@ fn offsets(maximum: i32, prediction: i32) -> impl Iterator<Item = i32> {
 }
 
 impl Stitcher {
-    /// 【滚动截图】【相邻位移】按 cols 与上一帧签名估计位移，返回候选位移和平均差异
-    pub(crate) fn find_offset(&self, cols: &Signature) -> (i32, f32) {
-        self.offset_in(cols, self.window())
-    }
-
-    /// 【滚动截图】【正文位移】按 cols 排除视口两端后重试匹配，返回两种裁切幅度的候选，供原始像素复核
-    pub(crate) fn find_inner_offsets(&self, cols: &Signature) -> [(i32, f32); 2] {
-        // 1. 【长图拼接】【裁切分级】较大位移可能只剩短重叠，保留较小边距候选，不能统一丢弃四分之一视口
-        [4, 6].map(|divisor| {
-            let mut window = self.window();
-            let margin = cols.len() as i32 / divisor;
-            window.top = window.top.max(margin);
-            window.bottom = window.bottom.max(margin);
-            self.offset_in(cols, window)
-        })
-    }
-
-    /// 【滚动截图】【限定匹配】按 cols 和 window 搜索相邻帧位移，返回最佳位置及差异
-    fn offset_in(&self, cols: &Signature, window: Window) -> (i32, f32) {
+    /// 【长图拼接】【相邻偏移检索】对当前帧签名 cols 搜索与上一帧最匹配的若干候选偏移及差异值并返回
+    pub(crate) fn find_offsets(&self, cols: &Signature) -> Vec<(i32, f32)> {
         if self.last_cols.is_empty() || cols.is_empty() {
-            return (0, NO_MATCH);
+            return vec![(0, NO_MATCH)];
         }
         let maximum = (self.last_cols.len() as i32 - self.config.min_overlap).max(0);
-        let zero = frame_diff(&self.last_cols, cols, 0, window, &self.motion.weights);
-        let threshold = self.config.approx_diff.min(zero * 0.03);
         let mut search = Search {
             previous: &self.last_cols,
             current: cols,
             weights: &self.motion.weights,
-            window,
-            threshold,
-            best: (0, NO_MATCH),
-            approaches: 0,
+            window: self.window(),
+            skips: (Skip(&self.skip), Skip(&self.skip_before)),
+            top: Vec::new(),
         };
+        // 1. 优先在上一帧位移附近 128 像素窗口内逐像素搜索
         let predicted = self.last_offset.clamp(-maximum, maximum);
-        // search pixel-by-pixel around predicted offset
-        for offset in offsets(maximum, predicted) {
-            if (offset - predicted).abs() > 128 {
-                break;
-            }
-            if search.probe(offset).0 {
-                return search.best;
-            }
+        for offset in offsets(maximum, predicted).take_while(|o| (o - predicted).abs() <= 128) {
+            search.probe(offset);
         }
-        if search.best.1 < threshold {
-            return search.best;
-        }
-        // coarse search with 3-pixel step keeping 3 distinct candidate basins
-        let mut basins = [(0, NO_MATCH); 3];
+        // 2. 窗口外以步长 3 粗搜覆盖大跳变
         for offset in (-maximum..=maximum).step_by(3) {
-            if (offset - predicted).abs() <= 128 {
-                continue;
-            }
-            let (done, diff) = search.probe(offset);
-            if done {
-                return search.best;
-            }
-            if let Some(basin) = basins
-                .iter_mut()
-                .find(|b| b.1 < NO_MATCH && (b.0 - offset).abs() <= 6)
-            {
-                if diff < basin.1 {
-                    *basin = (offset, diff);
-                }
-            } else {
-                let worst = basins
-                    .iter_mut()
-                    .max_by(|a, b| a.1.total_cmp(&b.1))
-                    .expect("three basins");
-                if diff < worst.1 {
-                    *worst = (offset, diff);
-                }
+            if (offset - predicted).abs() > 128 {
+                search.probe(offset);
             }
         }
-        // refine candidate basins pixel-by-pixel
-        for &(offset, diff) in &basins {
-            if diff >= NO_MATCH {
-                continue;
-            }
-            for candidate in (-maximum).max(offset - 3)..=maximum.min(offset + 3) {
-                if search.probe(candidate).0 {
-                    return search.best;
-                }
+        // 3. 在粗搜保留的候选邻域内逐像素精修
+        let coarse: Vec<i32> = search.top.iter().map(|t| t.0).collect();
+        for offset in coarse {
+            for candidate in (-maximum).max(offset - 2)..=maximum.min(offset + 2) {
+                search.probe(candidate);
             }
         }
-        let rival = basins
-            .iter()
-            .filter(|b| (b.0 - search.best.0).abs() > 6)
-            .map(|b| b.1)
-            .fold(NO_MATCH, f32::min);
-        if search.best.1 >= threshold && search.best.1 > rival * 0.25 {
-            for offset in -maximum..=maximum {
-                if (offset - predicted).abs() <= 128 || (offset + maximum) % 3 == 0 {
-                    continue;
-                }
-                if search.probe(offset).0 {
-                    break;
-                }
-            }
-        }
-        search.best
+        search.ranked()
     }
 }
 

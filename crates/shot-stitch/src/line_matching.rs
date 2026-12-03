@@ -1,8 +1,11 @@
+//! 【长图拼接】【行级回退】在签名匹配不足时通过逐行像素连续对齐恢复上下边界位置
+
 use crate::profile::{ROW_MAX_DIFF, row_diff, side_ignore};
 use crate::session::Stitcher;
 use crate::types::{Edge, LineMatch, overhang};
 use shot_image::Image;
 
+/// 【长图拼接】【裁剪候选汇总】汇总历史、固定栏与实时检测裁剪值并去重排序后返回
 fn trims(remembered: i32, detector: i32, detected: i32, floor: i32, maximum: i32) -> Vec<i32> {
     let mut values = vec![0];
     if remembered > 0 {
@@ -19,6 +22,7 @@ fn trims(remembered: i32, detector: i32, detected: i32, floor: i32, maximum: i32
     values
 }
 
+/// 【长图拼接】【行匹配优劣】优先比较连续匹配行数，其次比较平均差异，最后比较距 prediction 距离并返回布尔值
 fn better(candidate: LineMatch, current: LineMatch, prediction: i32) -> bool {
     if candidate.rows != current.rows {
         return candidate.rows > current.rows;
@@ -30,6 +34,7 @@ fn better(candidate: LineMatch, current: LineMatch, prediction: i32) -> bool {
 }
 
 impl Stitcher {
+    /// 【长图拼接】【连续行匹配】在当前长图底端与顶端尝试逐行像素对齐 frame，返回最优 LineMatch
     pub(crate) fn find_line_run(&self, frame: &Image, prediction: i32) -> LineMatch {
         let mut best = LineMatch::default();
         let (full, height) = (self.long.height(), frame.height());
@@ -51,7 +56,7 @@ impl Stitcher {
         let limit = minimum.max(height / 2);
         let floor = 8.max(self.config.min_append / 2);
 
-        // search upward from bottom for consecutive matching rows
+        // 1. 自底向上搜索连续匹配行以恢复向下滚动追加位置
         let mut detected_bottom = 0;
         while detected_bottom < maximum
             && diff(full - 1 - detected_bottom, height - 1 - detected_bottom) <= ROW_MAX_DIFF
@@ -106,7 +111,7 @@ impl Stitcher {
             }
         }
 
-        // search downward from top for reverse scrolling
+        // 2. 自顶向下搜索连续匹配行以恢复向上滚动前插位置
         let mut detected_top = 0;
         while detected_top < maximum && diff(detected_top, detected_top) <= ROW_MAX_DIFF {
             detected_top += 1;

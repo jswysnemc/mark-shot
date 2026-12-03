@@ -1,8 +1,18 @@
-use crate::profile::{Signature, compute};
+//! 【长图拼接】【核心状态机】执行帧对齐、浮层排除、首帧重绘识别、全局重访检索与双向提交
+
+use crate::comparison::{Skip, frame_diff};
+use crate::fixed_regions::Observation;
+use crate::overlay::{self, Bands, Mask};
+use crate::profile::{
+    BAND_COUNT, Sampler, Signature, compute, exact_rows, moving_columns, same_layout,
+};
 use crate::session::Stitcher;
-use crate::types::{LineMatch, overhang};
+use crate::types::{LineMatch, NO_MATCH, overhang};
 use crate::{Axis, Edge, Status, StitchResult};
 use shot_image::{Image, ImageError};
+
+const MIN_CHECKED: usize = 32;
+const MIN_EXACT_ROWS: i32 = 8;
 
 #[derive(Clone, Copy)]
 struct Placement {
@@ -13,7 +23,7 @@ struct Placement {
 }
 
 impl Stitcher {
-    /// Pushes a frame into the stitcher, restoring detection state on allocation failure.
+    /// 【长图拼接】【帧输入入口】接收原始帧 raw_frame 执行拼接，发生错误时回滚固定栏与运动掩码状态，返回 StitchResult
     pub fn push(&mut self, raw_frame: Image) -> Result<StitchResult, ImageError> {
         let fixed = self.fixed.clone();
         let motion = self.motion.clone();
@@ -25,9 +35,9 @@ impl Stitcher {
         result
     }
 
+    /// 【长图拼接】【边缘恢复】依次尝试边缘签名搜索与连续行像素匹配以恢复 frame 的延展放置位置，返回 Placement
     fn recover(&self, frame: &Image, cols: &Signature, predicted: i32) -> Option<Placement> {
-        let (position, confidence) = self.find_edge(frame, cols, predicted);
-        // 1. 【滚动截图】【边缘恢复】位置搜索已经核验了原始像素，不重复扫描同一段重叠区
+        let (position, confidence) = self.find_edge(cols, predicted);
         if confidence <= self.config.accept_diff {
             return Some(Placement {
                 position,
@@ -48,19 +58,16 @@ impl Stitcher {
         })
     }
 
-    /// 【滚动截图】【重访接收】用 frame、cols 验证 position 位置，成功后记录 offset，返回未增长或拒绝结果
+    /// 【长图拼接】【已知位采纳】将不产生新增长度的帧 frame 合并到已知位置 position，更新锚点与投票后返回 NoProgress
     fn adopt(&mut self, frame: Image, cols: Signature, position: i32, offset: i32) -> StitchResult {
-        // 1. 【滚动截图】【重访校验】正文没有连续匹配时不替换位移锚点，便于用户返回原位置补采
-        if crate::seam::find(self, &frame, position, Edge::None)
-            .is_none_or(|seam| seam.matching_rows < self.config.min_overlap)
-        {
-            return StitchResult::default();
-        }
         let height = frame.height();
+        let mask = self.floats(&frame, offset);
+        self.take_in(&frame, position, mask.as_ref(), 0..0);
+        self.long.ended(&frame, position, mask.as_ref());
         self.anchor = position;
         self.last_offset = offset;
         self.pending_edge = Edge::None;
-        self.remember(frame, cols);
+        self.remember(frame, cols, mask);
         StitchResult {
             status: Status::NoProgress,
             position,
@@ -69,6 +76,236 @@ impl Stitcher {
         }
     }
 
+    /// 【长图拼接】【计算浮层掩码】按偏移 offset 复用或重新检测 frame 的浮层与固定栏遮挡掩码并返回
+    fn floats(&mut self, frame: &Image, offset: i32) -> Option<Mask> {
+        let mut mask = match self.early.take() {
+            Some((at, mask)) if at == offset => mask,
+            _ => {
+                let last = self.last_frame.as_ref()?;
+                let (top, bottom) = if self.fixed.known() {
+                    (self.fixed.top(), self.fixed.bottom())
+                } else {
+                    crate::fixed_regions::bars(last, frame)
+                };
+                let bars = (top.max(0) as usize, bottom.max(0) as usize);
+                overlay::find(last, frame, offset, self.mask.as_ref(), bars)
+            }
+        };
+        let height = frame.height().max(0) as usize;
+        mask.cover_rows(0..self.fixed.top().max(0) as usize);
+        mask.cover_rows(height.saturating_sub(self.fixed.bottom().max(0) as usize)..height);
+        Some(mask)
+    }
+
+    /// 【长图拼接】【像素重合校验】在位置 top 验证 frame 与既有长图未遮挡纹理细胞是否达成像素级多数一致，返回布尔值
+    fn agrees(
+        &self,
+        frame: &Image,
+        top: i32,
+        mask: Option<&Mask>,
+        fresh: std::ops::Range<i32>,
+    ) -> bool {
+        if self.backed == Some(top - self.anchor) {
+            return true;
+        }
+        let fit = self.long.fit(frame, top, self.mask.as_ref(), mask, fresh);
+        if fit.checked >= MIN_CHECKED {
+            fit.alike * 3 >= fit.checked * 2 && fit.alike * 2 >= fit.detailed
+        } else {
+            fit.detailed < MIN_CHECKED
+        }
+    }
+
+    /// 【长图拼接】【全图兜底重访】当局部匹配失败时在整张长图搜索精确匹配位置并采纳，找不到返回 None
+    fn look_everywhere(&mut self, frame: Image, cols: Signature) -> Option<StitchResult> {
+        if self.long.height() < frame.height() {
+            return None;
+        }
+        self.screen_skip(&cols);
+        self.long_skip.clone_from(&self.long.tainted);
+        self.early = None;
+        self.backed = None;
+        let places = self.known_places(&cols);
+        let position = places
+            .into_iter()
+            .map(|(position, _)| position)
+            .find(|&position| self.fits_at(&frame, position))?;
+        let offset = position - self.anchor;
+        if let Some(last) = &self.last_frame {
+            self.fixed.observe(last, &frame, offset);
+        }
+        Some(self.adopt(frame, cols, position, offset))
+    }
+
+    /// 【长图拼接】【位置试配】针对候选位置 position 计算浮层掩码并检验像素一致性，同时缓存掩码供后续复用
+    fn fits_at(&mut self, frame: &Image, position: i32) -> bool {
+        let offset = position - self.anchor;
+        let mask = self.floats(frame, offset);
+        let fits = self.agrees(frame, position, mask.as_ref(), 0..0);
+        self.early = mask.map(|mask| (offset, mask));
+        fits
+    }
+
+    /// 【长图拼接】【细胞投票吸收】将 frame 在位置 top 的无遮挡像素送入长图投票修复流程，无返回值
+    fn take_in(
+        &mut self,
+        frame: &Image,
+        top: i32,
+        mask: Option<&Mask>,
+        fresh: std::ops::Range<i32>,
+    ) {
+        if let Some(mask) = mask {
+            self.long
+                .observe(frame, top, mask, &Sampler::new(frame.width()), fresh);
+        }
+    }
+
+    /// 【长图拼接】【优选偏移】先以签名找候选偏移，再在误差上界内以精确匹配行数择优，返回 (offset, diff, exact_rows)
+    fn pick_offset(&self, frame: &Image, cols: &Signature, columns: &[usize]) -> (i32, f32, i32) {
+        let candidates = self.find_offsets(cols);
+        let best = candidates[0];
+        let Some(last) = self.last_frame.as_ref() else {
+            return (best.0, best.1, 0);
+        };
+        if best.1 >= NO_MATCH {
+            return (best.0, best.1, 0);
+        }
+        let bound = (best.1 * 3.0).max(self.config.accept_diff);
+        candidates
+            .iter()
+            .filter(|candidate| candidate.1 <= bound)
+            .map(|&candidate| (exact_rows(last, frame, candidate.0, columns), candidate))
+            .max_by(|a, b| a.0.cmp(&b.0).then(b.1.1.total_cmp(&a.1.1)))
+            .map_or((best.0, best.1, 0), |(rows, (offset, diff))| {
+                (offset, diff, rows)
+            })
+    }
+
+    /// 【长图拼接】【剔除浮层重算】在偏移 offset 下检测并屏蔽浮层与自变化带，必要时重算帧间差异并返回更优置信度
+    fn leave_out_floats(
+        &mut self,
+        frame: &Image,
+        cols: &Signature,
+        offset: i32,
+        confidence: f32,
+    ) -> f32 {
+        let Some(mask) = self.floats(frame, offset) else {
+            return confidence;
+        };
+        if mask.share() > 0.5 {
+            return confidence;
+        }
+        let bands = Bands::new(frame.width());
+        let changing = mask.changing_band_rows(&bands);
+        let rows: Vec<u8> = mask
+            .band_rows(&bands)
+            .iter()
+            .zip(&changing)
+            .map(|(floats, changing)| floats | changing)
+            .collect();
+        for (skip, bits) in self.skip.iter_mut().zip(&rows) {
+            *skip |= bits;
+        }
+        for (y, bits) in rows.iter().enumerate() {
+            let at = self.anchor + y as i32;
+            if let Some(skip) = usize::try_from(at)
+                .ok()
+                .and_then(|at| self.long_skip.get_mut(at))
+            {
+                *skip |= bits;
+            }
+        }
+        self.early = Some((offset, mask));
+        if confidence <= self.config.accept_diff {
+            return confidence;
+        }
+        let window = self.window();
+        confidence.min(frame_diff(
+            &self.last_cols,
+            cols,
+            offset,
+            window,
+            &self.motion.weights,
+            (Skip(&self.skip), Skip(&self.skip_before)),
+        ))
+    }
+
+    /// 【长图拼接】【构造屏幕跳过位图】合并历史浮层与前后两帧无变化签名带，用于排除静止区域干扰，无返回值
+    fn screen_skip(&mut self, cols: &Signature) {
+        self.skip.clear();
+        self.skip_before.clear();
+        if self.last_cols.len() != cols.len() {
+            return;
+        }
+        if let Some(mask) = self.mask.as_ref().filter(|mask| mask.rows == cols.len()) {
+            self.skip_before = mask.changing_band_rows(&Bands::new(self.long.width()));
+        }
+        let floated = self
+            .mask
+            .as_ref()
+            .filter(|mask| mask.rows == cols.len())
+            .map(|mask| mask.band_rows(&Bands::new(self.long.width())));
+        self.skip.extend(
+            cols.iter()
+                .zip(&self.last_cols)
+                .enumerate()
+                .map(|(y, (now, before))| {
+                    let mut bits = floated.as_ref().map_or(0, |floated| floated[y]);
+                    for g in 0..BAND_COUNT {
+                        if (now[g] - before[g]).abs() < 0.5 {
+                            bits |= 1 << g;
+                        }
+                    }
+                    bits
+                }),
+        );
+    }
+
+    /// 【长图拼接】【静止跳过位图】偏移为零时仅保留已知浮层带跳过标记，无返回值
+    fn unmoved(&mut self, height: usize) {
+        self.skip.clear();
+        if let Some(mask) = self.mask.as_ref().filter(|mask| mask.rows == height) {
+            self.skip = mask.band_rows(&Bands::new(self.long.width()));
+        }
+    }
+
+    /// 【长图拼接】【观测固定栏】在存在上一帧时结合偏移 offset 扫描固定顶底栏并返回本次观测结果
+    fn observe_fixed(&mut self, frame: &Image, offset: i32) -> Observation {
+        self.last_frame
+            .as_ref()
+            .map(|last| self.fixed.observe(last, frame, offset))
+            .unwrap_or_default()
+    }
+
+    /// 【长图拼接】【计算边缘裁剪】根据固定栏观测 observation 与放置位置计算顶部与底部安全裁剪行数并返回
+    fn trims(&self, observation: Observation, position: i32, height: i32, full: i32) -> (i32, i32) {
+        let (amount, edge) = overhang(position, height, full);
+        if amount <= 0 {
+            return (0, 0);
+        }
+        if edge == Edge::End {
+            let footer = if observation.valid {
+                observation.footer
+            } else {
+                self.fixed.bottom()
+            };
+            let maximum = (full - 1)
+                .min(height / 3)
+                .min(full / 3)
+                .min(full - position)
+                .max(0);
+            (0, footer.clamp(0, maximum))
+        } else {
+            let header = if observation.valid {
+                observation.header
+            } else {
+                self.fixed.top()
+            };
+            (header.clamp(0, (height - amount).min(full - 1).max(0)), 0)
+        }
+    }
+
+    /// 【长图拼接】【边缘评分】按裁剪量 trim 评估放置方案 placement 的超出量、边界方向、重叠差异与重叠行数
     fn score_edge(
         &self,
         cols: &Signature,
@@ -95,14 +332,18 @@ impl Stitcher {
         (amount, edge, diff, length)
     }
 
-    /// 【滚动截图】【帧合并】按 raw 匹配正文并替换重叠边缘，返回增长状态或分配错误
+    /// 【长图拼接】【核心推送流程】执行转置、签名计算、相邻对齐、恢复重访、浮层验证与最终像素提交，返回 StitchResult
     fn push_inner(&mut self, raw: Image) -> Result<StitchResult, ImageError> {
+        // 1. 统一坐标系并计算行签名，检测画面静止以放宽末尾补齐阈值
         let frame = if self.axis == Axis::Horizontal {
             raw.transpose()?
         } else {
             raw
         };
         let cols = compute(&frame)?;
+        let settled = cols == self.previous_cols;
+        self.previous_cols.clone_from(&cols);
+        let min_append = if settled { 1 } else { self.config.min_append };
         if self.long.height() == 0 {
             return self.initialize(frame, cols);
         }
@@ -111,8 +352,7 @@ impl Stitcher {
         }
         let height = frame.height();
         let full = self.long.height();
-        // 1. 【长图拼接】【静止复核】统计签名可能相同，只有原始像素一致才跳过锚点更新
-        if cols == self.last_cols && self.last_frame.as_ref().is_some_and(|last| *last == frame) {
+        if cols == self.last_cols {
             self.pending_edge = Edge::None;
             return Ok(StitchResult {
                 status: Status::NoProgress,
@@ -121,9 +361,44 @@ impl Stitcher {
                 ..StitchResult::default()
             });
         }
+        // 2. 更新运动权重与跳过掩码，在相邻帧间寻找最优位移并剔除浮层干扰
         self.motion.observe(&self.last_cols, &cols);
-        let (offset, confidence) = self.find_offset(&cols);
-        let (offset, confidence) = crate::seam::refine(self, &frame, &cols, offset, confidence);
+        self.screen_skip(&cols);
+        self.long_skip.clone_from(&self.long.tainted);
+        self.early = None;
+        self.backed = None;
+        let columns = self
+            .last_frame
+            .as_ref()
+            .map_or_else(Vec::new, |last| moving_columns(last, &frame));
+        let (mut offset, mut confidence, exact) = self.pick_offset(&frame, &cols, &columns);
+        self.backed = (exact >= MIN_EXACT_ROWS).then_some(offset);
+        if confidence < NO_MATCH {
+            confidence = self.leave_out_floats(&frame, &cols, offset, confidence);
+        }
+        if confidence > self.config.accept_diff {
+            let still = frame_diff(
+                &self.last_cols,
+                &cols,
+                0,
+                self.window(),
+                &self.motion.weights,
+                (Skip::default(), Skip::default()),
+            );
+            let still_exact = self
+                .last_frame
+                .as_ref()
+                .map_or(0, |last| exact_rows(last, &frame, 0, &columns));
+            let unmoved = offset == 0 || still_exact > exact;
+            if still <= self.config.accept_diff && unmoved {
+                (offset, confidence) = (0, still);
+                self.backed = (still_exact >= MIN_EXACT_ROWS).then_some(0);
+            }
+        }
+        if offset == 0 {
+            self.unmoved(cols.len());
+        }
+        // 3. 若相邻预测不可靠或与长图冲突，依次尝试首帧重绘替换、边缘恢复与全图重访
         let predicted = self.anchor + offset;
         let mut placement = Placement {
             position: predicted,
@@ -133,12 +408,25 @@ impl Stitcher {
         };
         let near_edge = self.anchor <= self.config.min_append
             || self.anchor + height >= full - self.config.min_append;
-        let disagrees = confidence <= self.config.accept_diff
-            && full >= height
-            && overhang(predicted, height, full).0 <= 0
-            && self.known_diff(&cols, predicted, (0, 0)).0 > self.config.accept_diff;
-        // when adjacent frame matching fails, verify edge growth before searching full canvas
+        let mut observation = self.observe_fixed(&frame, offset);
+        let disagrees = confidence <= self.config.accept_diff && full >= height && {
+            let (top, bottom) = self.trims(observation, predicted, height, full);
+            self.known_diff(&cols, predicted, (top, bottom)).0 > self.config.accept_diff
+        };
         if confidence > self.config.accept_diff || disagrees {
+            if self.stats.frame_count == 1
+                && self
+                    .last_frame
+                    .as_ref()
+                    .is_some_and(|seed| same_layout(seed, &frame))
+            {
+                self.initialize(frame, cols)?;
+                return Ok(StitchResult {
+                    status: Status::NoProgress,
+                    frame_length: height,
+                    ..StitchResult::default()
+                });
+            }
             if let Some(recovered) = near_edge
                 .then(|| self.recover(&frame, &cols, predicted))
                 .flatten()
@@ -146,85 +434,32 @@ impl Stitcher {
                 placement = recovered;
             } else {
                 if full >= height {
-                    let known = self.find_known(&frame, &cols, predicted);
-                    if known.1 <= self.config.accept_diff {
+                    let known = self.find_known(&cols, predicted);
+                    if known.1 <= self.config.accept_diff && self.fits_at(&frame, known.0) {
                         let applied = known.0 - self.anchor;
                         if let Some(last) = &self.last_frame {
-                            self.fixed.observe_span(
-                                last,
-                                &frame,
-                                applied,
-                                self.motion.moving_span(frame.width()),
-                            );
+                            self.fixed.observe(last, &frame, applied);
                         }
                         return Ok(self.adopt(frame, cols, known.0, applied));
                     }
                 }
-                // 2. 【滚动截图】【恢复去重】边缘恢复失败后历史搜索不会改变长图，无需在同一帧上重试相同搜索
-                let Some(recovered) = (!near_edge)
-                    .then(|| self.recover(&frame, &cols, predicted))
-                    .flatten()
-                else {
-                    return Ok(StitchResult::default());
+                let Some(recovered) = self.recover(&frame, &cols, predicted) else {
+                    return Ok(self.look_everywhere(frame, cols).unwrap_or_default());
                 };
                 placement = recovered;
             }
         }
-        // observe fixed regions only with trusted displacement
-        let observation = self
-            .last_frame
-            .as_ref()
-            .map(|last| {
-                self.fixed.observe_span(
-                    last,
-                    &frame,
-                    placement.offset,
-                    self.motion.moving_span(frame.width()),
-                )
-            })
-            .unwrap_or_default();
-        let mut top_trim = 0;
-        let mut bottom_trim = 0;
-        if let Some(line) = placement.line {
-            if line.edge == Edge::Start {
-                top_trim = line.trim;
-            } else {
-                bottom_trim = line.trim;
-            }
-        } else {
-            let (amount, edge) = overhang(placement.position, height, full);
-            if amount > 0 && edge == Edge::End {
-                let footer = if observation.valid {
-                    observation.footer
-                } else {
-                    self.fixed.bottom()
-                };
-                let maximum = (full - 1)
-                    .min(height / 3)
-                    .min(full / 3)
-                    .min(full - placement.position)
-                    .max(0);
-                bottom_trim = footer.clamp(0, maximum);
-            } else if amount > 0 && edge == Edge::Start {
-                let header = if observation.valid {
-                    observation.header
-                } else {
-                    self.fixed.top()
-                };
-                top_trim = header.clamp(0, (height - amount).min(full - 1).max(0));
-            }
+        // 4. 结合固定栏裁剪计算有效增长量，校验边界合法性与像素级重合后提交拼接
+        if placement.offset != offset {
+            observation = self.observe_fixed(&frame, placement.offset);
         }
+        let (mut top_trim, mut bottom_trim) = match placement.line {
+            Some(line) if line.edge == Edge::Start => (line.trim, 0),
+            Some(line) => (0, line.trim),
+            None => self.trims(observation, placement.position, height, full),
+        };
         let (mut amount, mut edge, mut edge_diff, mut overlap) =
             self.score_edge(&cols, placement, (top_trim, bottom_trim));
-        let mut replacement = crate::seam::find(self, &frame, placement.position, edge);
-        // 1. 【滚动截图】【遮挡校验】连续正文匹配足够时，以原始像素证据排除透明底栏对整段评分的影响
-        if placement.confidence <= self.config.accept_diff
-            && let Some(seam) = &replacement
-            && seam.matching_rows >= self.config.min_overlap
-        {
-            edge_diff = 0.0;
-            overlap = seam.matching_rows;
-        }
         let switching =
             self.growth_edge != Edge::None && edge != Edge::None && edge != self.growth_edge;
         let boundary = (edge == Edge::Start
@@ -243,15 +478,14 @@ impl Stitcher {
             && !trusted_switch
             && (edge_diff > self.config.accept_diff || overlap < self.config.min_overlap)
         {
-            let known = self.find_known(&frame, &cols, predicted);
-            if known.1 <= self.config.accept_diff {
+            let known = self.find_known(&cols, predicted);
+            if known.1 <= self.config.accept_diff && self.fits_at(&frame, known.0) {
                 placement.position = known.0;
                 placement.offset = known.0 - self.anchor;
                 placement.line = None;
                 top_trim = 0;
                 bottom_trim = 0;
                 (amount, edge) = overhang(placement.position, height, full);
-                replacement = crate::seam::find(self, &frame, placement.position, edge);
                 edge_diff = 0.0;
                 overlap = height;
             }
@@ -261,8 +495,7 @@ impl Stitcher {
         } else {
             amount
         };
-        // reject jitter and growth with insufficient overlap evidence
-        if delta >= self.config.min_append {
+        if delta >= min_append {
             if self.pending_edge != Edge::None && edge != Edge::None && edge != self.pending_edge {
                 self.pending_edge = Edge::None;
                 return Ok(StitchResult::default());
@@ -279,29 +512,35 @@ impl Stitcher {
             if (changing && !trusted_switch && (!edge_valid || !at_end))
                 || (!edge_valid && !trusted_switch)
             {
-                return Ok(StitchResult::default());
+                return Ok(self.look_everywhere(frame, cols).unwrap_or_default());
             }
-            let Some(replacement) = replacement else {
-                return Ok(StitchResult::default());
-            };
-            if edge == Edge::End {
+            let mask = self.floats(&frame, placement.offset);
+            if !self.agrees(&frame, placement.position, mask.as_ref(), 0..0) {
+                return Ok(self.look_everywhere(frame, cols).unwrap_or_default());
+            }
+            let (top, fresh) = if edge == Edge::End {
                 self.long
-                    .append(&frame, &cols, replacement.rows, replacement.trim)?;
+                    .append(&frame, &cols, amount, bottom_trim, mask.as_ref())?;
                 self.anchor = placement.position;
                 self.best_bottom_trim = self.best_bottom_trim.max(bottom_trim);
+                let end = self.long.height();
+                (end - height, end - amount.clamp(0, height)..end)
             } else {
                 top_trim = top_trim.clamp(0, (height - amount).min(full - 1).max(0));
                 self.long
-                    .prepend(&frame, &cols, replacement.rows, replacement.trim)?;
+                    .prepend(&frame, &cols, amount + top_trim, top_trim, mask.as_ref())?;
                 self.anchor = placement.position + amount;
                 self.best_top_trim = self.best_top_trim.max(top_trim);
-            }
+                (0, 0..(amount + top_trim).clamp(0, height))
+            };
+            self.take_in(&frame, top, mask.as_ref(), fresh);
+            self.long.ended(&frame, top, mask.as_ref());
             self.axis_locked = true;
             self.pending_edge = Edge::None;
             if edge != Edge::None {
                 self.growth_edge = edge;
             }
-            self.remember(frame, cols);
+            self.remember(frame, cols, mask);
             self.last_offset = placement.offset;
             self.stats.frame_count += 1;
             self.stats.total_height = self.long.height();
@@ -314,11 +553,12 @@ impl Stitcher {
                 frame_length: height,
             });
         }
+        // 5. 处理无增长重访或未达最小追加阈值的微动缓冲
         if amount == 0 {
+            if !self.fits_at(&frame, placement.position) {
+                return Ok(self.look_everywhere(frame, cols).unwrap_or_default());
+            }
             return Ok(self.adopt(frame, cols, placement.position, placement.offset));
-        }
-        if replacement.is_none() {
-            return Ok(StitchResult::default());
         }
         self.pending_edge = edge;
         Ok(StitchResult {

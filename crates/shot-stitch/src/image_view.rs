@@ -1,42 +1,70 @@
-//! 【长图拼接】【只读视图】借用内部行缓冲，横向输出只交换坐标，不分配完整转置图
+//! 【长图拼接】【只读视图】按显示坐标借用长图或已交付图像像素，横轴零拷贝交换坐标
 
 use crate::Axis;
-use crate::long_rows::LongRows;
+use crate::long_image::LongImage;
+use shot_image::Image;
+
+#[derive(Clone, Copy)]
+enum Source<'a> {
+    Long(&'a LongImage),
+    Image(&'a Image),
+}
 
 #[derive(Clone, Copy)]
 pub struct StitchedView<'a> {
-    rows: &'a LongRows,
+    source: Source<'a>,
     axis: Axis,
 }
 
 impl<'a> StitchedView<'a> {
-    /// 【长图拼接】【视图构造】按 rows 和 axis 保存只读借用，返回显示坐标视图，不复制像素
-    pub(crate) fn new(rows: &'a LongRows, axis: Axis) -> Self {
-        Self { rows, axis }
+    /// 【长图拼接】【长图视图构造】按借用的长图 long 与方向 axis 构造只读显示视图并返回
+    pub(crate) fn from_long(long: &'a LongImage, axis: Axis) -> Self {
+        Self {
+            source: Source::Long(long),
+            axis,
+        }
     }
 
-    /// 【长图拼接】【显示宽度】无参数，返回原始输出宽度，横向读取内部行数
+    /// 【长图拼接】【图像视图构造】按借用的图像 image 与方向 axis 构造只读显示视图并返回
+    pub(crate) fn from_image(image: &'a Image, axis: Axis) -> Self {
+        Self {
+            source: Source::Image(image),
+            axis,
+        }
+    }
+
+    /// 【长图拼接】【显示宽度】返回输出坐标系下的图像宽度，横轴对应内部高度
     pub fn width(self) -> i32 {
+        let (width, height) = match self.source {
+            Source::Long(long) => (long.width(), long.height()),
+            Source::Image(image) => (image.width(), image.height()),
+        };
         match self.axis {
-            Axis::Vertical => self.rows.width as i32,
-            Axis::Horizontal => self.rows.height as i32,
+            Axis::Vertical => width,
+            Axis::Horizontal => height,
         }
     }
 
-    /// 【长图拼接】【显示高度】无参数，返回原始输出高度，横向读取内部行宽
+    /// 【长图拼接】【显示高度】返回输出坐标系下的图像高度，横轴对应内部宽度
     pub fn height(self) -> i32 {
+        let (width, height) = match self.source {
+            Source::Long(long) => (long.width(), long.height()),
+            Source::Image(image) => (image.width(), image.height()),
+        };
         match self.axis {
-            Axis::Vertical => self.rows.height as i32,
-            Axis::Horizontal => self.rows.width as i32,
+            Axis::Vertical => height,
+            Axis::Horizontal => width,
         }
     }
 
-    /// 【长图拼接】【像素读取】按显示坐标 x、y 返回原始 ARGB 像素，越界调用视为调用方错误
+    /// 【长图拼接】【像素读取】按显示坐标 x、y 返回端帧还原后的原始 ARGB 像素，越界触发断言
     pub fn pixel(self, x: i32, y: i32) -> u32 {
         assert!(x >= 0 && x < self.width() && y >= 0 && y < self.height());
-        match self.axis {
-            Axis::Vertical => self.rows.row(y as usize)[x as usize],
-            Axis::Horizontal => self.rows.row(x as usize)[y as usize],
+        match (self.source, self.axis) {
+            (Source::Long(long), Axis::Vertical) => long.resolved_pixel(x, y),
+            (Source::Long(long), Axis::Horizontal) => long.resolved_pixel(y, x),
+            (Source::Image(image), Axis::Vertical) => image.row(y)[x as usize],
+            (Source::Image(image), Axis::Horizontal) => image.row(x)[y as usize],
         }
     }
 }
