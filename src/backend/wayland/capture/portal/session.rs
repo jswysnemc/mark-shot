@@ -144,6 +144,44 @@ async fn start(
     }
 }
 
+/// 【Portal捕获】【部分授权收尾】在完整匹配失败后检查交互式部分显示器选择，合法时放弃不完整令牌并返回已选流
+async fn accept_interactive_subset<A: Authorizer>(
+    authorizer: &A,
+    authorized: Authorized<A::Session>,
+    resolved: &[Output],
+) -> Result<(A::Session, Vec<(usize, StreamInfo)>, Option<String>)> {
+    match reconcile(authorized.streams.clone(), resolved, false) {
+        Ok(matched) => {
+            log::info!(
+                "【Portal捕获】【部分授权】用户在系统授权窗口中选中了 {}/{} 个显示器，继续捕获已授权屏幕",
+                matched.len(),
+                resolved.len()
+            );
+            Ok((authorized.session, matched, None))
+        }
+        Err(error) => {
+            let outputs: Vec<_> = resolved
+                .iter()
+                .map(|output| {
+                    (
+                        output.info.name.as_deref().unwrap_or(""),
+                        output.info.logical_position,
+                        output.info.location,
+                        output.logical_size(),
+                    )
+                })
+                .collect();
+            log::error!(
+                "【Portal捕获】【来源核对失败】streams={:?} outputs={:?}",
+                authorized.streams,
+                outputs
+            );
+            authorizer.discard(authorized.session).await;
+            Err(error)
+        }
+    }
+}
+
 /// 【Portal捕获】【授权协商】按 authorizer、saved 令牌与 outputs 完成授权与位置核对，返回有效会话、匹配流及新令牌
 async fn negotiate<A: Authorizer>(
     authorizer: &A,
@@ -163,13 +201,13 @@ async fn negotiate<A: Authorizer>(
     };
     let mut resolved = outputs.to_vec();
     let try_reconcile = |streams: Vec<StreamInfo>, current: &mut Vec<Output>| {
-        match reconcile(streams.clone(), current) {
+        match reconcile(streams.clone(), current, true) {
             Ok(matched) => Ok(matched),
             Err(error) => {
                 // 2. 【Portal捕获】【热插拔同步】外接屏刚接入时授权弹窗期间布局才稳定，先按最新输出位置重试精确核对
                 if let Some(refreshed) = authorizer.refresh_outputs(current) {
                     *current = refreshed;
-                    return reconcile(streams, current);
+                    return reconcile(streams, current, true);
                 }
                 Err(error)
             }
@@ -183,18 +221,12 @@ async fn negotiate<A: Authorizer>(
             authorizer.discard(authorized.session).await;
             authorizer.forget_token();
             authorized = authorizer.start(None).await?;
-            match try_reconcile(authorized.streams, &mut resolved) {
+            match try_reconcile(authorized.streams.clone(), &mut resolved) {
                 Ok(matched) => Ok((authorized.session, matched, authorized.restore_token)),
-                Err(retry_error) => {
-                    authorizer.discard(authorized.session).await;
-                    Err(retry_error)
-                }
+                Err(_) => accept_interactive_subset(authorizer, authorized, &resolved).await,
             }
         }
-        Err(error) => {
-            authorizer.discard(authorized.session).await;
-            Err(error)
-        }
+        Err(_) => accept_interactive_subset(authorizer, authorized, &resolved).await,
     }
 }
 
@@ -387,13 +419,17 @@ fn merge_refreshed_outputs(selected: &[Output], latest: &[Output]) -> Option<Vec
         .collect()
 }
 
-/// 【Portal捕获】【输出核对】按 streams 与 outputs 精确匹配已授权位置，返回输出索引；没有位置仅在唯一来源与唯一目标时接受
-fn reconcile(streams: Vec<StreamInfo>, outputs: &[Output]) -> Result<Vec<(usize, StreamInfo)>> {
+/// 【Portal捕获】【输出核对】按 streams、outputs 与 require_all 匹配已授权位置，返回输出索引；无位置仅在唯一来源与唯一目标时接受
+fn reconcile(
+    streams: Vec<StreamInfo>,
+    outputs: &[Output],
+    require_all: bool,
+) -> Result<Vec<(usize, StreamInfo)>> {
     let positions = outputs
         .iter()
         .map(|output| output.info.logical_position.unwrap_or(output.info.location))
         .collect::<Vec<_>>();
-    let mut matched = match_sources(streams, &positions)?;
+    let mut matched = match_sources(streams, &positions, require_all)?;
     // 1. 【Portal捕获】【逻辑尺寸】Portal视频尺寸可以是物理像素，裁切比例必须来自原生输出逻辑尺寸
     for (index, info) in &mut matched {
         info.size = outputs[*index].logical_size().or(info.size);
@@ -402,14 +438,17 @@ fn reconcile(streams: Vec<StreamInfo>, outputs: &[Output]) -> Result<Vec<(usize,
     Ok(matched)
 }
 
-/// 【Portal捕获】【唯一绑定】用 streams 与 positions 匹配已授权来源，返回无重复且完整的目标列表
+/// 【Portal捕获】【唯一绑定】按 streams、positions 与 require_all 匹配已授权来源，优先精确位置再处理 1 像素缩放舍入，返回无重复目标列表
 fn match_sources(
     streams: Vec<StreamInfo>,
     positions: &[(i32, i32)],
+    require_all: bool,
 ) -> Result<Vec<(usize, StreamInfo)>> {
     let only_one = streams.len() == 1 && positions.len() == 1;
     let mut used = vec![false; positions.len()];
     let mut matched = Vec::new();
+    let mut unmatched = Vec::new();
+    // 1. 【Portal捕获】【精确位置匹配】先按完全一致的逻辑坐标或单屏唯一流建立绑定
     for stream in streams {
         let index = positions
             .iter()
@@ -425,9 +464,30 @@ fn match_sources(
         if let Some(index) = index {
             used[index] = true;
             matched.push((index, stream));
+        } else {
+            unmatched.push(stream);
         }
     }
-    if matched.is_empty() || matched.len() != positions.len() {
+    // 2. 【Portal捕获】【缩放舍入容差】分数缩放下门户与 xdg-output 坐标可能相差 1 像素，仅在唯一候选时补配
+    let mut still_unmatched = Vec::new();
+    for stream in unmatched {
+        let candidate = stream.position.and_then(|(sx, sy)| {
+            let mut nearby = positions.iter().enumerate().filter(|(index, (ox, oy))| {
+                !used[*index] && (*ox - sx).abs() <= 1 && (*oy - sy).abs() <= 1
+            });
+            let (first, _) = nearby.next()?;
+            nearby.next().is_none().then_some(first)
+        });
+        if let Some(index) = candidate {
+            used[index] = true;
+            matched.push((index, stream));
+        } else {
+            still_unmatched.push(stream);
+        }
+    }
+    let covered_all = !matched.is_empty() && matched.len() == positions.len();
+    let valid_subset = !require_all && !matched.is_empty() && still_unmatched.is_empty();
+    if !covered_all && !valid_subset {
         return Err("portal streams do not uniquely cover the selected outputs".into());
     }
     matched.sort_by_key(|(index, _)| *index);

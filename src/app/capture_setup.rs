@@ -95,7 +95,7 @@ pub(super) async fn start_capture(
     if kept.is_empty() {
         return Err("no monitor was captured".into());
     }
-    let shrunk = kept.len() < outputs.len();
+    let targets: Vec<_> = kept.iter().map(|&i| targets[i]).collect();
     let outputs: Vec<_> = kept.iter().map(|&i| outputs[i].clone()).collect();
 
     let mut captures = init::build_captures(screenshots.frames)?;
@@ -141,9 +141,6 @@ pub(super) async fn start_capture(
     prof.mark("editor_state built");
 
     super::frame_backdrop::configure(&mut editor_state, overlay.as_mut(), preferred && compatible);
-    if shrunk {
-        overlay.retain_outputs(&kept)?;
-    }
     for (i, capture) in editor_state.captures.iter().enumerate() {
         let pixmap = &capture.pixmap;
         overlay.set_background_source(i, pixmap)?;

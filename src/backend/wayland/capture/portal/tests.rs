@@ -69,6 +69,7 @@ fn source_identity_survives_reordered_and_extra_portal_streams() {
             source(4, Some((3840, 0))),
         ],
         &[(0, 0), (1920, 0)],
+        true,
     )
     .unwrap();
     assert_eq!(
@@ -83,23 +84,106 @@ fn source_identity_survives_reordered_and_extra_portal_streams() {
 /// 【Portal捕获测试】【缺失位置】无位置只接受唯一来源和唯一目标，多来源或多目标均明确失败，无参数
 #[test]
 fn missing_positions_cannot_guess_multiple_output_identity() {
-    assert!(match_sources(vec![source(7, None)], &[(1920, 0)]).is_ok());
-    assert!(match_sources(vec![source(7, None), source(9, None)], &[(0, 0), (1920, 0)]).is_err());
-    assert!(match_sources(vec![source(7, None), source(9, Some((0, 0)))], &[(1920, 0)]).is_err());
+    assert!(match_sources(vec![source(7, None)], &[(1920, 0)], true).is_ok());
+    assert!(
+        match_sources(
+            vec![source(7, None), source(9, None)],
+            &[(0, 0), (1920, 0)],
+            true
+        )
+        .is_err()
+    );
+    assert!(
+        match_sources(
+            vec![source(7, None), source(9, None)],
+            &[(0, 0), (1920, 0)],
+            false
+        )
+        .is_err()
+    );
+    assert!(
+        match_sources(
+            vec![source(7, None), source(9, Some((0, 0)))],
+            &[(1920, 0)],
+            true
+        )
+        .is_err()
+    );
 }
 
 /// 【Portal捕获测试】【完整目标】缺失来源、重复来源位置和错屏单流均明确失败，不盲目按数量硬绑，无参数
 #[test]
 fn incomplete_duplicate_or_mismatched_source_coverage_is_rejected() {
-    assert!(match_sources(vec![], &[(0, 0)]).is_err());
-    assert!(match_sources(vec![source(7, Some((0, 0)))], &[(0, 0), (1920, 0)]).is_err());
-    assert!(match_sources(vec![source(7, Some((0, 1080)))], &[(1920, 0)]).is_err());
+    assert!(match_sources(vec![], &[(0, 0)], true).is_err());
+    assert!(match_sources(vec![], &[(0, 0)], false).is_err());
+    assert!(match_sources(vec![source(7, Some((0, 0)))], &[(0, 0), (1920, 0)], true).is_err());
+    assert!(match_sources(vec![source(7, Some((0, 1080)))], &[(1920, 0)], true).is_err());
+    assert!(match_sources(vec![source(7, Some((0, 1080)))], &[(1920, 0)], false).is_err());
     assert!(
         match_sources(
             vec![source(7, Some((0, 0))), source(9, Some((0, 0)))],
-            &[(0, 0), (1920, 0)]
+            &[(0, 0), (1920, 0)],
+            true
         )
         .is_err()
+    );
+    assert!(
+        match_sources(
+            vec![source(7, Some((0, 0))), source(9, Some((0, 0)))],
+            &[(0, 0), (1920, 0)],
+            false
+        )
+        .is_err()
+    );
+}
+
+/// 【Portal捕获测试】【交互部分授权】双屏下用户在系统弹窗中只选单个显示器时应成功捕获该屏且不保存不完整恢复令牌，无参数
+#[test]
+fn interactive_single_monitor_selection_on_multi_monitor_succeeds_without_saving_partial_token() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let authorizer = FakeAuthorizer {
+        calls: Mutex::new(Vec::new()),
+        responses: Mutex::new(vec![Ok(Authorized {
+            session: 3,
+            streams: vec![source(15, Some((1920, 0)))],
+            restore_token: Some("partial-token".into()),
+        })]),
+        discarded: Mutex::new(Vec::new()),
+        forgotten: Mutex::new(0),
+        refreshed: Mutex::new(None),
+    };
+    let outputs = [
+        output(10, "DP-1", (0, 0), (1920, 1080)),
+        output(11, "DP-2", (1920, 0), (1920, 1080)),
+    ];
+    let (session, matched, token) = runtime
+        .block_on(negotiate(&authorizer, None, &outputs))
+        .unwrap();
+    assert_eq!(session, 3);
+    assert_eq!(token, None);
+    assert!(authorizer.discarded.lock().unwrap().is_empty());
+    assert_eq!(matched.len(), 1);
+    assert_eq!(matched[0].0, 1);
+    assert_eq!(matched[0].1.node_id, 15);
+}
+
+/// 【Portal捕获测试】【缩放舍入容差】分数缩放导致逻辑坐标存在 1 像素差异时能唯一绑定对应显示器，无参数
+#[test]
+fn one_pixel_fractional_rounding_difference_matches_uniquely() {
+    let matched = match_sources(
+        vec![source(7, Some((0, 0))), source(9, Some((1535, 0)))],
+        &[(0, 0), (1536, 0)],
+        true,
+    )
+    .unwrap();
+    assert_eq!(
+        matched
+            .iter()
+            .map(|(index, stream)| (*index, stream.node_id))
+            .collect::<Vec<_>>(),
+        [(0, 7), (1, 9)]
     );
 }
 
