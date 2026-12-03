@@ -89,6 +89,35 @@ pub(super) fn bounded_text(path: &Path, budget: &mut usize) -> Option<String> {
     Some(text)
 }
 
+/// 【niri 窗口识别】【引用路径】从 KDL 的 include 行中提取相对或绝对路径，兼容 optional=true/false 等属性，非 include 行返回空值
+pub(super) fn include_target(line: &str) -> Option<&str> {
+    let rest = line
+        .trim()
+        .strip_prefix("include")
+        .filter(|rest| rest.starts_with(char::is_whitespace))?
+        .trim()
+        .trim_end_matches(';')
+        .trim();
+    // 1. 【niri 窗口识别】【引号路径】支持 include optional=true "path" 与 include "path" optional=true
+    if let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        let end = after.find('"')?;
+        let target = &after[..end];
+        let before = rest[..start].trim();
+        let tail = after[end + 1..].trim();
+        let valid_props = before
+            .split_whitespace()
+            .chain(tail.split_whitespace())
+            .all(|token| token.contains('='));
+        if valid_props && !target.is_empty() {
+            return Some(target);
+        }
+        return None;
+    }
+    // 2. 【niri 窗口识别】【无引号回退】跳过属性项后取首个路径词元
+    rest.split_whitespace().find(|token| !token.contains('='))
+}
+
 /// 【niri 窗口识别】【配置展开】按 path、seen、budget 和 depth 展开相对 include，返回去除注释的有限文本
 pub(super) fn expand(
     path: &Path,
@@ -111,8 +140,7 @@ pub(super) fn expand(
     let text = uncomment(&text);
     let mut output = String::new();
     for line in text.lines() {
-        if let Some(target) = line.trim().strip_prefix("include ") {
-            let target = target.trim().trim_end_matches(';').trim_matches('"');
+        if let Some(target) = include_target(line) {
             output.push_str(&expand(
                 &path.parent().unwrap_or(Path::new(".")).join(target),
                 seen,
