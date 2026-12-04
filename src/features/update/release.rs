@@ -120,7 +120,7 @@ pub fn parse_release(json: &str) -> Result<Release, String> {
         tag: parsed.tag_name,
         version,
         html_url: if parsed.html_url.is_empty() {
-            "https://github.com/mark-shot/mark-shot/releases/latest".into()
+            "https://github.com/jswysnemc/mark-shot/releases/latest".into()
         } else {
             parsed.html_url
         },

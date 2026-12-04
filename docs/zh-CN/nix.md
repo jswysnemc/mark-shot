@@ -56,7 +56,7 @@ nix fmt -- flake.nix packaging/nix/*.nix
 把仓库加入 Flake 输入，并按系统架构选择软件包：
 
 ```nix
-inputs.mark-shot.url = "github:mark-shot/mark-shot";
+inputs.mark-shot.url = "github:jswysnemc/mark-shot";
 
 environment.systemPackages = [
   inputs.mark-shot.packages.${pkgs.stdenv.hostPlatform.system}.default

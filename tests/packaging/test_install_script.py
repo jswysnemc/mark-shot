@@ -47,7 +47,7 @@ class InstallScriptTest(unittest.TestCase):
         tar_sha = hashlib.sha256(tarball).hexdigest()
         release_payload = {
             "tag_name": "v0.2.7",
-            "html_url": "https://github.com/mark-shot/mark-shot/releases/tag/v0.2.7",
+            "html_url": "https://github.com/jswysnemc/mark-shot/releases/tag/v0.2.7",
             "body": "## Highlights\n- One-click installer\n- Auto update checks",
             "draft": False,
             "prerelease": False,

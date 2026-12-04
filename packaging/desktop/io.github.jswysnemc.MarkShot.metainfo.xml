@@ -12,7 +12,7 @@
   </description>
   <launchable type="desktop-id">io.github.jswysnemc.MarkShot.desktop</launchable>
   <url type="homepage">https://mark-shot.github.io/</url>
-  <url type="bugtracker">https://github.com/mark-shot/mark-shot/issues</url>
+  <url type="bugtracker">https://github.com/jswysnemc/mark-shot/issues</url>
   <developer id="io.github.jswysnemc"><name>jswysnemc</name></developer>
   <content_rating type="oars-1.1"/>
   <releases>

@@ -122,7 +122,7 @@ fn selects_exact_release_asset_for_each_platform() {
     let release = Release {
         tag: "v0.2.7".into(),
         version: Version::parse("0.2.7").unwrap(),
-        html_url: "https://github.com/mark-shot/mark-shot/releases/tag/v0.2.7".into(),
+        html_url: "https://github.com/jswysnemc/mark-shot/releases/tag/v0.2.7".into(),
         notes: "## Highlights\n- Feature A\n- Feature B".into(),
         assets: [
             "mark-shot-0.2.7-1.fc43.x86_64.rpm",
@@ -321,7 +321,7 @@ fn zip_extraction_and_windows_scripts_are_safe() {
 fn parses_release_json_and_tracks_check_schedule() {
     let raw = r###"{
         "tag_name": "v0.2.7",
-        "html_url": "https://github.com/mark-shot/mark-shot/releases/tag/v0.2.7",
+        "html_url": "https://github.com/jswysnemc/mark-shot/releases/tag/v0.2.7",
         "body": "## Changes\n\n- Added auto updater\n- Fixed bug",
         "draft": false,
         "prerelease": false,

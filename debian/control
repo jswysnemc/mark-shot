@@ -32,8 +32,8 @@ Build-Depends:
 Standards-Version: 4.7.3
 Rules-Requires-Root: no
 Homepage: https://mark-shot.github.io/
-Vcs-Browser: https://github.com/mark-shot/mark-shot
-Vcs-Git: https://github.com/mark-shot/mark-shot.git
+Vcs-Browser: https://github.com/jswysnemc/mark-shot
+Vcs-Git: https://github.com/jswysnemc/mark-shot.git
 
 Package: mark-shot
 Architecture: amd64 arm64

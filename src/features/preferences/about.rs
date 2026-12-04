@@ -8,8 +8,8 @@ use crate::{
 };
 use tiny_skia::Rect;
 
-const REPOSITORY_URL: &str = "https://github.com/mark-shot/mark-shot";
-const REPOSITORY_LABEL: &str = "github.com/mark-shot/mark-shot";
+const REPOSITORY_URL: &str = "https://github.com/jswysnemc/mark-shot";
+const REPOSITORY_LABEL: &str = "github.com/jswysnemc/mark-shot";
 
 /// 【应用信息】【滚动区域】按 state 返回关于页绘制坐标，链接命中与绘制共用滚动偏移
 pub(super) fn viewport(state: &super::window::Preferences) -> Rect {

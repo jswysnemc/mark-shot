@@ -61,7 +61,7 @@ metadata is marked `local-working-tree`.
 Add this repository as a Flake input and select the output for your system:
 
 ```nix
-inputs.mark-shot.url = "github:mark-shot/mark-shot";
+inputs.mark-shot.url = "github:jswysnemc/mark-shot";
 
 environment.systemPackages = [
   inputs.mark-shot.packages.${pkgs.stdenv.hostPlatform.system}.default
