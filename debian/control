@@ -31,9 +31,9 @@ Build-Depends:
  xz-utils,
 Standards-Version: 4.7.3
 Rules-Requires-Root: no
-Homepage: https://github.com/jswysnemc/mark-shot
-Vcs-Browser: https://github.com/jswysnemc/mark-shot
-Vcs-Git: https://github.com/jswysnemc/mark-shot.git
+Homepage: https://mark-shot.github.io/
+Vcs-Browser: https://github.com/mark-shot/mark-shot
+Vcs-Git: https://github.com/mark-shot/mark-shot.git
 
 Package: mark-shot
 Architecture: amd64 arm64

@@ -45,7 +45,7 @@ def package(stage, package_version, arch, commit, destination):
     metadata = (
         f"pkgname = mark-shot-bin\npkgbase = mark-shot-bin\npkgver = {pkgver}-1\n"
         "pkgdesc = Native screenshot, annotation and recording tool\n"
-        "url = https://github.com/jswysnemc/mark-shot\n"
+        "url = https://mark-shot.github.io/\n"
         f"builddate = {epoch}\npackager = Mark Shot maintainers <snemc@qq.com>\n"
         f"size = {size}\narch = {arch}\nlicense = MIT\nlicense = Apache-2.0\n"
         f"provides = mark-shot={pkgver}\nconflict = mark-shot\n"

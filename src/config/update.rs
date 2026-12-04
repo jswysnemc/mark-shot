@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// 【版本更新】【默认接口】无参数，返回 GitHub Releases 最新稳定版查询地址
 pub const DEFAULT_ENDPOINT: &str =
-    "https://api.github.com/repos/jswysnemc/mark-shot/releases/latest";
+    "https://api.github.com/repos/mark-shot/mark-shot/releases/latest";
 
 /// 【版本更新】【配置结构】描述跨平台版本检查与更新策略，默认仅检查并通知用户确认
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

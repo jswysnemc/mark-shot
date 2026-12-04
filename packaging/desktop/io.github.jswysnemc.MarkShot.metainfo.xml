@@ -11,8 +11,8 @@
     <p xml:lang="zh-CN">Mark Shot 支持 Wayland 与 X11 截图、图像标注、滚动截图、置顶贴图、本地文字识别、翻译、二维码与条形码识别，以及屏幕录制。</p>
   </description>
   <launchable type="desktop-id">io.github.jswysnemc.MarkShot.desktop</launchable>
-  <url type="homepage">https://github.com/jswysnemc/mark-shot</url>
-  <url type="bugtracker">https://github.com/jswysnemc/mark-shot/issues</url>
+  <url type="homepage">https://mark-shot.github.io/</url>
+  <url type="bugtracker">https://github.com/mark-shot/mark-shot/issues</url>
   <developer id="io.github.jswysnemc"><name>jswysnemc</name></developer>
   <content_rating type="oars-1.1"/>
   <releases>

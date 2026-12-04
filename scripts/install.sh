@@ -3,7 +3,7 @@
 
 set -euo pipefail
 
-REPO="${MARK_SHOT_REPO:-jswysnemc/mark-shot}"
+REPO="${MARK_SHOT_REPO:-mark-shot/mark-shot}"
 API_BASE="${MARK_SHOT_API_BASE:-https://api.github.com/repos/${REPO}}"
 API_URL="${MARK_SHOT_UPDATE_URL:-}"
 OS_RELEASE_FILE="${MARK_SHOT_OS_RELEASE:-/etc/os-release}"

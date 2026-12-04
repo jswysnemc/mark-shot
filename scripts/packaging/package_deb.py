@@ -82,7 +82,7 @@ def package(stage, package_version, arch, target, commit, destination, repositor
         "Section: graphics\nPriority: optional\nMaintainer: Mark Shot maintainers <snemc@qq.com>\n"
         f"Installed-Size: {size}\nDepends: {runtime}\n"
         "Recommends: pipewire, xdg-desktop-portal, fonts-noto-core, fonts-noto-cjk\n"
-        "Homepage: https://github.com/jswysnemc/mark-shot\n"
+        "Homepage: https://mark-shot.github.io/\n"
         "Description: native screenshot, annotation and recording tool\n"
         " Native Wayland and X11 capture, scrolling screenshots, local OCR,\n"
         " translation, QR and barcode recognition, and screen recording.\n"

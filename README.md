@@ -4,8 +4,11 @@
   <p>Native screenshot, annotation and screen recording for Linux and Windows.</p>
   <p><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
   <p>
-    <a href="https://github.com/jswysnemc/mark-shot/releases">
-      <img src="https://img.shields.io/github/v/release/jswysnemc/mark-shot?color=6da0f2&labelColor=4a5054&label=release&style=flat-square&logo=github" alt="Release" />
+    <a href="https://mark-shot.github.io/">
+      <img src="https://img.shields.io/badge/website-mark--shot.github.io-0d9488?labelColor=4a5054&style=flat-square" alt="Website" />
+    </a>
+    <a href="https://github.com/mark-shot/mark-shot/releases">
+      <img src="https://img.shields.io/github/v/release/mark-shot/mark-shot?color=6da0f2&labelColor=4a5054&label=release&style=flat-square&logo=github" alt="Release" />
     </a>
     <a href="https://gitter.im/mark-shot/community">
       <img src="https://img.shields.io/badge/gitter-join%20chat-46bc99?labelColor=4a5054&style=flat-square&logo=gitter" alt="Gitter" />
@@ -23,7 +26,7 @@ software, so it does not depend on Qt, GTK or a web view.
 
 > **Status.** `main` contains the native Rust rewrite.
 > The earlier 0.1.x Qt implementation is preserved on the
-> [`qt-old`](https://github.com/jswysnemc/mark-shot/tree/qt-old) branch.
+> [`qt-old`](https://github.com/mark-shot/mark-shot/tree/qt-old) branch.
 > Linux on Wayland and X11 is the primary target. The Windows build runs, but
 > has not been fully verified on real Windows machines yet.
 
@@ -85,7 +88,7 @@ Note: Stable releases sync `mark-shot` and `mark-shot-bin` to the AUR automatica
 
 #### Debian / Ubuntu
 
-Download the `.deb` package matching your distribution version and architecture from [Releases](https://github.com/jswysnemc/mark-shot/releases). For example, on Ubuntu 24.04 (x86_64):
+Download the `.deb` package matching your distribution version and architecture from [Releases](https://github.com/mark-shot/mark-shot/releases). For example, on Ubuntu 24.04 (x86_64):
 
 ```sh
 sudo apt install ./mark-shot_0.2.7-1_amd64.ubuntu24.04.deb
@@ -95,7 +98,7 @@ Replace the filename with the package matching your distribution version and arc
 
 #### Fedora 43
 
-RPM packages are currently built for Fedora 43. Download the package for your architecture from [Releases](https://github.com/jswysnemc/mark-shot/releases), then install:
+RPM packages are currently built for Fedora 43. Download the package for your architecture from [Releases](https://github.com/mark-shot/mark-shot/releases), then install:
 
 ```sh
 sudo dnf install ./mark-shot-0.2.7-1.fc43.x86_64.rpm
@@ -108,7 +111,7 @@ Replace the filename with the package matching your architecture.
 For automatic distribution/architecture detection, SHA-256 verification, installation, updates, and uninstallation on Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mark-shot/mark-shot/main/scripts/install.sh | bash
 ```
 
 #### Nix / NixOS
@@ -116,7 +119,7 @@ curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/in
 Run directly via Flakes or integrate into your configuration:
 
 ```sh
-nix run github:jswysnemc/mark-shot
+nix run github:mark-shot/mark-shot
 ```
 
 ### 2. Universal packages and portable archives
@@ -127,7 +130,7 @@ nix run github:jswysnemc/mark-shot
   ./mark-shot-native-*-linux-x86_64.AppImage
   ```
 - **Flatpak**: Download the `.flatpak` bundle and install with `flatpak install mark-shot-native-*-linux-x86_64.flatpak`.
-- **Portable archive**: Download the Linux `.tar.gz` or Windows `.zip` archive from [Releases](https://github.com/jswysnemc/mark-shot/releases), extract, and run.
+- **Portable archive**: Download the Linux `.tar.gz` or Windows `.zip` archive from [Releases](https://github.com/mark-shot/mark-shot/releases), extract, and run.
 - **Windows installer**: Download `mark-shot-native-*-windows-x86_64-msvc-setup.exe` and follow the setup wizard.
 
 The release page contains a collapsed file list with SHA-256 values. See [Installation](docs/installation.md) for download verification and detailed format specifications.
@@ -138,7 +141,7 @@ To build from source, Rust 1.95 or newer is required; `rustup` picks the pinned 
 `rust-toolchain.toml` automatically.
 
 ```sh
-git clone https://github.com/jswysnemc/mark-shot.git
+git clone https://github.com/mark-shot/mark-shot.git
 cd mark-shot
 bash scripts/packaging/install_dependencies.sh   # Debian, Ubuntu, Fedora or Arch
 cargo build --release --locked
@@ -188,7 +191,7 @@ Chinese versions are in [docs/zh-CN](docs/zh-CN/README.md).
 ## Contributing
 
 Bug reports and pull requests are welcome in the
-[issue tracker](https://github.com/jswysnemc/mark-shot/issues). Include the desktop environment,
+[issue tracker](https://github.com/mark-shot/mark-shot/issues). Include the desktop environment,
 the display protocol and the output of `mark-shot --version` in bug reports.
 [Development](docs/development.md) describes the checks a change is expected to pass.
 

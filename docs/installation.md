@@ -3,7 +3,7 @@
 **English** | [简体中文](zh-CN/installation.md)
 
 The current release is
-[0.2.7](https://github.com/jswysnemc/mark-shot/releases/tag/v0.2.7).
+[0.2.7](https://github.com/mark-shot/mark-shot/releases/tag/v0.2.7).
 The 0.1.x packages contain the earlier Qt implementation, preserved on `qt-old`.
 
 ## One-line Linux installer
@@ -14,14 +14,14 @@ architecture, verifies the release SHA-256 digest, and installs the matching pac
 archive:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mark-shot/mark-shot/main/scripts/install.sh | bash
 ```
 
 You can also pass subcommands and options (`install`, `update`, `check`, `uninstall`, `--method`,
 `--version`, `--prefix`, `-y`, `-f`), for example:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash -s -- update -y
+curl -fsSL https://raw.githubusercontent.com/mark-shot/mark-shot/main/scripts/install.sh | bash -s -- update -y
 ```
 
 ## Package managers
@@ -56,7 +56,7 @@ Stable releases sync `mark-shot` and `mark-shot-bin` to the AUR automatically af
 Run directly via Flakes:
 
 ```sh
-nix run github:jswysnemc/mark-shot
+nix run github:mark-shot/mark-shot
 ```
 
 See [Nix](nix.md) for package contents, verification and NixOS configuration.
@@ -161,7 +161,7 @@ Nix users can build the native application with `nix build` or enter the develop
 with `nix develop`. See [Nix](nix.md) for package contents, verification and NixOS configuration.
 
 ```sh
-git clone https://github.com/jswysnemc/mark-shot.git
+git clone https://github.com/mark-shot/mark-shot.git
 cd mark-shot
 cargo build --release --locked
 ./target/release/mark-shot --version

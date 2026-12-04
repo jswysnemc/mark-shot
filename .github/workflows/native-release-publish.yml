@@ -98,3 +98,26 @@ jobs:
         run: |
           bash scripts/packaging/publish_aur.sh mark-shot target/aur-work
           bash scripts/packaging/publish_aur.sh mark-shot-bin target/aur-bin-work
+
+  website:
+    name: Notify website to sync latest release
+    needs: publish
+    if: ${{ !contains(needs.publish.outputs.version, '-') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Dispatch release-published event to website repository
+        env:
+          WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
+          WEBSITE_REPO: ${{ vars.WEBSITE_REPO || 'mark-shot/mark-shot.github.io' }}
+          RELEASE_TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          if [ -z "$WEBSITE_DISPATCH_TOKEN" ]; then
+            echo "WEBSITE_DISPATCH_TOKEN is not configured; skipping immediate dispatch (scheduled website sync will pick up ${RELEASE_TAG})."
+            exit 0
+          fi
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${WEBSITE_DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${WEBSITE_REPO}/dispatches" \
+            -d "{\"event_type\":\"release-published\",\"client_payload\":{\"tag\":\"${RELEASE_TAG}\"}}"

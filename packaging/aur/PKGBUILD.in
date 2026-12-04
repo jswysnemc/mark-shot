@@ -4,7 +4,7 @@ pkgver=@pkgver@
 pkgrel=@pkgrel@
 pkgdesc='Native screenshot, annotation and recording tool'
 arch=('x86_64' 'aarch64')
-url='https://github.com/jswysnemc/mark-shot'
+url='https://mark-shot.github.io/'
 license=('MIT' 'Apache-2.0')
 depends=('glibc' 'fontconfig' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'openssl' 'pipewire' 'libpulse' 'libva' 'libdrm' 'mesa')
 makedepends=('git' 'rust' 'clang' 'pkgconf' 'python' 'nasm' 'curl' 'xz')
@@ -13,7 +13,7 @@ conflicts=('mark-shot-bin')
 # 【原生发布】【媒体摘要】禁止调试包处理添加 .gnu_debuglink，保持已校验媒体库内容不变
 options=('!debug')
 _commit=@commit@
-source=("mark-shot::git+https://github.com/jswysnemc/mark-shot.git#commit=$_commit")
+source=("mark-shot::git+https://github.com/mark-shot/mark-shot.git#commit=$_commit")
 sha256sums=('SKIP')
 
 # 【原生发布】【构建方法】无传参，在固定源码目录构建程序、媒体库和依赖版权，无返回值

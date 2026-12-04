@@ -4,8 +4,11 @@
   <p>面向 Linux 与 Windows 的原生截图、标注与屏幕录制工具。</p>
   <p><a href="README.md">English</a> | <strong>简体中文</strong></p>
   <p>
-    <a href="https://github.com/jswysnemc/mark-shot/releases">
-      <img src="https://img.shields.io/github/v/release/jswysnemc/mark-shot?color=6da0f2&labelColor=4a5054&label=release&style=flat-square&logo=github" alt="发行版本" />
+    <a href="https://mark-shot.github.io/zh-cn/">
+      <img src="https://img.shields.io/badge/website-mark--shot.github.io-0d9488?labelColor=4a5054&style=flat-square" alt="官方网站" />
+    </a>
+    <a href="https://github.com/mark-shot/mark-shot/releases">
+      <img src="https://img.shields.io/github/v/release/mark-shot/mark-shot?color=6da0f2&labelColor=4a5054&label=release&style=flat-square&logo=github" alt="发行版本" />
     </a>
     <a href="https://gitter.im/mark-shot/community">
       <img src="https://img.shields.io/badge/gitter-join%20chat-46bc99?labelColor=4a5054&style=flat-square&logo=gitter" alt="Gitter" />
@@ -22,7 +25,7 @@ Mark Shot 冻结屏幕画面，由用户框选区域并添加标注，然后复�
 
 > **当前状态。** `main` 分支为原生 Rust 重写版本。
 > 0.1.x 安装包属于此前的 Qt 实现，源码保留在
-> [`qt-old`](https://github.com/jswysnemc/mark-shot/tree/qt-old) 分支。
+> [`qt-old`](https://github.com/mark-shot/mark-shot/tree/qt-old) 分支。
 > Linux 的 Wayland 与 X11 是主要目标平台。Windows 版本可以运行，但尚未在真实 Windows 设备上完成全部验证。
 
 ## 功能
@@ -82,7 +85,7 @@ yay -S mark-shot
 
 #### Debian / Ubuntu
 
-在 [Releases](https://github.com/jswysnemc/mark-shot/releases) 页面按系统版本与硬件架构下载对应的 `.deb` 安装包。例如在 Ubuntu 24.04 (x86_64) 下执行：
+在 [Releases](https://github.com/mark-shot/mark-shot/releases) 页面按系统版本与硬件架构下载对应的 `.deb` 安装包。例如在 Ubuntu 24.04 (x86_64) 下执行：
 
 ```sh
 sudo apt install ./mark-shot_0.2.7-1_amd64.ubuntu24.04.deb
@@ -92,7 +95,7 @@ sudo apt install ./mark-shot_0.2.7-1_amd64.ubuntu24.04.deb
 
 #### Fedora 43
 
-当前预编译 RPM 安装包针对 Fedora 43 构建。在 [Releases](https://github.com/jswysnemc/mark-shot/releases) 页面下载对应架构的 `.rpm` 文件后执行：
+当前预编译 RPM 安装包针对 Fedora 43 构建。在 [Releases](https://github.com/mark-shot/mark-shot/releases) 页面下载对应架构的 `.rpm` 文件后执行：
 
 ```sh
 sudo dnf install ./mark-shot-0.2.7-1.fc43.x86_64.rpm
@@ -105,7 +108,7 @@ sudo dnf install ./mark-shot-0.2.7-1.fc43.x86_64.rpm
 自动识别发行版与架构、校验 SHA-256 并完成安装、升级或卸载：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mark-shot/mark-shot/main/scripts/install.sh | bash
 ```
 
 #### Nix / NixOS
@@ -113,7 +116,7 @@ curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/in
 使用 Flake 直接运行或加入系统配置：
 
 ```sh
-nix run github:jswysnemc/mark-shot
+nix run github:mark-shot/mark-shot
 ```
 
 ### 2. 通用包与独立文件
@@ -124,7 +127,7 @@ nix run github:jswysnemc/mark-shot
   ./mark-shot-native-*-linux-x86_64.AppImage
   ```
 - **Flatpak**：下载 `.flatpak` 单文件安装包，执行 `flatpak install mark-shot-native-*-linux-x86_64.flatpak`。
-- **便携归档（Tarball / Zip）**：在 [Releases](https://github.com/jswysnemc/mark-shot/releases) 页面下载 Linux 或 Windows 便携包，解压后直接执行。
+- **便携归档（Tarball / Zip）**：在 [Releases](https://github.com/mark-shot/mark-shot/releases) 页面下载 Linux 或 Windows 便携包，解压后直接执行。
 - **Windows 安装程序**：下载 `mark-shot-native-*-windows-x86_64-msvc-setup.exe` 运行安装向导。
 
 发布页面的折叠列表展示全部安装包文件及 SHA-256 校验摘要。完整校验方法与包格式详情见[安装说明](docs/zh-CN/installation.md)。
@@ -135,7 +138,7 @@ nix run github:jswysnemc/mark-shot
 `rustup` 会按 `rust-toolchain.toml` 自动选用固定的工具链。
 
 ```sh
-git clone https://github.com/jswysnemc/mark-shot.git
+git clone https://github.com/mark-shot/mark-shot.git
 cd mark-shot
 bash scripts/packaging/install_dependencies.sh   # Debian、Ubuntu、Fedora 或 Arch
 cargo build --release --locked
@@ -183,7 +186,7 @@ mark-shot --settings         # 打开设置
 
 ## 参与贡献
 
-缺陷报告和合并请求请提交到[问题跟踪页](https://github.com/jswysnemc/mark-shot/issues)。
+缺陷报告和合并请求请提交到[问题跟踪页](https://github.com/mark-shot/mark-shot/issues)。
 报告缺陷时请附上桌面环境、显示协议和 `mark-shot --version` 的输出。
 [开发说明](docs/zh-CN/development.md)列出了提交修改前需要通过的检查。
 

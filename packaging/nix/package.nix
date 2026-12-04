@@ -110,7 +110,7 @@ rustPlatform.buildRustPackage {
   passthru = { inherit mediaLibrary sourceRevision; };
   meta = {
     description = "Native screenshot, annotation and recording tool";
-    homepage = "https://github.com/jswysnemc/mark-shot";
+    homepage = "https://mark-shot.github.io/";
     license = with lib.licenses; [
       mit
       asl20

@@ -3,7 +3,7 @@
 [English](../installation.md) | **简体中文**
 
 当前正式版为
-[0.2.7](https://github.com/jswysnemc/mark-shot/releases/tag/v0.2.7)。
+[0.2.7](https://github.com/mark-shot/mark-shot/releases/tag/v0.2.7)。
 0.1.x 安装包属于此前的 Qt 实现，源码保留在 `qt-old` 分支。
 
 ## Linux 一键安装脚本
@@ -11,13 +11,13 @@
 在 Debian、Ubuntu、Fedora、Arch Linux 或其他 x86_64/aarch64 Linux 系统上，可直接运行官方管理脚本完成安装、检查、升级与卸载。脚本会自动识别发行版与架构，校验 GitHub Releases 的 SHA-256 摘要，并安装对应安装包或便携归档：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mark-shot/mark-shot/main/scripts/install.sh | bash
 ```
 
 也支持显式传入子命令与选项（`install`、`update`、`check`、`uninstall`、`--method`、`--version`、`--prefix`、`-y`、`-f`），例如一键升级：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash -s -- update -y
+curl -fsSL https://raw.githubusercontent.com/mark-shot/mark-shot/main/scripts/install.sh | bash -s -- update -y
 ```
 
 ## 包管理器安装
@@ -52,7 +52,7 @@ yay -S mark-shot
 通过 Flake 直接运行：
 
 ```sh
-nix run github:jswysnemc/mark-shot
+nix run github:mark-shot/mark-shot
 ```
 
 详细打包、验证与 NixOS 模块说明见 [Nix](nix.md)。
@@ -151,7 +151,7 @@ Nix 用户可以通过 `nix build` 构建原生程序，或通过 `nix develop` 
 软件包内容、验证命令和 NixOS 配置见 [Nix](nix.md)。
 
 ```sh
-git clone https://github.com/jswysnemc/mark-shot.git
+git clone https://github.com/mark-shot/mark-shot.git
 cd mark-shot
 cargo build --release --locked
 ./target/release/mark-shot --version
