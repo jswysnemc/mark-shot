@@ -2,6 +2,7 @@
 
 use crate::AppResult;
 
+pub const EDIT_ARG: &str = "--pin-edit-snapshot";
 pub const OCR_ARG: &str = "--pin-ocr-snapshot";
 pub const OCR_COPY_ARG: &str = "--pin-ocr-copy-snapshot";
 
@@ -9,7 +10,7 @@ pub const OCR_COPY_ARG: &str = "--pin-ocr-copy-snapshot";
 pub fn open(png: &[u8], ocr: bool) -> AppResult {
     if !ocr {
         return crate::utils::spawn_self_with_env(
-            &["--history-edit-snapshot"],
+            &[EDIT_ARG],
             png,
             &[("MARK_SHOT_PIN_OWNER_PID", &std::process::id().to_string())],
         );
