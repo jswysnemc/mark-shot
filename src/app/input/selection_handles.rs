@@ -101,6 +101,7 @@ pub(super) fn motion(state: &mut EditorState, dirty: &mut u32) -> bool {
         return false;
     }
     SelectionTool.on_move(state, state.canvas_point(), dirty);
+    super::update_magnifier(state, dirty);
     super::refresh_panels(state, dirty);
     true
 }
