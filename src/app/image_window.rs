@@ -27,7 +27,8 @@ pub(super) fn prepare(
     let source = (pixels.0 as f32, pixels.1 as f32);
     let factor = (maximum.0 / source.0).min(maximum.1 / source.1).min(1.0);
     if windowless {
-        file.viewport = centered_viewport(pixels, placement).ok_or("invalid image viewport")?;
+        file.viewport =
+            centered_viewport(pixels, file.density, placement).ok_or("invalid image viewport")?;
         overlay.present(&[output])?;
         return Ok(());
     }
@@ -61,10 +62,19 @@ pub(super) fn prepare(
     Ok(())
 }
 
-/// 【图片编辑】【全屏视口】按原图像素及 placement 返回居中、最多占显示器九成且不放大原图的显示区域，无 overlay 依赖
-pub(super) fn centered_viewport(pixels: (u32, u32), placement: &Placement) -> Option<Rect> {
+/// 【图片编辑】【全屏视口】按原图像素、density 及 placement 返回居中、最多占显示器九成且不放大原图的显示区域，无 overlay 依赖
+pub(super) fn centered_viewport(
+    pixels: (u32, u32),
+    density: f32,
+    placement: &Placement,
+) -> Option<Rect> {
+    let density = if density.is_finite() && density > 0.0 {
+        density
+    } else {
+        1.0
+    };
     let maximum = (placement.size.0 as f32 * 0.9, placement.size.1 as f32 * 0.9);
-    let source = (pixels.0 as f32, pixels.1 as f32);
+    let source = (pixels.0 as f32 / density, pixels.1 as f32 / density);
     let factor = (maximum.0 / source.0).min(maximum.1 / source.1).min(1.0);
     let width = (source.0 * factor).round().max(1.0);
     let height = (source.1 * factor).round().max(1.0);
@@ -118,6 +128,7 @@ pub(super) fn resize(
             state.file_canvas.as_ref().unwrap(),
             &state.placements[0],
             crate::theme::Mode::current(),
+            !state.windowless,
         )
     {
         state.captures = vec![Capture {

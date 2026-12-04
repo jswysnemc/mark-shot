@@ -7,15 +7,18 @@ use crate::{
 };
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
-/// 【图片编辑】【主题预览】按 file、placement 和 mode 生成显示像素，保留原始尺寸与透明度，不修改原件
+/// 【图片编辑】【主题预览】按 file、placement、mode 与 checkerboard 生成显示像素，保留原始尺寸与透明度，不修改原件
 pub(super) fn preview(
     file: &FileCanvas,
     placement: &Placement,
     _mode: Mode,
+    checkerboard: bool,
 ) -> Option<FrozenPixmap> {
     let (width, height) = placement.px_size();
     let mut pixels = Pixmap::new(width, height)?;
-    crate::theme::canvas::checkerboard(&mut pixels, placement.scale);
+    if checkerboard {
+        crate::theme::canvas::checkerboard(&mut pixels, placement.scale);
+    }
     let factor = file.viewport.width() / file.original.width() as f32 * placement.scale;
     let transform = Transform::from_scale(factor, factor).post_translate(
         (file.viewport.left() - placement.position.0 as f32) * placement.scale,
@@ -37,7 +40,7 @@ pub(super) fn preview(
 pub(super) fn refresh(state: &mut EditorState, mode: Mode) {
     if let Some(file) = &state.file_canvas {
         for (capture, placement) in state.captures.iter_mut().zip(&state.placements) {
-            if let Some(pixels) = preview(file, placement, mode) {
+            if let Some(pixels) = preview(file, placement, mode, !state.windowless) {
                 capture.pixmap = pixels;
                 // 1. 【显示主题】【原生同步】复用事件循环已有背景交接，不在输入处理中操作覆盖层
                 state.selection_translation.background_dirty = true;

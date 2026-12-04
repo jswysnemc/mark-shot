@@ -209,6 +209,9 @@ async fn make_screenshot(
         start_capture(conn, &mut launch, &mut prof).await?
     };
     editor_state.to = launch.outputs();
+    if launch.windowless {
+        editor_state.to.pin = true;
+    }
     selection_history::load(&mut editor_state);
     capture_start::initialize(&mut editor_state, &launch);
     editor_state.toolbar.to = editor_state.to;

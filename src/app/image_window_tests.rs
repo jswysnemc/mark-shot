@@ -243,7 +243,7 @@ fn windowless_viewport_keeps_small_images_at_original_size() {
         scale: 1.0,
         native_size: None,
     };
-    let rect = centered_viewport((160, 100), &placement).unwrap();
+    let rect = centered_viewport((160, 100), 1.0, &placement).unwrap();
     assert_eq!((rect.width(), rect.height()), (160.0, 100.0));
     assert_eq!(
         (rect.left(), rect.top()),
@@ -260,7 +260,7 @@ fn windowless_viewport_fits_large_images_into_ninety_percent() {
         scale: 1.0,
         native_size: None,
     };
-    let rect = centered_viewport((2000, 1000), &placement).unwrap();
+    let rect = centered_viewport((2000, 1000), 1.0, &placement).unwrap();
     assert_eq!((rect.width(), rect.height()), (900.0, 450.0));
     assert_eq!((rect.left(), rect.top()), (50.0, 275.0));
 }
@@ -274,6 +274,21 @@ fn windowless_viewport_respects_display_origin() {
         scale: 1.0,
         native_size: None,
     };
-    let rect = centered_viewport((400, 300), &placement).unwrap();
+    let rect = centered_viewport((400, 300), 1.0, &placement).unwrap();
     assert_eq!((rect.left(), rect.top()), (1920.0 + 200.0, 150.0));
+}
+
+/// 【图片窗口测试】【贴图密度】密度为 2 的贴图按逻辑尺寸显示，不会因原始像素翻倍而放大
+#[test]
+fn windowless_viewport_respects_pin_density() {
+    let placement = Placement {
+        size: (1920, 1080),
+        position: (0, 0),
+        scale: 1.0,
+        native_size: None,
+    };
+    let rect = centered_viewport((800, 400), 2.0, &placement).unwrap();
+    assert_eq!((rect.width(), rect.height()), (400.0, 200.0));
+    assert_eq!(rect.left(), (1920.0 - 400.0) / 2.0);
+    assert_eq!(rect.top(), (1080.0 - 200.0) / 2.0);
 }

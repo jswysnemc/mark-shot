@@ -21,6 +21,7 @@ fn translated_cached_original_restores_the_exact_source_region() {
     let mut file = FileCanvas {
         original: source.into(),
         viewport: Rect::from_xywh(0.0, 0.0, 1100.0, 1100.0).unwrap(),
+        density: 1.0,
     };
     let rect = IntRect::from_xywh(100, 200, 20, 30).unwrap();
     let saved = file.original.clone_rect(rect).unwrap();

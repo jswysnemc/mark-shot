@@ -432,6 +432,10 @@ pub(super) fn run_at_seed(
         crate::backend::capture_visibility::Watch::new(move || visibility_wake.ping())?;
     let mut hidden = false;
     while !pin.exit {
+        if visibility.close_requested()? {
+            pin.exit = true;
+            break;
+        }
         let requested = visibility.requested()?;
         if hidden != requested {
             if requested {
