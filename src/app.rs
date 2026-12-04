@@ -109,6 +109,7 @@ pub struct Launch {
     pub shot_at: Option<Instant>,
     pub image: Option<PathBuf>,
     pub reselect: bool,
+    pub windowless: bool,
     pub fullscreen: bool,
     pub display_names: Vec<String>,
     pub include_cursor: bool,

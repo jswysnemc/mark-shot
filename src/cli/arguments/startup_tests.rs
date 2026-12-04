@@ -79,6 +79,23 @@ fn invalid_file_tool_fails_before_graphics() {
     assert!(error.to_string().contains("unknown annotation tool"));
 }
 
+/// 【命令行回归】【贴图编辑入口】贴图编辑使用独立命令并拒绝与历史编辑同时出现，无参数、无返回值
+#[test]
+fn pin_edit_snapshot_uses_its_own_command() {
+    let parsed = parse([OsString::from("--pin-edit-snapshot")], Instant::now()).unwrap();
+    assert!(matches!(parsed.command, Command::PinEditSnapshot));
+    assert!(
+        parse(
+            [
+                OsString::from("--pin-edit-snapshot"),
+                OsString::from("--history-edit-snapshot"),
+            ],
+            Instant::now(),
+        )
+        .is_err()
+    );
+}
+
 /// 【命令行回归】【旧版托盘】兼容 Qt 时代自启动残留的 --tray 参数，直接映射到后台常驻入口，无参数、无返回值
 #[test]
 fn legacy_tray_flag_maps_to_background_service() {

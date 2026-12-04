@@ -71,7 +71,13 @@ fn setup(
 
     // 1. 【图片编辑】【原件预览】原图与预览分开，低分辨率显示器不会降低保存后的图像分辨率
     let mut file = source(bounds)?;
-    super::image_window::prepare(overlay.as_mut(), &mut file, &mut placements[0], index)?;
+    super::image_window::prepare(
+        overlay.as_mut(),
+        &mut file,
+        &mut placements[0],
+        index,
+        launch.windowless,
+    )?;
     let placement = &placements[0];
     let preview =
         super::file_canvas_theme::preview(&file, placement, crate::theme::Mode::current())

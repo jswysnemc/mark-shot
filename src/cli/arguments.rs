@@ -89,6 +89,7 @@ pub enum Command {
     HistoryEdit(String),
     HistorySnapshot,
     HistoryReselectSnapshot,
+    PinEditSnapshot,
     PinOcrSnapshot { copy: bool },
     PinFile(PathBuf),
     PinClipboard,
@@ -270,6 +271,7 @@ pub fn parse(values: impl IntoIterator<Item = OsString>, started: Instant) -> Ap
     let history_edit: Option<String> = args.opt_value_from_str("--history-edit")?;
     let history_reselect = args.contains("--history-reselect-snapshot");
     let history_snapshot = args.contains("--history-edit-snapshot") || history_reselect;
+    let pin_edit_snapshot = args.contains(crate::features::pinned_image::actions::EDIT_ARG);
     let pin_ocr_copy = args.contains(crate::features::pinned_image::actions::OCR_COPY_ARG);
     let pin_ocr_snapshot =
         args.contains(crate::features::pinned_image::actions::OCR_ARG) || pin_ocr_copy;
@@ -376,6 +378,7 @@ pub fn parse(values: impl IntoIterator<Item = OsString>, started: Instant) -> Ap
         !controls.is_empty(),
         history_edit.is_some(),
         history_snapshot,
+        pin_edit_snapshot,
         pin_ocr_snapshot,
         pin_image.is_some(),
         pin_clipboard,
@@ -472,6 +475,8 @@ pub fn parse(values: impl IntoIterator<Item = OsString>, started: Instant) -> Ap
         } else {
             Command::HistorySnapshot
         }
+    } else if pin_edit_snapshot {
+        Command::PinEditSnapshot
     } else if pin_ocr_snapshot {
         Command::PinOcrSnapshot { copy: pin_ocr_copy }
     } else if let Some(path) = pin_image {
@@ -489,6 +494,7 @@ pub fn parse(values: impl IntoIterator<Item = OsString>, started: Instant) -> Ap
             shot_at,
             image,
             reselect: false,
+            windowless: false,
             fullscreen,
             display_names: displays,
             include_cursor,
