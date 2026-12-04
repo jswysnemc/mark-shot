@@ -66,5 +66,16 @@ fn record(directory: &Path, prefix: &str) -> io::Result<tempfile::NamedTempFile>
     Ok(file)
 }
 
+/// 【贴图窗口】【关闭请求】按 pid 写入一次性关闭记录；目标窗口读到后退出，实现编辑结果替换原贴图
+pub fn close_process(pid: u32) -> io::Result<()> {
+    let directory = directory()?;
+    let (_file, path) = tempfile::Builder::new()
+        .prefix(&format!("close-process-{pid}-"))
+        .tempfile_in(directory)?
+        .keep()?;
+    fs::write(path, b"close")?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests;

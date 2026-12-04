@@ -73,6 +73,7 @@ fn empty_right_button_and_outside_image_gestures_do_not_commit() {
     state.file_canvas = Some(crate::editor::file_canvas::FileCanvas {
         original: tiny_skia::Pixmap::new(320, 200).unwrap().into(),
         viewport,
+        density: 1.0,
     });
     state.selection.zone = Some(viewport);
     refresh_panels(&mut state, &mut dirty);

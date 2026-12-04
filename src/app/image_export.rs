@@ -85,6 +85,6 @@ pub(super) fn render_precise(editor: &mut EditorState) -> Option<(Vec<u8>, (f64,
             f64::from(crop.global_origin.0),
             f64::from(crop.global_origin.1),
         ),
-        crop.scale,
+        file.density,
     ))
 }

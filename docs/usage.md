@@ -110,7 +110,7 @@ consecutive frames do not overlap enough, a hint asks you to scroll back slowly.
 
 A pinned image is a small window that stays above other windows.
 
-Opening the editor from a pin uses the full-screen editor and the same floating, movable toolbar as a capture, and hides the source pin until editing finishes or is cancelled. Editing an image file directly (`mark-shot FILE`) opens a single-toolbar window with minimize, maximize and close controls at its right.
+Opening the editor from a pin uses the full-screen editor and the same floating, movable toolbar as a capture. Finishing replaces the pinned image in place, keeping its position and display scale; cancelling keeps the original. Editing an image file directly (`mark-shot FILE`) opens a single-toolbar window with minimize, maximize and close controls at its right.
 
 | Start from | How |
 | --- | --- |

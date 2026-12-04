@@ -41,7 +41,13 @@ fn setup(
     source: impl FnOnce(Rect) -> AppResult<FileCanvas>,
 ) -> AppResult<(EditorState, Box<dyn ScreenOverlay>)> {
     let mut overlay = initialize_overlay(connection)?;
-    let preferred = overlay.set_composited_background(true);
+    // 1. 【图片编辑】【背景模式】贴图全屏编辑保持透明覆盖层，让桌面经选区块外的压暗层透出
+    let preferred = if launch.windowless {
+        overlay.set_composited_background(false);
+        false
+    } else {
+        overlay.set_composited_background(true)
+    };
     let outputs = overlay.discovered_outputs().to_vec();
     let names: Vec<_> = outputs
         .iter()
@@ -71,6 +77,9 @@ fn setup(
 
     // 1. 【图片编辑】【原件预览】原图与预览分开，低分辨率显示器不会降低保存后的图像分辨率
     let mut file = source(bounds)?;
+    if launch.windowless {
+        file.density = pin_density();
+    }
     super::image_window::prepare(
         overlay.as_mut(),
         &mut file,
@@ -79,9 +88,13 @@ fn setup(
         launch.windowless,
     )?;
     let placement = &placements[0];
-    let preview =
-        super::file_canvas_theme::preview(&file, placement, crate::theme::Mode::current())
-            .ok_or("cannot allocate image preview")?;
+    let preview = super::file_canvas_theme::preview(
+        &file,
+        placement,
+        crate::theme::Mode::current(),
+        !launch.windowless,
+    )
+    .ok_or("cannot allocate image preview")?;
     let (canvas, dimmed, annotations) = init::build_layers_with_transparency(&placements, true);
     let image_region = file.viewport;
     let mut editor = EditorState::new(
@@ -106,7 +119,12 @@ fn setup(
         super::capture_setup::build_ocr_state(),
     );
     editor.enable_region_rendering();
-    super::frame_backdrop::configure(&mut editor, overlay.as_mut(), preferred);
+    editor.windowless = launch.windowless;
+    super::frame_backdrop::configure(
+        &mut editor,
+        overlay.as_mut(),
+        preferred || launch.windowless,
+    );
     editor.file_canvas = Some(file);
     editor.region_detection.deferred_windows = Some(Vec::new());
     editor.image_window.enabled = overlay.image_window_size().is_some();
@@ -117,4 +135,13 @@ fn setup(
     overlay.set_background_source(0, preview)?;
     profiler.mark("image loaded + preview mapped");
     Ok((editor, overlay))
+}
+
+/// 【图片编辑】【贴图密度】无参数，从贴图编辑交接读取有效显示密度，缺失或非法时回退逻辑像素
+fn pin_density() -> f32 {
+    std::env::var(crate::features::pinned_image::actions::DENSITY_ENV)
+        .ok()
+        .and_then(|value| value.parse::<f32>().ok())
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .unwrap_or(1.0)
 }

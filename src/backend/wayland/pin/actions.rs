@@ -125,7 +125,9 @@ impl Pin {
                     self.recreate(qh);
                     self.resize(false, qh);
                 }
-                PinAction::Edit => actions::open(&self.image.png()?, false)?,
+                PinAction::Edit => {
+                    actions::edit(&self.image.png()?, self.image.density, self.position)?
+                }
                 PinAction::ScanCode => crate::features::code_scan::transport::spawn_from_pin(
                     &self.image.png()?,
                     self.image.always_on_top,

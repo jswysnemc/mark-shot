@@ -56,7 +56,16 @@ pub async fn finish_capture(
     let Some((png, _, scale)) = render_final(editor_state) else {
         return Ok(());
     };
-    let pin_translation = (outputs | editor_state.to)
+    let combined = outputs | editor_state.to;
+    let owner = pin_owner();
+    let replace = combined.pin && owner.is_some();
+    if replace
+        && let Some(owner) = owner
+        && let Err(error) = crate::backend::capture_visibility::close_process(owner)
+    {
+        log::error!("【贴图编辑】【关闭来源】{error}");
+    }
+    let pin_translation = combined
         .pin
         .then(|| super::selection_translation::handoff::prepare(editor_state))
         .flatten();
@@ -73,22 +82,41 @@ pub async fn finish_capture(
     } else {
         String::new()
     };
-    deliver_positioned(
-        png,
-        scale,
-        outputs | editor_state.to,
-        editor_state.output.as_deref(),
-        &search,
+    let pin_position = if replace {
+        pin_origin()
+    } else {
         editor_state
             .selection
             .zone
-            .map(|rect| (rect.left().round() as i32, rect.top().round() as i32)),
+            .map(|rect| (rect.left().round() as i32, rect.top().round() as i32))
+    };
+    deliver_positioned(
+        png,
+        scale,
+        combined,
+        editor_state.output.as_deref(),
+        &search,
+        pin_position,
         true,
         pin_translation,
         super::history_source::png(editor_state),
     )
     .await;
     Ok(())
+}
+
+/// 【贴图编辑】【来源进程】无参数，返回交接编辑的来源贴图进程 pid，供完成后替换原贴图
+fn pin_owner() -> Option<u32> {
+    std::env::var(crate::features::pinned_image::actions::OWNER_ENV)
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+}
+
+/// 【贴图编辑】【来源位置】无参数，返回来源贴图的全局逻辑左上角，缺失或非法时返回空值
+fn pin_origin() -> Option<(i32, i32)> {
+    let value = std::env::var(crate::features::pinned_image::actions::POSITION_ENV).ok()?;
+    let (x, y) = value.split_once(',')?;
+    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
 }
 
 /// 【截图】【完成交付】记录最终 png 后按 outputs 贴图、保存与复制；scale 为设备比例，dir 为输出目录，search 为搜索文字

@@ -7,6 +7,7 @@ use crate::AppResult;
 pub struct FileCanvas {
     pub original: crate::types::frozen_pixmap::FrozenPixmap,
     pub viewport: Rect,
+    pub density: f32,
 }
 
 pub struct ImageCrop {
@@ -63,6 +64,7 @@ impl FileCanvas {
         Some(Self {
             original: crate::image_source::ImageSource::store(original).into(),
             viewport,
+            density: 1.0,
         })
     }
 
