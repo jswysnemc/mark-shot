@@ -185,6 +185,11 @@ pub async fn run(
     }
 }
 
+/// 【截图会话】【全屏范围】按 launch 判断是否使用全屏合并工具栏；全屏贴图编辑保持跟随选区布局
+fn uses_fullscreen_scope(launch: &Launch) -> bool {
+    launch.fullscreen || (launch.image.is_some() && !launch.reselect && !launch.windowless)
+}
+
 /// 【截图会话】【完整编辑】按 conn 与 launch 运行截图、滚动和结果交接，返回会话完成状态或具体错误
 async fn make_screenshot(
     conn: crate::backend::session::Session,
@@ -225,7 +230,7 @@ async fn make_screenshot(
     if let Some(color) = launch.default_color {
         editor_state.tool_settings.color = color.color();
     }
-    editor_state.fullscreen_scope = launch.fullscreen || launch.image.is_some() && !launch.reselect;
+    editor_state.fullscreen_scope = uses_fullscreen_scope(&launch);
     if launch.fullscreen || launch.image.is_some() && !launch.reselect {
         if editor_state.selection.zone.is_none() {
             editor_state.selection.zone = get_full_workspace_rect(&editor_state.placements);
@@ -392,6 +397,30 @@ async fn make_screenshot(
 #[cfg(test)]
 mod launch_tests {
     use super::*;
+
+    /// 【启动测试】【全屏合并】验证只有普通图片/全屏截图使用合并工具栏，全屏贴图编辑保持跟随选区布局
+    #[test]
+    fn windowless_image_edit_keeps_selection_layout() {
+        assert!(!uses_fullscreen_scope(&Launch::default()));
+        assert!(uses_fullscreen_scope(&Launch {
+            image: Some(PathBuf::from("sample.png")),
+            ..Launch::default()
+        }));
+        assert!(!uses_fullscreen_scope(&Launch {
+            image: Some(PathBuf::from("sample.png")),
+            windowless: true,
+            ..Launch::default()
+        }));
+        assert!(uses_fullscreen_scope(&Launch {
+            fullscreen: true,
+            ..Launch::default()
+        }));
+        assert!(!uses_fullscreen_scope(&Launch {
+            image: Some(PathBuf::from("sample.png")),
+            reselect: true,
+            ..Launch::default()
+        }));
+    }
 
     /// 【启动测试】【缓存识别】验证本地图片在首次和已安装模型两种情况下都进入 OCR 编辑器
     #[test]
