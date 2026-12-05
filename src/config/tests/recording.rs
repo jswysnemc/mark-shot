@@ -12,6 +12,7 @@ use crate::config::{
 fn older_recording_options_keep_controls_hidden() {
     let config: Config = toml::from_str("[recording]\nfps=24\ncursor=false\n").unwrap();
     assert!(!config.recording.keep_controls_visible);
+    assert!(config.recording.show_hidden_notice);
     assert_eq!(config.recording.fps, 24);
     assert!(!config.recording.cursor);
     let serialized = serde_json::to_value(Recording {
@@ -22,6 +23,31 @@ fn older_recording_options_keep_controls_hidden() {
     let decoded: Recording = serde_json::from_value(serialized).unwrap();
     assert!(decoded.keep_controls_visible);
     decoded.validate().unwrap();
+    let serialized = serde_json::to_value(Recording {
+        show_hidden_notice: false,
+        ..Default::default()
+    })
+    .unwrap();
+    let decoded: Recording = serde_json::from_value(serialized).unwrap();
+    assert!(!decoded.show_hidden_notice);
+}
+
+/// 【录制配置测试】【隐藏提示开关】设置页注册独立开关，默认开启，关闭时双语说明保持后台录制
+#[test]
+fn hidden_notice_setting_is_registered_and_defaults_to_on() {
+    let entry = ENTRIES
+        .iter()
+        .find(|entry| entry.path() == "recording.show_hidden_notice")
+        .unwrap();
+    assert_eq!(entry.page, Page::Recording);
+    assert!(matches!(entry.kind, Kind::Toggle));
+    assert_eq!(entry.default_value(), true);
+    entry.validate(&true.into()).unwrap();
+    entry.validate(&false.into()).unwrap();
+    assert!(entry.help(true).contains("不再显示") && entry.help(true).contains("继续"));
+    assert!(entry.help(false).contains("Suppresses") && entry.help(false).contains("running"));
+    assert!(entry.effect(true).contains("下次录制"));
+    assert!(entry.effect(false).contains("next recording"));
 }
 
 /// 【录制配置测试】【设置保存】通过实际写入端保存和关闭开关，TOML 与 JSON 的其他录制选项保持原值

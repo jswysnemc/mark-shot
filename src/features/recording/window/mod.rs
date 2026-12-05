@@ -5,6 +5,7 @@ mod control_panel;
 mod countdown;
 mod fonts;
 mod host;
+mod notice;
 mod preparation;
 mod setup;
 mod summary;
@@ -74,6 +75,7 @@ pub(super) fn run(target: Target) -> crate::AppResult {
         }
         // 3. 【录制窗口】【会话启动】外层持有宿主，控制面板关闭不释放录制线程与命令服务
         let keep_controls_visible = config.keep_controls_visible;
+        let show_hidden_notice = config.show_hidden_notice;
         if let Err(error) = host.borrow_mut().start(config) {
             if from_tool {
                 return Err(error.into());
@@ -82,12 +84,13 @@ pub(super) fn run(target: Target) -> crate::AppResult {
             continue;
         }
         if keep_controls_visible {
-            if let Err(error) = control_panel::run(host.clone(), fonts.clone()) {
+            if let Err(error) = control_panel::run(host.clone(), fonts.clone(), show_hidden_notice)
+            {
                 log::error!("【录制窗口】【控制面板】{error}");
-                control_panel::notify_hidden(&host, fonts.clone());
+                control_panel::notify_hidden(&host, fonts.clone(), show_hidden_notice);
             }
         } else {
-            control_panel::notify_hidden(&host, fonts.clone());
+            control_panel::notify_hidden(&host, fonts.clone(), show_hidden_notice);
         }
         // 4. 【录制窗口】【后台等待】隐藏面板后继续等待同一会话，截图界面与托盘仍可控制录制
         let status = background::wait(&host);

@@ -13,6 +13,7 @@ A source build needs the media library first, see
 | From | How |
 | --- | --- |
 | Command line | `mark-shot --record` opens the controller; `mark-shot --record-select` goes straight to region selection |
+| Global shortcut | `Ctrl+Shift+R` opens capture directly in recording region selection |
 | Tray | Screen recording → Start recording |
 | Editor | Select the recording tool, or use `Ctrl+Shift+R` for video and `Ctrl+Shift+G` for GIF |
 
@@ -32,6 +33,9 @@ and the current parameters. These parameters apply to this recording without cha
 | Stop and save | Stop button, `Ctrl+Shift+E` | `mark-shot --stop-recording` |
 | Query state | | `mark-shot --recording-status` prints JSON |
 
+While recording, `Ctrl+Shift+E` is a global shortcut: press it from any app to stop and save
+without opening the capture interface.
+
 Enable **Recording → Keep recording controls visible** to show a compact panel with recording
 time, pause/resume, stop and hide buttons. The option is off by default and applies to the next
 recording. The preparation window closes when recording starts. On Wayland layer-shell sessions,
@@ -40,8 +44,9 @@ to avoid surface-margin oscillation.
 
 Hiding the panel, pressing `Esc` in it or closing it keeps recording active. A four-second hint
 explains how to open the capture interface again or use the tray to pause, resume and stop.
-This hint also appears when desktop notifications are disabled. The listed keyboard shortcuts
-work inside the capture interface.
+This hint also appears when desktop notifications are disabled. Disable
+**Recording → Show notice when controls are hidden** to suppress it while recording continues in
+the background. The listed keyboard shortcuts work inside the capture interface.
 
 Paused time is not part of the result. Stopping during the countdown cancels the recording.
 Only one recording can run per configuration and desktop session; control commands must use
@@ -76,6 +81,7 @@ countdown = 3           # seconds
 audio = "off"           # off | system | microphone
 cursor = true
 keep_controls_visible = false
+show_hidden_notice = true
 directory = ""          # empty uses the videos folder
 ```
 
