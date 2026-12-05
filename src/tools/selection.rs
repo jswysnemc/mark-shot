@@ -46,7 +46,7 @@ impl ToolBehavior for SelectionTool {
         pressed: bool,
         dirty_mask: &mut u32,
     ) {
-        if state.fullscreen_scope {
+        if state.fullscreen_scope || state.windowless {
             return;
         }
         if matches!(button, MouseButton::Right) && pressed {
@@ -130,7 +130,7 @@ impl ToolBehavior for SelectionTool {
 
     /// 【选区工具】【拖动更新】按 state 和 global 更新选区，dirty_mask 返回首次拖动隐藏起始界面的损坏范围，无返回值
     fn on_move(&self, state: &mut EditorState, global: (f64, f64), dirty_mask: &mut u32) {
-        if state.fullscreen_scope {
+        if state.fullscreen_scope || state.windowless {
             return;
         }
         let old_sel = state.selection.zone;
@@ -171,7 +171,7 @@ impl ToolBehavior for SelectionTool {
     }
 
     fn cursor(&self, state: &EditorState) -> CursorIcon {
-        if state.fullscreen_scope {
+        if state.fullscreen_scope || state.windowless {
             return CursorIcon::Default;
         }
         if state.input.mouse_down && state.selection.active_handle != SelectionHandle::None {
