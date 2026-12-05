@@ -90,6 +90,7 @@ pub struct RenderRequest<'a> {
     pub capture: &'a crate::types::Capture,
     pub frozen_image: FrozenImage<'a>,
     pub dimmed: &'a mut Pixmap,
+    pub transparent_background: bool,
     // selection + magnifier + toolbar
     pub selection: Option<&'a Rect>,
     /// 【截图区域识别】【独立候选】全局逻辑矩形，不参与正式选区、工具栏与导出
