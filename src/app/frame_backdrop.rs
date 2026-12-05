@@ -97,6 +97,9 @@ pub(super) fn stage(
         return Ok(());
     }
     if !editor.canvas_transform().is_identity() {
+        if editor.windowless {
+            return overlay.stage_frame(monitor, editor.canvas[monitor].data(), damage);
+        }
         return overlay.stage_opaque_frame(monitor, editor.canvas[monitor].data(), damage);
     }
     if editor.region_rendering.native_background {

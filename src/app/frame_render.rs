@@ -316,6 +316,7 @@ pub(super) fn render_monitor(
                 &editor_state.placements,
             ),
             dimmed: &mut editor_state.dimmed[i],
+            transparent_background: editor_state.windowless,
             selection: local_sel.as_ref(),
             hovered_region: editor_state.region_detection.hovered.as_ref(),
             prev_selection: prev_local.as_ref(),

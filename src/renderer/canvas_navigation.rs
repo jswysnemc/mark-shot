@@ -11,7 +11,11 @@ fn background(req: &mut RenderRequest<'_>, view: ViewTransform) {
     let scale = native * view.scale as f32;
     let transform =
         tiny_skia::Transform::from_translate(-origin.0, -origin.1).post_scale(scale, scale);
-    crate::theme::canvas::checkerboard(req.dimmed, native);
+    if req.transparent_background {
+        req.dimmed.data_mut().fill(0);
+    } else {
+        crate::theme::canvas::checkerboard(req.dimmed, native);
+    }
     // 1. 【画布导航】【原图采样】完整输出只在视图或选择变化时重采样，局部重绘复用同一像素网格
     req.frozen_image.draw_transformed(req.dimmed, transform);
     super::background_restore::shade(
