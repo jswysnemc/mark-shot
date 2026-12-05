@@ -6,9 +6,14 @@ use crate::{
 
 pub(super) use crate::ui::toolbar::docking::positions;
 
-/// 【工具栏】【停靠同步】按 state 和 position 应用配置变化，返回当前会话实际停靠边；图片窗口保持自身布局
+/// 【工具栏】【窗口式图片】按 state 判断是否为窗口式图片编辑，需固定跟随选区；全屏贴图编辑按配置停靠
+fn windowed_image(state: &EditorState) -> bool {
+    state.file_canvas.is_some() && !state.windowless
+}
+
+/// 【工具栏】【停靠同步】按 state 和 position 应用配置变化，返回当前会话实际停靠边；窗口式图片编辑保持跟随选区
 pub(super) fn prepare(state: &mut EditorState, position: Position) -> Position {
-    let configured = if state.file_canvas.is_some() {
+    let configured = if windowed_image(state) {
         Position::Selection
     } else {
         position
@@ -42,7 +47,7 @@ pub(super) fn prepare(state: &mut EditorState, position: Position) -> Position {
 
 /// 【工具栏】【当前边缘】按 state 返回会话覆盖后的停靠位置，不读取或修改文件
 pub(crate) fn current(state: &EditorState) -> Position {
-    if state.file_canvas.is_some() {
+    if windowed_image(state) {
         Position::Selection
     } else {
         state.toolbar.dock_override.unwrap_or(state.toolbar.docking)
@@ -189,4 +194,21 @@ mod tests {
             ));
         }
     }
+}
+
+/// 【工具栏测试】【全屏贴图】windowless 图片编辑按配置停靠，窗口式图片编辑固定跟随选区
+#[test]
+fn windowless_image_uses_configured_docking() {
+    let mut state = crate::app::input::tests::editor();
+    state.file_canvas = Some(
+        crate::editor::file_canvas::FileCanvas::new(
+            tiny_skia::Pixmap::new(64, 64).unwrap(),
+            tiny_skia::Rect::from_xywh(0.0, 0.0, 100.0, 100.0).unwrap(),
+        )
+        .unwrap(),
+    );
+    state.windowless = true;
+    assert_eq!(prepare(&mut state, Position::Top), Position::Top);
+    state.windowless = false;
+    assert_eq!(prepare(&mut state, Position::Top), Position::Selection);
 }
