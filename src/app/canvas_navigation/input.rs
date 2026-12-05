@@ -309,7 +309,9 @@ pub(crate) fn handle_pointer_button(
             state.laser.cancel_draft();
             state.toolbar_drag = None;
             state.input.left_canvas = false;
-            state.navigation.pan =
+            state.navigation.pan = if state.windowless {
+                None
+            } else {
                 state
                     .navigation
                     .view
@@ -317,7 +319,8 @@ pub(crate) fn handle_pointer_button(
                     .map(|center| Pan {
                         center,
                         start: state.navigation_point(),
-                    });
+                    })
+            };
             super::damage::changed(state, dirty);
             return;
         }
@@ -327,7 +330,7 @@ pub(crate) fn handle_pointer_button(
 
 /// 【画布导航】【滚轮入口】按event判定画布职责并调整state，dirty返回变化；返回是否已消费缩放、阻塞或滚动条输入
 pub(crate) fn scroll(state: &mut EditorState, event: ScrollEvent, dirty: &mut u32) -> bool {
-    if over_ui(state) {
+    if state.windowless || over_ui(state) {
         return false;
     }
     state.ensure_navigation();
