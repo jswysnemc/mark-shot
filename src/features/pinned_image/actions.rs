@@ -2,19 +2,39 @@
 
 use crate::AppResult;
 
+pub const EDIT_ARG: &str = "--pin-edit-snapshot";
 pub const OCR_ARG: &str = "--pin-ocr-snapshot";
 pub const OCR_COPY_ARG: &str = "--pin-ocr-copy-snapshot";
+pub const OWNER_ENV: &str = "MARK_SHOT_PIN_OWNER_PID";
+pub const DENSITY_ENV: &str = "MARK_SHOT_PIN_EDIT_DENSITY";
+pub const POSITION_ENV: &str = "MARK_SHOT_PIN_POSITION";
 
-/// 【贴图】【编辑交接】将 png 交给独立编辑或 OCR 进程；ocr 决定模式，返回启动结果
+/// 【贴图】【编辑交接】将 png 交给独立窗口编辑或 OCR 进程；ocr 决定模式，返回启动结果
 pub fn open(png: &[u8], ocr: bool) -> AppResult {
-    if !ocr {
-        return crate::utils::spawn_self_with_env(
-            &["--history-edit-snapshot"],
-            png,
-            &[("MARK_SHOT_PIN_OWNER_PID", &std::process::id().to_string())],
-        );
-    }
-    crate::utils::spawn_self(&[OCR_ARG], png)
+    crate::utils::spawn_self(
+        &[if ocr {
+            OCR_ARG
+        } else {
+            "--history-edit-snapshot"
+        }],
+        png,
+    )
+}
+
+/// 【贴图】【全屏编辑】按 png、density 与 position 交给全屏编辑进程；完成后编辑器替换原贴图
+pub fn edit(png: &[u8], density: f32, position: (i32, i32)) -> AppResult {
+    let owner = std::process::id().to_string();
+    let density = density.to_string();
+    let position = format!("{},{}", position.0, position.1);
+    crate::utils::spawn_self_with_env(
+        &[EDIT_ARG],
+        png,
+        &[
+            (OWNER_ENV, &owner),
+            (DENSITY_ENV, &density),
+            (POSITION_ENV, &position),
+        ],
+    )
 }
 
 /// 【贴图】【另存为】以原始 png 打开统一对话框；返回保存、取消或失败结果，不写入重复历史

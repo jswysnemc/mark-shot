@@ -76,6 +76,20 @@ impl Watch {
         Ok(!self.requested.is_empty())
     }
 
+    /// 【贴图窗口】【关闭请求】无参数，返回是否存在针对本进程的关闭记录；发现后立即删除，避免重复触发
+    pub fn close_requested(&self) -> io::Result<bool> {
+        let prefix = format!("close-process-{}-", std::process::id());
+        let mut requested = false;
+        for entry in std::fs::read_dir(&self.directory)? {
+            let entry = entry?;
+            if entry.file_name().to_string_lossy().starts_with(&prefix) {
+                let _ = std::fs::remove_file(entry.path());
+                requested = true;
+            }
+        }
+        Ok(requested)
+    }
+
     /// 【截图窗口】【隐藏确认】无参数，在图形后端完成隐藏并刷新协议后写入确认，不重复写相同状态
     pub fn applied(&mut self) -> io::Result<()> {
         if self.confirmed != self.requested {

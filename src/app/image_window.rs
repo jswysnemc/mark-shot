@@ -14,16 +14,24 @@ pub(crate) mod layout;
 #[path = "image_window_tests.rs"]
 mod tests;
 
-/// 【图片编辑】【初始窗口】按 file 原图及 placement 输出请求窗口尺寸；overlay 确认后更新逻辑画布，返回协议结果
+/// 【图片编辑】【初始窗口】按 file 原图及 placement 输出请求窗口尺寸；windowless 时铺满覆盖层并居中图片，overlay 确认后更新逻辑画布，返回协议结果
 pub(super) fn prepare(
     overlay: &mut dyn ScreenOverlay,
     file: &mut FileCanvas,
     placement: &mut Placement,
     output: usize,
+    windowless: bool,
 ) -> crate::AppResult {
     let maximum = (placement.size.0 as f32 * 0.9, placement.size.1 as f32 * 0.9);
-    let source = (file.original.width() as f32, file.original.height() as f32);
+    let pixels = (file.original.width(), file.original.height());
+    let source = (pixels.0 as f32, pixels.1 as f32);
     let factor = (maximum.0 / source.0).min(maximum.1 / source.1).min(1.0);
+    if windowless {
+        file.viewport =
+            centered_viewport(pixels, file.density, placement).ok_or("invalid image viewport")?;
+        overlay.present(&[output])?;
+        return Ok(());
+    }
     let minimum = layout::minimum();
     let requested = (
         ((source.0 * factor).round() as u32).max(minimum.0),
@@ -52,6 +60,30 @@ pub(super) fn prepare(
         .ok_or("invalid editor image viewport")?;
     }
     Ok(())
+}
+
+/// 【图片编辑】【全屏视口】按原图像素、density 及 placement 返回居中、最多占显示器九成且不放大原图的显示区域，无 overlay 依赖
+pub(super) fn centered_viewport(
+    pixels: (u32, u32),
+    density: f32,
+    placement: &Placement,
+) -> Option<Rect> {
+    let density = if density.is_finite() && density > 0.0 {
+        density
+    } else {
+        1.0
+    };
+    let maximum = (placement.size.0 as f32 * 0.9, placement.size.1 as f32 * 0.9);
+    let source = (pixels.0 as f32 / density, pixels.1 as f32 / density);
+    let factor = (maximum.0 / source.0).min(maximum.1 / source.1).min(1.0);
+    let width = (source.0 * factor).round().max(1.0);
+    let height = (source.1 * factor).round().max(1.0);
+    Rect::from_xywh(
+        placement.position.0 as f32 + (placement.size.0 as f32 - width) / 2.0,
+        placement.position.1 as f32 + (placement.size.1 as f32 - height) / 2.0,
+        width,
+        height,
+    )
 }
 
 /// 【图片编辑】【画布调整】按 size 与 native_size 重建 state 的逻辑及物理窗口资源，dirty 返回完整损坏；保留原件和标注，无返回值
@@ -96,6 +128,7 @@ pub(super) fn resize(
             state.file_canvas.as_ref().unwrap(),
             &state.placements[0],
             crate::theme::Mode::current(),
+            !state.windowless,
         )
     {
         state.captures = vec![Capture {

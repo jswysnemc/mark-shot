@@ -211,6 +211,12 @@ fn execute(values: impl IntoIterator<Item = OsString>) -> AppResult {
             let (file, launch) = crate::features::capture_history::transport::edit_from_stdin()?;
             (Some(file), Command::Editor(launch))
         }
+        Command::PinEditSnapshot => {
+            let (file, mut launch) =
+                crate::features::capture_history::transport::edit_from_stdin()?;
+            launch.windowless = true;
+            (Some(file), Command::Editor(launch))
+        }
         command => (None, command),
     };
 
