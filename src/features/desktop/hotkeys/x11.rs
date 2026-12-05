@@ -114,14 +114,14 @@ pub(super) async fn run(
 ) -> Result<(), String> {
     let chord = crate::keys::parse(shortcut)?;
     let mut codes = bind(&display, chord).map_err(|error| error.to_string())?;
-    let record = if record_shortcut.trim().is_empty() {
+    let mut record = if record_shortcut.trim().is_empty() {
         None
     } else {
         let chord = crate::keys::parse(record_shortcut)?;
         let codes = bind(&display, chord).map_err(|error| error.to_string())?;
         Some((chord, codes))
     };
-    let stop = if stop_shortcut.trim().is_empty() {
+    let mut stop = if stop_shortcut.trim().is_empty() {
         None
     } else {
         let chord = crate::keys::parse(stop_shortcut)?;
