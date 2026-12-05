@@ -41,34 +41,59 @@ fn report_window_binding(shortcuts: &[Shortcut], reporter: &Reporter) -> bool {
     }
 }
 
-/// 【全局快捷键】【注册核对】按 shortcuts 与 require_window 判断所需快捷键标识是否均已在门户中登记
-fn has_registered_shortcuts(shortcuts: &[Shortcut], require_window: bool) -> bool {
+/// 【全局快捷键】【注册核对】按 shortcuts 与需求判断所需快捷键标识是否均已在门户中登记
+fn has_registered_shortcuts(
+    shortcuts: &[Shortcut],
+    require_window: bool,
+    require_record: bool,
+    require_stop: bool,
+) -> bool {
     let has = |id: &str| shortcuts.iter().any(|shortcut| shortcut.id() == id);
-    has("screenshot") && (!require_window || has("active-window"))
+    has("screenshot")
+        && (!require_window || has("active-window"))
+        && (!require_record || has("record"))
+        && (!require_stop || has("stop"))
 }
 
-/// 【全局快捷键】【绑定完整检查】按 shortcuts 与 require_window 判断所需快捷键是否均已有非空触发描述
-fn has_all_bindings(shortcuts: &[Shortcut], require_window: bool) -> bool {
+/// 【全局快捷键】【绑定完整检查】按 shortcuts 与需求判断所需快捷键是否均已有非空触发描述
+fn has_all_bindings(
+    shortcuts: &[Shortcut],
+    require_window: bool,
+    require_record: bool,
+    require_stop: bool,
+) -> bool {
     let has = |id: &str| {
         shortcuts.iter().any(|shortcut| {
             shortcut.id() == id && !shortcut.trigger_description().trim().is_empty()
         })
     };
-    has("screenshot") && (!require_window || has("active-window"))
+    has("screenshot")
+        && (!require_window || has("active-window"))
+        && (!require_record || has("record"))
+        && (!require_stop || has("stop"))
 }
 
-/// 【全局快捷键】【重绑判断】按门户版本、已有登记与窗口需求判断本次会话是否需要重新绑定，返回是否绑定
-fn should_rebind(version: u32, shortcuts: &[Shortcut], require_window: bool) -> bool {
+/// 【全局快捷键】【重绑判断】按门户版本、已有登记与需求判断本次会话是否需要重新绑定，返回是否绑定
+fn should_rebind(
+    version: u32,
+    shortcuts: &[Shortcut],
+    require_window: bool,
+    require_record: bool,
+    require_stop: bool,
+) -> bool {
     // 【会话激活】ListShortcuts 只回报持久化配置，桌面要靠本次会话的 BindShortcuts 才会激活动作并抓取按键；
     // 门户 v2 对已登记的标识不再弹窗，因此每次都重新绑定；v1（Plasma 6.3 等）每次绑定都会打开系统设置，只在登记缺失时补绑
-    version >= 2 || !has_registered_shortcuts(shortcuts, require_window)
+    version >= 2
+        || !has_registered_shortcuts(shortcuts, require_window, require_record, require_stop)
 }
 
-/// 【全局快捷键】【动作路由】按 id 返回截图动作，忽略其他门户快捷键，不创建界面
+/// 【全局快捷键】【动作路由】按 id 返回截图、录屏或停止动作，忽略其他门户快捷键，不创建界面
 fn action(id: &str) -> Option<Action> {
     match id {
         "screenshot" => Some(Action::Capture),
         "active-window" => Some(Action::CaptureWindow),
+        "record" => Some(Action::RecordSelect),
+        "stop" => Some(Action::StopRecording),
         _ => None,
     }
 }
@@ -101,10 +126,12 @@ fn trigger(shortcut: &str) -> Result<String, String> {
     Ok(parts.join("+"))
 }
 
-/// 【全局快捷键】【门户会话】按 shortcut 和可选 window_shortcut 请求一次授权，reporter 交付绑定及触发，返回门户错误
+/// 【全局快捷键】【门户会话】按截图、活动窗口、录屏入口与停止键请求一次授权，reporter 交付绑定及触发，返回门户错误
 pub(super) async fn run(
     shortcut: &str,
     window_shortcut: Option<&str>,
+    record_shortcut: Option<&str>,
+    stop_shortcut: Option<&str>,
     reporter: &Reporter,
 ) -> Result<(), String> {
     super::identity::ensure().map_err(|error| error.to_string())?;
@@ -120,6 +147,8 @@ pub(super) async fn run(
         let mut changed = portal.receive_shortcuts_changed().await?;
         let mut closed = session.receive_closed().await?;
         let require_window = window_shortcut.is_some();
+        let require_record = record_shortcut.is_some();
+        let require_stop = stop_shortcut.is_some();
         // 1. 【全局快捷键】【已有绑定】先用 ListShortcuts 读取持久化登记，只是配置快照，不代表本次会话已抓取按键
         let existing = match portal.list_shortcuts(&session, Default::default()).await {
             Ok(request) => match request.response() {
@@ -135,12 +164,20 @@ pub(super) async fn run(
             }
         };
         // 2. 【全局快捷键】【会话激活】按门户版本决定是否重新绑定，避免快捷键停留在"已注册但不响应"的状态
-        let rebind = should_rebind(portal.version(), &existing, require_window);
+        let rebind = should_rebind(
+            portal.version(),
+            &existing,
+            require_window,
+            require_record,
+            require_stop,
+        );
         let bound_shortcuts = if !rebind {
             existing
         } else {
             let preferred = trigger(shortcut)?;
             let preferred_window = window_shortcut.map(trigger).transpose()?;
+            let preferred_record = record_shortcut.map(trigger).transpose()?;
+            let preferred_stop = stop_shortcut.map(trigger).transpose()?;
             let mut requested = vec![NewShortcut::new("screenshot", "Mark Shot — Screenshot")
                 .preferred_trigger(preferred.as_str())];
             if let Some(preferred) = &preferred_window {
@@ -149,12 +186,29 @@ pub(super) async fn run(
                         .preferred_trigger(preferred.as_str()),
                 );
             }
+            if let Some(preferred) = &preferred_record {
+                requested.push(
+                    NewShortcut::new("record", "Mark Shot — Record region")
+                        .preferred_trigger(preferred.as_str()),
+                );
+            }
+            if let Some(preferred) = &preferred_stop {
+                requested.push(
+                    NewShortcut::new("stop", "Mark Shot — Stop recording")
+                        .preferred_trigger(preferred.as_str()),
+                );
+            }
             let response = portal
                 .bind_shortcuts(&session, &requested, None, Default::default())
                 .await?
                 .response()?;
             // 3. 【全局快捷键】【绑定补查】部分桌面门户的 BindShortcuts 响应不完整，缺失时用 ListShortcuts 核对真实绑定
-            if has_all_bindings(response.shortcuts(), require_window) {
+            if has_all_bindings(
+                response.shortcuts(),
+                require_window,
+                require_record,
+                require_stop,
+            ) {
                 response.shortcuts().to_vec()
             } else {
                 match portal.list_shortcuts(&session, Default::default()).await {
@@ -174,13 +228,29 @@ pub(super) async fn run(
         if require_window {
             report_window_binding(&bound_shortcuts, reporter);
         }
+        for (required, id, label) in [
+            (require_record, "record", "录屏入口"),
+            (require_stop, "stop", "停止录制"),
+        ] {
+            if required
+                && !bound_shortcuts
+                    .iter()
+                    .any(|shortcut| shortcut.id() == id)
+            {
+                log::info!("【全局快捷键】【{label}】系统未确认快捷键，可在桌面设置中补充");
+            }
+        }
         loop {
             tokio::select! {
                 _ = closed.next() => return Err("global shortcut session closed by the desktop".into()),
                 event = activated.next() => {
                     let Some(event) = event else { break; };
                     if let Some(action) = action(event.shortcut_id())
-                        .filter(|action| *action != Action::CaptureWindow || window_shortcut.is_some()) {
+                        .filter(|action| {
+                            (*action != Action::CaptureWindow || window_shortcut.is_some())
+                                && (*action != Action::RecordSelect || record_shortcut.is_some())
+                                && (*action != Action::StopRecording || stop_shortcut.is_some())
+                        }) {
                         let token = event.options().get("activation_token")
                             .and_then(|value| <&str>::try_from(value).ok()).map(str::to_owned);
                         reporter.activated(action, token);

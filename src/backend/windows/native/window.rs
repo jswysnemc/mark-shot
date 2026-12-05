@@ -424,11 +424,31 @@ impl Window {
         self.context.bitmap.borrow_mut().take();
     }
 
-    /// 【Windows窗口】【按需聚焦】无参数，在用户点击控件后请求前台及键盘焦点，首次显示仍保持不激活
-    pub fn focus(&mut self) {
+    /// 【Windows窗口】【按需聚焦】无参数，先附加前台输入线程再请求前台、激活和键盘焦点，返回是否成为前台窗口
+    pub fn focus(&mut self) -> bool {
         unsafe {
+            use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+            use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SetActiveWindow, SetFocus};
+
+            let foreground = GetForegroundWindow();
+            let current = GetCurrentThreadId();
+            let foreground_thread = if foreground.is_null() {
+                0
+            } else {
+                GetWindowThreadProcessId(foreground, std::ptr::null_mut())
+            };
+            // 1. 【Windows窗口】【前台输入线程】临时附加到当前前台线程，绕过前台锁后激活截图表面
+            let attached = foreground_thread != 0
+                && foreground_thread != current
+                && AttachThreadInput(current, foreground_thread, 1) != 0;
+            BringWindowToTop(self.hwnd);
+            SetActiveWindow(self.hwnd);
             SetForegroundWindow(self.hwnd);
-            windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus(self.hwnd);
+            SetFocus(self.hwnd);
+            if attached {
+                AttachThreadInput(current, foreground_thread, 0);
+            }
+            GetForegroundWindow() == self.hwnd
         }
     }
 

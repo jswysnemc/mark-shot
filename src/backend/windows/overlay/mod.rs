@@ -31,6 +31,7 @@ pub struct Overlay {
     image_minimum: (u32, u32),
     scroll: scroll::State,
     previous_focus: isize,
+    window_focused: bool,
 }
 
 impl Overlay {
@@ -56,6 +57,7 @@ impl Overlay {
             previous_focus: unsafe {
                 windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() as isize
             },
+            window_focused: false,
         })
     }
 

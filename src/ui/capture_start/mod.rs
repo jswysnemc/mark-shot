@@ -81,10 +81,7 @@ impl State {
 
     /// 【截图起始】【活动会话】无参数，返回录制是否仍占用采集或保存资源
     pub(crate) fn active(&self) -> bool {
-        matches!(
-            self.status.phase.as_str(),
-            "countdown" | "starting" | "recording" | "paused" | "saving"
-        )
+        self.status.active()
     }
 
     /// 【截图起始】【入口可用】无参数，返回是否允许开始新的视频或 GIF 会话，已有会话时保持禁用

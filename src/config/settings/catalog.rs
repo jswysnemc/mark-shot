@@ -98,6 +98,10 @@ impl Entry {
                 "下次录制生效；隐藏后录制继续，可再次进入截图界面或通过托盘暂停、继续和停止",
                 "Applies next recording; hidden controls leave recording active. Open capture or use the tray to pause, resume or stop",
             ),
+            ("recording", "show_hidden_notice") => (
+                "关闭后隐藏控制面板时不再显示操作提示；录制仍在后台继续",
+                "Suppresses the hint after hiding the controls; recording keeps running in the background",
+            ),
             ("recording", _) => (
                 "下次录制生效；从托盘的屏幕录制入口开始",
                 "Applies to the next session; start from the tray Recording action",

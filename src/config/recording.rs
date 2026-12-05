@@ -19,6 +19,8 @@ pub struct Recording {
     pub cursor: bool,
     /// 【录制配置】【控制面板】是否在录制期间持续显示可隐藏的小面板
     pub keep_controls_visible: bool,
+    /// 【录制配置】【隐藏提示】控制面板隐藏后是否显示四秒操作说明
+    pub show_hidden_notice: bool,
     pub directory: String,
 }
 
@@ -35,6 +37,7 @@ impl Default for Recording {
             audio: "off".into(),
             cursor: true,
             keep_controls_visible: false,
+            show_hidden_notice: true,
             directory: String::new(),
         }
     }

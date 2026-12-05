@@ -5,6 +5,7 @@ pub(super) enum Action {
     Capture,
     #[cfg(target_os = "linux")]
     CaptureWindow,
+    RecordSelect,
     Fullscreen,
     Pin,
     Delay(u64),
@@ -26,6 +27,7 @@ impl Action {
             Self::Capture => Some(&["--capture"]),
             #[cfg(target_os = "linux")]
             Self::CaptureWindow => Some(&["--window"]),
+            Self::RecordSelect => Some(&["--record-select"]),
             Self::Fullscreen => Some(&["--fullscreen"]),
             Self::Pin => Some(&["--pin-clipboard"]),
             Self::Settings => Some(&["--settings"]),
@@ -58,6 +60,9 @@ mod tests {
         };
         assert!(
             matches!(command(Action::Capture), Command::Editor(launch) if !launch.fullscreen && launch.mode == crate::types::Mode::Editor)
+        );
+        assert!(
+            matches!(command(Action::RecordSelect), Command::Editor(launch) if launch.record_select && launch.mode == crate::types::Mode::Region)
         );
         assert!(
             matches!(command(Action::Fullscreen), Command::Editor(launch) if launch.fullscreen && launch.mode == crate::types::Mode::Editor)

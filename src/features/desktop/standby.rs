@@ -19,15 +19,15 @@ pub(crate) fn run(options: crate::cli::arguments::Arguments) -> crate::AppResult
         Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(()),
         result => result?,
     }
-    if mode[0] > 1 {
+    if mode[0] > 2 {
         return Err("invalid capture standby mode".into());
     }
-    // 2. 【Windows快捷截图】【最新配置】本进程只进入一次普通截图入口，文件中的设置和保存偏好均在激活后读取
+    // 2. 【Windows快捷截图】【最新配置】本进程只进入一次截图入口，文件中的设置和保存偏好均在激活后读取
     let mut arguments: Vec<OsString> = vec![
-        if mode[0] == 1 {
-            "--fullscreen"
-        } else {
-            "--capture"
+        match mode[0] {
+            1 => "--fullscreen",
+            2 => "--record-select",
+            _ => "--capture",
         }
         .into(),
     ];

@@ -51,13 +51,9 @@ fn virtual_key(key: Key) -> Result<(u32, u32), String> {
     Ok((u32::from(code), layout))
 }
 
-/// 【全局快捷键】【注册线程】按shortcut、reporter和cancelled运行系统按键消息循环，返回错误
-pub(super) async fn run(
-    shortcut: String,
-    reporter: Reporter,
-    cancelled: tokio::sync::watch::Receiver<bool>,
-) -> Result<(), String> {
-    let chord = crate::keys::parse(&shortcut)?;
+/// 【全局快捷键】【按键参数】按 shortcut 返回虚拟键与修饰位，无法注册时返回错误
+fn binding(shortcut: &str) -> Result<(u32, u32), String> {
+    let chord = crate::keys::parse(shortcut)?;
     let (key, layout) = virtual_key(chord.key)?;
     let mut modifiers = MOD_NOREPEAT | layout;
     for (enabled, mask) in [
@@ -70,7 +66,32 @@ pub(super) async fn run(
             modifiers |= mask;
         }
     }
+    Ok((key, modifiers))
+}
+
+/// 【全局快捷键】【注册线程】按截图、录屏入口与停止键运行系统按键消息循环，返回错误
+pub(super) async fn run(
+    shortcut: String,
+    record_shortcut: String,
+    stop_shortcut: String,
+    reporter: Reporter,
+    cancelled: tokio::sync::watch::Receiver<bool>,
+) -> Result<(), String> {
+    let (key, modifiers) = binding(&shortcut)?;
+    let record = if record_shortcut.trim().is_empty() {
+        None
+    } else {
+        let (key, modifiers) = binding(&record_shortcut)?;
+        Some((record_shortcut, key, modifiers))
+    };
+    let stop = if stop_shortcut.trim().is_empty() {
+        None
+    } else {
+        let (key, modifiers) = binding(&stop_shortcut)?;
+        Some((stop_shortcut, key, modifiers))
+    };
     native_thread::run(cancelled, move |ready| unsafe {
+        let chord = crate::keys::parse(&shortcut)?;
         let registered = RegisterHotKey(std::ptr::null_mut(), 1, modifiers, key) != 0;
         let hook = if !registered {
             let error = std::io::Error::last_os_error();
@@ -84,10 +105,56 @@ pub(super) async fn run(
         } else {
             None
         };
+        // 1. 【Windows快捷键】【录屏入口】截图键注册完成后再登记录屏键，失败时释放截图键避免半注册状态
+        let record_registered = match &record {
+            Some((text, key, modifiers)) => {
+                if RegisterHotKey(std::ptr::null_mut(), 2, *modifiers, *key) != 0 {
+                    true
+                } else {
+                    let error = std::io::Error::last_os_error();
+                    if registered {
+                        UnregisterHotKey(std::ptr::null_mut(), 1);
+                    }
+                    drop(hook);
+                    return Err(format!(
+                        "{text}: {error}; choose another shortcut / 请更换快捷键"
+                    ));
+                }
+            }
+            None => false,
+        };
+        // 2. 【Windows快捷键】【停止入口】停止键最后注册，失败时释放已完成的截图和录屏按键
+        let stop_registered = match &stop {
+            Some((text, key, modifiers)) => {
+                if RegisterHotKey(std::ptr::null_mut(), 3, *modifiers, *key) != 0 {
+                    true
+                } else {
+                    let error = std::io::Error::last_os_error();
+                    if registered {
+                        UnregisterHotKey(std::ptr::null_mut(), 1);
+                    }
+                    if record_registered {
+                        UnregisterHotKey(std::ptr::null_mut(), 2);
+                    }
+                    drop(hook);
+                    return Err(format!(
+                        "{text}: {error}; choose another shortcut / 请更换快捷键"
+                    ));
+                }
+            }
+            None => false,
+        };
         let result = if native_thread::ready(ready) {
-            reporter.status(super::super::status::Registration::Registered(
-                shortcut.clone(),
-            ));
+            let mut status = shortcut.to_owned();
+            for text in [&record, &stop]
+                .into_iter()
+                .flatten()
+                .map(|(text, ..)| text)
+            {
+                status.push_str(" / ");
+                status.push_str(text);
+            }
+            reporter.status(super::super::status::Registration::Registered(status));
             let mut message = std::mem::zeroed();
             loop {
                 let result = GetMessageW(&mut message, std::ptr::null_mut(), 0, 0);
@@ -98,8 +165,13 @@ pub(super) async fn run(
                         Err(std::io::Error::last_os_error().to_string())
                     };
                 }
-                if message.message == WM_HOTKEY && message.wParam == 1 {
-                    reporter.action(Action::Capture);
+                if message.message == WM_HOTKEY {
+                    match message.wParam {
+                        1 => reporter.action(Action::Capture),
+                        2 => reporter.action(Action::RecordSelect),
+                        3 => reporter.action(Action::StopRecording),
+                        _ => {}
+                    }
                 }
             }
         } else {
@@ -107,6 +179,12 @@ pub(super) async fn run(
         };
         if registered {
             UnregisterHotKey(std::ptr::null_mut(), 1);
+        }
+        if record_registered {
+            UnregisterHotKey(std::ptr::null_mut(), 2);
+        }
+        if stop_registered {
+            UnregisterHotKey(std::ptr::null_mut(), 3);
         }
         drop(hook);
         result
