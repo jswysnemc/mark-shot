@@ -584,6 +584,11 @@ pub fn select_tool(editor_state: &mut EditorState, tool: Tool, dirty_mask: &mut 
 
 /// 【界面】【面板同步】根据 editor_state 的当前工具和选中标注刷新面板；dirty_mask 返回重绘显示器
 pub fn refresh_panels(editor_state: &mut EditorState, dirty_mask: &mut u32) {
+    if editor_state.windowless
+        && let Some(viewport) = editor_state.file_canvas.as_ref().map(|file| file.viewport)
+    {
+        editor_state.selection.zone = Some(viewport);
+    }
     update_toolbar(editor_state, dirty_mask);
     update_settings_panel(editor_state, dirty_mask);
     font_popup::update(editor_state, dirty_mask);

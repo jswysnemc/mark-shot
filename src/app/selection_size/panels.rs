@@ -61,6 +61,7 @@ pub(in crate::app) fn update(state: &mut EditorState, dirty: &mut u32) {
     let wanted = state.mode == Mode::Editor
         && !state.ui_hidden
         && !state.fullscreen_scope
+        && !state.windowless
         && !creating
         && super::apply::usable(state);
     if !wanted {
