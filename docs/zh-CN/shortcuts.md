@@ -39,6 +39,8 @@ Windows 截图框选阶段按 `Tab` 可切换整窗与已识别组件，滚轮�
 | 暂停或继续 | `Ctrl+Shift+P` | `record_pause` |
 | 停止 | `Ctrl+Shift+E` | `record_stop` |
 
+启用后台桌面集成后，`record_video` 与 `record_stop` 还会注册为全局快捷键，可直接开始或停止录屏，无需先打开截图选区；详见[桌面集成](desktop-integration.md)。
+
 ## 工具
 
 | 工具 | 默认按键 | 配置项 |

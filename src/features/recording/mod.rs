@@ -75,6 +75,16 @@ impl Default for Status {
     }
 }
 
+impl Status {
+    /// 【屏幕录制】【活动判定】无参数，返回会话是否仍占用采集、倒计时或保存资源
+    pub(crate) fn active(&self) -> bool {
+        matches!(
+            self.phase.as_str(),
+            "countdown" | "starting" | "recording" | "paused" | "saving"
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Command {
@@ -94,4 +104,9 @@ pub fn command(action: &str) -> crate::AppResult {
     let status = ipc::request(action)?;
     println!("{}", serde_json::to_string(&status)?);
     Ok(())
+}
+
+/// 【屏幕录制】【活动查询】无参数，查询当前会话是否仍在采集或保存，返回是否接受停止命令
+pub(crate) fn active() -> bool {
+    ipc::request("status").is_ok_and(|status| status.active())
 }

@@ -39,6 +39,11 @@ pub(super) fn entries() -> Vec<Entry> {
             Kind::Toggle,
         ),
         (
+            "show_hidden_notice",
+            ("面板隐藏时显示提示", "Show notice when controls are hidden"),
+            Kind::Toggle,
+        ),
+        (
             "directory",
             ("录制保存目录", "Recording directory"),
             Kind::Text,

@@ -59,8 +59,12 @@ impl Panel {
     }
 }
 
-/// 【录制控制面板】【隐藏通知】按 host 与 fonts 显示短暂控制入口提示，原生窗口不可用时退回桌面通知，无返回值
-pub(super) fn notify_hidden(host: &host::Shared, fonts: fonts::Shared) {
+/// 【录制控制面板】【隐藏通知】按 host、fonts 与 show_notice 显示短暂控制入口提示，关闭提示或窗口不可用时跳过，无返回值
+pub(super) fn notify_hidden(host: &host::Shared, fonts: fonts::Shared, show_notice: bool) {
+    if !show_notice {
+        log::info!("【录制控制面板】【隐藏提示】已在设置中关闭");
+        return;
+    }
     if !host.borrow().active() {
         return;
     }
@@ -77,8 +81,8 @@ pub(super) fn notify_hidden(host: &host::Shared, fonts: fonts::Shared) {
     }
 }
 
-/// 【录制控制面板】【窗口运行】按 host 与 fonts 显示置顶小面板，返回窗口结果；隐藏和窗口错误不停止宿主
-pub(super) fn run(host: host::Shared, fonts: fonts::Shared) -> crate::AppResult {
+/// 【录制控制面板】【窗口运行】按 host、fonts 与 show_notice 显示置顶小面板，返回窗口结果；隐藏和窗口错误不停止宿主
+pub(super) fn run(host: host::Shared, fonts: fonts::Shared, show_notice: bool) -> crate::AppResult {
     let hidden = Rc::new(Cell::new(false));
     let shared = host.clone();
     let panel = Panel::new(
@@ -100,7 +104,7 @@ pub(super) fn run(host: host::Shared, fonts: fonts::Shared) -> crate::AppResult 
     );
     // 1. 【录制控制面板】【界面隐藏】先销毁面板再发送提示，外层流程始终保留录制宿主
     if hidden.get() && result.is_ok() {
-        notify_hidden(&host, fonts);
+        notify_hidden(&host, fonts, show_notice);
     }
     result
 }

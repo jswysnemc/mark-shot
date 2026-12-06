@@ -41,6 +41,8 @@ typing, dragging, or editing a confirmed selection. The scroll wheel switches co
 | Pause or resume | `Ctrl+Shift+P` | `record_pause` |
 | Stop | `Ctrl+Shift+E` | `record_stop` |
 
+With background desktop integration enabled, `record_video` and `record_stop` are also registered as global shortcuts to toggle video recording or stop an active recording without opening the screenshot overlay first; see [Desktop integration](desktop-integration.md).
+
 ## Tools
 
 | Tool | Default | Configuration key |

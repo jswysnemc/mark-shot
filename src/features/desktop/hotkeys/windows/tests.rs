@@ -50,6 +50,8 @@ fn occupied_print_screen_still_registers_and_releases() {
         let task = tokio::spawn(super::super::run(
             "PrintScreen".into(),
             String::new(),
+            String::new(),
+            String::new(),
             reporter,
             cancelled,
         ));

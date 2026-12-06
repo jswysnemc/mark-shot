@@ -119,6 +119,30 @@ pub fn run() -> crate::AppResult {
         .block_on(serve(&path, &root))
 }
 
+/// 【桌面集成】【默认快捷键】按动作名称返回动作表首项，未知动作返回空值
+fn default_shortcut(action: &str) -> String {
+    crate::keys::ACTIONS
+        .iter()
+        .find(|(name, ..)| *name == action)
+        .and_then(|(_, _, defaults)| defaults.first().map(|chord| (*chord).to_string()))
+        .unwrap_or_default()
+}
+
+/// 【桌面集成】【动作快捷键】按当前按键配置返回动作的首选组合，空绑定不注册，非法覆盖回退默认
+fn action_shortcut(config: &crate::config::Config, action: &str) -> String {
+    let Some(binding) = config.keys.0.get(action) else {
+        return default_shortcut(action);
+    };
+    let chords = binding.chords();
+    if chords.is_empty() {
+        return String::new();
+    }
+    if chords.iter().all(|chord| crate::keys::parse(chord).is_ok()) {
+        return chords[0].to_string();
+    }
+    default_shortcut(action)
+}
+
 /// 【桌面集成】【事件循环】按path和root加载配置，阻塞等待配置通知或桌面动作，返回资源错误
 async fn serve(path: &Path, root: &Path) -> crate::AppResult {
     let parent = path.parent().ok_or("configuration has no parent")?;
@@ -143,12 +167,14 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
     watcher.watch(parent, notify::RecursiveMode::NonRecursive)?;
     watcher.watch(root, notify::RecursiveMode::NonRecursive)?;
     let mut current: Option<Desktop> = None;
+    let mut current_record_shortcut = String::new();
+    let mut current_stop_shortcut = String::new();
+    let mut shortcut_input = false;
     let mut update_config = crate::config::Update::default();
     let mut update_in_flight = false;
     let mut next_update_poll = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
     let mut workers: [Option<Worker>; 2] = [None, None];
     let mut generations = [0, 0];
-    let mut paused = false;
     let mut status = status::Status::default();
     let mut delayed = delayed_capture::Schedule::default();
     let mut recording_query = crate::features::recording::status_query::Query::default();
@@ -164,7 +190,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
             biased;
             event = receiver.recv() => match event { Some(event) => event, None => break },
             _ = delayed.wait() => Event::DelayDue,
-            _ = tokio::time::sleep(std::time::Duration::from_secs(1)), if paused => Event::Reload,
+            _ = tokio::time::sleep(std::time::Duration::from_secs(1)), if shortcut_input => Event::Reload,
             _ = tokio::time::sleep(recording_query.timeout()),
                 if current.as_ref().is_some_and(|desktop| desktop.tray_enabled) => Event::RecordingPoll,
             _ = tokio::time::sleep_until(next_update_poll),
@@ -255,6 +281,8 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     state.language = language;
                     true
                 });
+                let record_shortcut = action_shortcut(&config, "record_video");
+                let stop_shortcut = action_shortcut(&config, "record_stop");
                 update_config = config.update;
                 if !update_config.check_enabled {
                     menu_state.send_if_modified(|state| {
@@ -269,8 +297,12 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                 if !next.tray_enabled {
                     delayed.cancel();
                 }
-                let recording = recording::active(root);
-                if current.as_ref() == Some(&next) && recording == paused {
+                let shortcut_input_now = recording::active(root);
+                if current.as_ref() == Some(&next)
+                    && record_shortcut == current_record_shortcut
+                    && stop_shortcut == current_stop_shortcut
+                    && shortcut_input_now == shortcut_input
+                {
                     continue;
                 }
                 for (index, hotkey) in [true, false].into_iter().enumerate() {
@@ -279,7 +311,9 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                             previous.shortcuts_enabled != next.shortcuts_enabled
                                 || previous.screenshot_shortcut != next.screenshot_shortcut
                                 || previous.active_window_shortcut != next.active_window_shortcut
-                                || recording != paused
+                                || record_shortcut != current_record_shortcut
+                                || stop_shortcut != current_stop_shortcut
+                                || shortcut_input_now != shortcut_input
                         } else {
                             previous.tray_enabled != next.tray_enabled
                         }
@@ -306,7 +340,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     } else {
                         status::Registration::Disabled
                     };
-                    if enabled && hotkey && recording {
+                    if enabled && hotkey && shortcut_input_now {
                         *registration = status::Registration::Paused;
                         continue;
                     }
@@ -321,11 +355,20 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     };
                     let shortcut = next.screenshot_shortcut.clone();
                     let active_window_shortcut = next.active_window_shortcut.clone();
+                    let record = record_shortcut.clone();
+                    let stop_hotkey = stop_shortcut.clone();
                     let menu = menu_state.subscribe();
                     let task = tokio::spawn(async move {
                         if hotkey {
-                            hotkeys::run(shortcut, active_window_shortcut, reporter, cancelled)
-                                .await;
+                            hotkeys::run(
+                                shortcut,
+                                active_window_shortcut,
+                                record,
+                                stop_hotkey,
+                                reporter,
+                                cancelled,
+                            )
+                            .await;
                         } else {
                             tray::run(reporter, cancelled, menu).await;
                         }
@@ -337,7 +380,9 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     break;
                 }
                 current = Some(next);
-                paused = recording;
+                current_record_shortcut = record_shortcut;
+                current_stop_shortcut = stop_shortcut;
+                shortcut_input = shortcut_input_now;
             }
             Event::Status(version, hotkey, message)
                 if version == generations[usize::from(!hotkey)] =>
@@ -365,7 +410,14 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                 }
             }
             Event::Action(action, token) => {
-                let immediate_capture = matches!(action, Action::Capture | Action::Fullscreen);
+                // 1. 【桌面集成】【停止入口】没有活动录制时全局停止键保持静默，避免启动空命令进程
+                if action == Action::StopRecording && !crate::features::recording::active() {
+                    continue;
+                }
+                let immediate_capture = matches!(
+                    action,
+                    Action::Capture | Action::Fullscreen | Action::RecordSelect
+                );
                 #[cfg(target_os = "linux")]
                 let immediate_capture = immediate_capture || action == Action::CaptureWindow;
                 if immediate_capture {
@@ -375,7 +427,10 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     continue;
                 };
                 #[cfg(target_os = "windows")]
-                let result = if matches!(action, Action::Capture | Action::Fullscreen) {
+                let result = if matches!(
+                    action,
+                    Action::Capture | Action::Fullscreen | Action::RecordSelect
+                ) {
                     capture_worker.submit(action)
                 } else {
                     crate::utils::spawn_self_activated(args, token.as_deref())
@@ -411,4 +466,33 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
         },
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Binding;
+
+    /// 【桌面集成测试】【录屏快捷键】按编辑器绑定返回全局入口，未覆盖时使用默认，清空后不注册
+    #[test]
+    fn recording_shortcuts_follow_the_editor_bindings() {
+        let mut config = crate::config::Config::default();
+        assert_eq!(action_shortcut(&config, "record_video"), "Ctrl+Shift+R");
+        assert_eq!(action_shortcut(&config, "record_stop"), "Ctrl+Shift+E");
+        config
+            .keys
+            .0
+            .insert("record_video".into(), Binding::One("Ctrl+Alt+R".into()));
+        assert_eq!(action_shortcut(&config, "record_video"), "Ctrl+Alt+R");
+        config
+            .keys
+            .0
+            .insert("record_video".into(), Binding::One(String::new()));
+        assert!(action_shortcut(&config, "record_video").is_empty());
+        config
+            .keys
+            .0
+            .insert("record_video".into(), Binding::One("Ctrl+Nope".into()));
+        assert_eq!(action_shortcut(&config, "record_video"), "Ctrl+Shift+R");
+    }
 }

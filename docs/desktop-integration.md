@@ -40,6 +40,11 @@ Both are off by default on Linux. Windows enables the tray and PrintScreen short
 
 - **Settings → Shortcuts** enables the global capture shortcut. Click the key field and press the
   combination. The default is `PrintScreen`.
+- The editor's **Record video** shortcut `Ctrl+Shift+R` also works globally: press it in any app to
+  open capture directly in recording region selection. Rebind or clear it under **Settings →
+  Shortcuts**.
+- The editor's **Stop and save recording** shortcut `Ctrl+Shift+E` is global too: while recording,
+  press it in any app to stop without opening the capture interface.
 - **Settings → Appearance** enables the tray icon. Its menu offers capture, pin clipboard, screen
   recording, settings and quit.
 

@@ -29,6 +29,8 @@ pub enum Notice<'a> {
     Saved(PathBuf),
     /// 录制成品已发布到 `PathBuf`
     RecordingSaved(PathBuf),
+    /// 【录制通知】【失败提示】录制无法完成时说明原因
+    RecordingFailed(String),
     /// 【录制通知】【控制入口】控制面板隐藏后提示截图界面和托盘入口
     RecordingControlsHidden,
     /// Contains `Some(PathBuf)`
@@ -65,12 +67,38 @@ impl<'a> Notice<'a> {
                 false,
                 Some(path),
             ),
-            Notice::RecordingSaved(path) => (
-                "Recording saved",
-                path.display().to_string(),
-                false,
-                Some(path),
-            ),
+            Notice::RecordingSaved(path) => {
+                let chinese = crate::ui::language::Language::current()
+                    == crate::ui::language::Language::Chinese;
+                (
+                    if chinese {
+                        "录制已保存"
+                    } else {
+                        "Recording saved"
+                    },
+                    if chinese {
+                        format!("已保存到 {}", path.display())
+                    } else {
+                        path.display().to_string()
+                    },
+                    false,
+                    Some(path),
+                )
+            }
+            Notice::RecordingFailed(detail) => {
+                let chinese = crate::ui::language::Language::current()
+                    == crate::ui::language::Language::Chinese;
+                (
+                    if chinese {
+                        "录制失败"
+                    } else {
+                        "Recording failed"
+                    },
+                    detail,
+                    true,
+                    None,
+                )
+            }
             Notice::RecordingControlsHidden => {
                 let chinese = crate::ui::language::Language::current()
                     == crate::ui::language::Language::Chinese;
