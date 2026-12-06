@@ -50,12 +50,13 @@ pub(super) fn save(
     let png = crate::scroll::png::encode(image)?;
     let scale = crate::backend::pin::display_scale(run.scale, None);
     let snapshot = Snapshot::new(png, scale, String::new())?;
-    let path = crate::utils::screenshot_path::planned(dir)?;
+    let path = save_as::initial_path(dir)?;
     let paused = run.session.paused;
     run.session.set_paused(true);
     overlay.suspend()?;
     let result = save_as::run(snapshot, &path);
     if let Ok(save_as::Outcome::Saved(path)) = &result {
+        save_as::remember_dir(path, dir);
         return Ok(Some(path.clone()));
     }
     // 1. 【滚动截图】【取消恢复】只恢复原生浮层，底层页面和已拼接原图保持当前状态

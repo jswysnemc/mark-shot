@@ -66,7 +66,7 @@ pub(super) fn open(
     overlay: &mut dyn ScreenOverlay,
 ) -> AppResult<Option<std::path::PathBuf>> {
     let prepared = snapshot(state).and_then(|snapshot| {
-        let path = crate::utils::screenshot_path::planned(state.output.as_deref())?;
+        let path = save_as::initial_path(state.output.as_deref())?;
         Ok((snapshot, path))
     });
     let (snapshot, initial_path) = match prepared {
@@ -89,6 +89,7 @@ pub(super) fn open(
     log::info!("【截图】【另存为】打开文件对话框");
     let result = save_as::run(snapshot, &initial_path);
     if let Ok(Outcome::Saved(path)) = &result {
+        save_as::remember_dir(path, state.output.as_deref());
         log::info!("【截图】【另存为】已保存 {}", path.display());
         return Ok(Some(path.clone()));
     }

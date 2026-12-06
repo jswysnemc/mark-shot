@@ -100,6 +100,7 @@ enabled = true
 directory = "screenshots"            # 位于系统图片目录内
 month_format = "%Y-%m"               # 按月份划分的子目录
 filename_format = "%Y-%m-%d_%H-%M"
+remember_last_dir = true             # 未指定 --output 时记住上次「另存为」保存目录
 ```
 
 ### 贴图

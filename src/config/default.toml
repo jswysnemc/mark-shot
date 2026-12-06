@@ -95,6 +95,8 @@ enabled = true
 directory = "screenshots"
 month_format = "%Y-%m"
 filename_format = "%Y-%m-%d_%H-%M"
+# 【截图保存】【记住目录】「另存为」未显式指定 --output 时，优先打开上次保存成功的目录
+remember_last_dir = true
 
 [export.image_frame]
 # 【图像导出】【Mac 风格外框】只应用到编辑器保存、另存为和复制；边距使用物理像素

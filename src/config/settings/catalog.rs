@@ -98,6 +98,10 @@ impl Entry {
                 "下次录制生效；隐藏后录制继续，可再次进入截图界面或通过托盘暂停、继续和停止",
                 "Applies next recording; hidden controls leave recording active. Open capture or use the tray to pause, resume or stop",
             ),
+            ("recording", "show_hidden_notice") => (
+                "关闭后隐藏控制面板时不再显示操作提示；录制仍在后台继续",
+                "Suppresses the hint after hiding the controls; recording keeps running in the background",
+            ),
             ("recording", _) => (
                 "下次录制生效；从托盘的屏幕录制入口开始",
                 "Applies to the next session; start from the tray Recording action",
@@ -153,6 +157,10 @@ impl Entry {
             ("save", "month_format") => (
                 "月份子目录；留空直接存入保存目录",
                 "Month subfolder; leave empty to save directly",
+            ),
+            ("save", "remember_last_dir") => (
+                "未指定 --output 时，「另存为」优先打开上次保存成功的目录；目录不存在时回退默认目录",
+                "Opens Save As in the last saved folder unless --output is set; falls back to the default folder if missing",
             ),
             ("startup", "include_cursor") => (
                 "下次捕获时把系统指针写入截图",
@@ -404,6 +412,14 @@ pub(super) const BASE: &[Entry] = &[
         "月份子目录格式",
         "Month subfolder pattern",
         Kind::Text
+    ),
+    entry!(
+        Storage,
+        "save",
+        "remember_last_dir",
+        "记住上次另存为目录",
+        "Remember last Save As folder",
+        Kind::Toggle
     ),
     entry!(
         Keys,

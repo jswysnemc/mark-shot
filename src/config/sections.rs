@@ -13,6 +13,8 @@ section!(Save {
     directory: String = "screenshots".into(),
     month_format: String = "%Y-%m".into(),
     filename_format: String = "%Y-%m-%d_%H-%M".into(),
+    #[serde(alias = "rememberLastDir")]
+    remember_last_dir: bool = true,
 });
 
 section!(Pinned {

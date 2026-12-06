@@ -104,6 +104,7 @@ enabled = true
 directory = "screenshots"            # inside the system pictures folder
 month_format = "%Y-%m"               # subfolder per month
 filename_format = "%Y-%m-%d_%H-%M"
+remember_last_dir = true             # remember the last Save As folder unless --output is set
 ```
 
 ### Pinned images

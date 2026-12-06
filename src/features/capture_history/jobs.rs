@@ -250,13 +250,12 @@ fn execute(store: &Store, task: Task, cancelled: &AtomicBool) -> Response {
                     };
                 }
             };
-            let directory = dirs::picture_dir()
-                .filter(|path| path.is_dir())
-                .or_else(dirs::home_dir)
-                .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-            let initial_path = directory.join(&name);
+            let initial_path = crate::features::save_as::initial_history_path(&name);
             match crate::features::save_as::save_bytes(&png, &initial_path) {
-                Ok(Outcome::Saved(_)) => Ok(()),
+                Ok(Outcome::Saved(saved)) => {
+                    crate::features::save_as::remember_dir(&saved, None);
+                    Ok(())
+                }
                 Ok(Outcome::Cancelled) => return Response::Cancelled,
                 Ok(Outcome::Failed(err)) => Err(io::Error::other(err)),
                 Err(err) => Err(io::Error::other(err.to_string())),
