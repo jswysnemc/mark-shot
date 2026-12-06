@@ -1,26 +1,60 @@
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const APP_ID = 'mark-shot-pin';
+const DBUS_PATH = '/org/gnome/Shell/Extensions/MarkShotPin';
+const DBUS_IFACE = `
+<node>
+  <interface name="org.gnome.Shell.Extensions.MarkShotPin">
+    <method name="PointerPosition">
+      <arg type="i" direction="out" name="x"/>
+      <arg type="i" direction="out" name="y"/>
+    </method>
+  </interface>
+</node>`;
 
 export default class MarkShotPin extends Extension {
-    /** 【GNOME贴图】【扩展启用】无参数，监听新窗口并检查已有窗口，无返回值 */
+    /** 【GNOME贴图】【扩展启用】无参数，监听新窗口、检查已有窗口并导出指针查询接口，无返回值 */
     enable() {
         this._watch = new Map();
+        this._dbus = null;
         this._created = global.display.connect('window-created', (_display, window) => this._consider(window));
         // 1. 【GNOME贴图】【已有窗口】使用窗口列表接口，避免已废弃的窗口演员列表
         for (const window of global.display.list_all_windows())
             this._consider(window);
+        // 2. 【GNOME多屏】【指针接口】在 GNOME Shell 会话总线上暴露只读指针位置，辅助多屏选定光标所在显示器
+        try {
+            this._dbus = Gio.DBusExportedObject.wrapJSObject(DBUS_IFACE, this);
+            this._dbus.export(Gio.DBus.session, DBUS_PATH);
+        } catch (error) {
+            this._dbus = null;
+            console.error(`【GNOME多屏】【接口导出】${error}`);
+        }
     }
 
-    /** 【GNOME贴图】【扩展停用】无参数，移除本扩展的监听及定时器，无返回值 */
+    /** 【GNOME贴图】【扩展停用】无参数，卸载指针查询接口并移除监听及定时器，无返回值 */
     disable() {
+        if (this._dbus) {
+            try {
+                this._dbus.unexport();
+            } catch (error) {
+                console.error(`【GNOME多屏】【接口卸载】${error}`);
+            }
+            this._dbus = null;
+        }
         if (this._created)
             global.display.disconnect(this._created);
         this._created = 0;
         for (const window of [...this._watch.keys()])
             this._unwatch(window);
         this._watch.clear();
+    }
+
+    /** 【GNOME多屏】【指针坐标】无参数，返回当前全局逻辑指针坐标 [x, y] 供多屏定位 */
+    PointerPosition() {
+        const [x, y] = global.get_pointer();
+        return [Math.floor(x) | 0, Math.floor(y) | 0];
     }
 
     /** 【GNOME贴图】【窗口识别】按 window 精确检查应用标识，返回是否完成置顶，已有置顶窗口无需重复操作 */

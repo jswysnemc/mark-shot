@@ -64,6 +64,7 @@ Mark Shot 根据当前桌面实际提供的协议选择后端，不依据发行�
   `wl_output` 逻辑几何。
 - GNOME 不提供 layer-shell 和数据控制协议。Mark Shot 使用普通窗口，并通过 Xwayland 复制内容，
   因此剪贴板功能要求 Xwayland 可用。
+- 缺少 `wlr-layer-shell` 时，GNOME 多屏下的单显示器模式（`--monitor` 或 `mode = "monitor"`）会默认使用第一个输出。安装可选的 `mark-shot-pin@jswysnemc` GNOME Shell 扩展后，既可置顶贴图窗口，也能通过 D-Bus 查询当前光标所在的显示器。
 - GNOME 没有公开接口用于获取活动窗口和窗口几何信息，`-w` 与窗口吸附会报告不支持。
 - 托盘需要提供 StatusNotifierItem 的扩展。
 - GNOME Wayland 虚拟机回归覆盖门户截图、标注、贴图编辑、设置、录屏、长截图、快捷键，

@@ -55,12 +55,13 @@ software, so it does not depend on Qt, GTK or a web view.
 
 Details and known limits are in [Platform support](docs/platform-support.md).
 
-On GNOME Wayland, install the optional pin extension from this checkout with
+On GNOME Wayland, install the optional extension from this checkout with
 `bash scripts/install-gnome-pin-extension.sh`, log out and back in, then run
-`gnome-extensions enable mark-shot-pin@jswysnemc`. It raises only `mark-shot-pin` windows
-once when they appear. You can turn off Always on Top in GNOME's window menu afterward;
-exclusive fullscreen windows may still cover pins. Other Wayland compositors need
-wlr-layer-shell for client-controlled pinning.
+`gnome-extensions enable mark-shot-pin@jswysnemc`. It raises `mark-shot-pin` windows
+once when they appear and lets single-monitor capture (`--monitor`) pick the monitor under
+the pointer on multi-monitor setups. You can turn off Always on Top in GNOME's window menu
+afterward; exclusive fullscreen windows may still cover pins. Other Wayland compositors need
+`wlr-layer-shell` for client-controlled pinning.
 
 ## Install
 

@@ -18,6 +18,7 @@ mod frame_mode;
 pub(crate) mod frame_pixels;
 pub(super) mod frame_staging;
 mod frozen_background;
+mod gnome_pointer;
 mod image_window;
 mod poll_sources;
 mod presentation;
@@ -559,9 +560,14 @@ impl ScreenOverlay for WaylandOverlay {
     }
 
     fn active_output(&mut self) -> Option<usize> {
+        if self.runtime.state.outputs.len() <= 1 {
+            return (!self.runtime.state.outputs.is_empty()).then_some(0);
+        }
         let rt = &mut self.runtime;
         let qh = rt.event_queue.handle();
-        let shell = rt.state.layer_shell.as_ref()?;
+        let Some(shell) = rt.state.layer_shell.as_ref() else {
+            return gnome_pointer::active_output(&rt.state.outputs);
+        };
 
         let surface = rt.state.compositor_state.create_surface(&qh);
         let layer =

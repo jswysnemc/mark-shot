@@ -25,7 +25,7 @@ pub async fn full(conn: crate::backend::session::Session, launch: Launch) -> Res
         .enumerate()
         .map(|(index, output)| crate::backend::output_selection::name(output, index))
         .collect();
-    let active = if launch.one_monitor && launch.display_names.is_empty() {
+    let active = if launch.one_monitor && launch.display_names.is_empty() && all.len() > 1 {
         overlay.active_output()
     } else {
         None

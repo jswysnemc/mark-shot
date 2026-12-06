@@ -45,7 +45,7 @@ pub(super) async fn start_capture(
         .enumerate()
         .map(|(index, output)| crate::backend::output_selection::name(output, index))
         .collect();
-    let active = if one && launch.display_names.is_empty() {
+    let active = if one && launch.display_names.is_empty() && all.len() > 1 {
         overlay.active_output()
     } else {
         None

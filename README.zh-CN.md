@@ -55,9 +55,8 @@ Mark Shot 冻结屏幕画面，由用户框选区域并添加标注，然后复�
 
 GNOME Wayland 可在本仓库目录执行 `bash scripts/install-gnome-pin-extension.sh`，
 注销并重新登录后执行 `gnome-extensions enable mark-shot-pin@jswysnemc`。
-该可选扩展只在 `mark-shot-pin` 窗口出现时置顶一次；之后可在 GNOME 窗口菜单中取消
-“总在最前”，独占全屏窗口仍可能遮挡贴图。其他 Wayland 合成器需要提供
-wlr-layer-shell，程序才能控制贴图置顶。
+该可选扩展会在 `mark-shot-pin` 窗口出现时置顶一次，并在多屏单显截图（`--monitor`）时提供光标所在显示器定位；之后可在 GNOME 窗口菜单中取消“总在最前”，独占全屏窗口仍可能遮挡贴图。其他 Wayland 合成器需要提供
+`wlr-layer-shell`，程序才能控制贴图置顶。
 
 ## 安装
 
