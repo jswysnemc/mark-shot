@@ -22,6 +22,11 @@ def save_mode(config, mode):
     os.replace(temporary, config)
 
 
+def _flattened(image):
+    """【Windows识别主题】【像素读取】按 image 兼容 Pillow 新旧版本读取像素序列，返回像素迭代器"""
+    return image.get_flattened_data() if hasattr(image, "get_flattened_data") else image.getdata()
+
+
 def check(probe, environment, root, identity, expected):
     """【Windows识别主题】【明暗往返】在identity验证实际标题栏明暗及恢复，正文必须仍为expected，返回像素证据"""
     bounds = rectangle(environment, identity)
@@ -37,7 +42,7 @@ def check(probe, environment, root, identity, expected):
         while time.monotonic() < deadline:
             image = snapshot(environment, root, "result-theme-" + mode + "-updated").crop(region)
             difference = ImageChops.difference(light, image).getbbox()
-            changed = sum(sum(a) - sum(b) > 200 for a, b in zip(light.getdata(), image.getdata()))
+            changed = sum(sum(a) - sum(b) > 200 for a, b in zip(_flattened(light), _flattened(image)))
             if mode == "dark" and changed > light.width * light.height // 3:
                 reports["dark_changed_pixels"] = changed
                 break

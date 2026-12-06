@@ -45,18 +45,23 @@ def draw():
             pointer.release()
 
 
+def _flattened(image):
+    """【启动工具原生回归】【像素读取】按 image 兼容 Pillow 新旧版本读取像素序列，返回像素迭代器"""
+    return image.get_flattened_data() if hasattr(image, "get_flattened_data") else image.getdata()
+
+
 def shape(png, expected):
     """【启动工具原生回归】【实际标注】按 png 检查 expected 矩形或画笔的真实红色笔迹，返回边界、中心及横向覆盖比例"""
     image = Image.open(io.BytesIO(png)).convert("RGB")
     mask = Image.new("L", image.size)
-    mask.putdata([255 if red > 130 and green < 130 and blue < 130 else 0 for red, green, blue in image.getdata()])
+    mask.putdata([255 if red > 130 and green < 130 and blue < 130 else 0 for red, green, blue in _flattened(image)])
     bounds = mask.getbbox()
     assert bounds, "the initial tool did not create an annotation"
     left, top, right, bottom = bounds
     assert right - left > 10 and bottom - top > 10, bounds
     center = ((left + right) // 2, (top + bottom) // 2)
     block = mask.crop((center[0] - 2, center[1] - 2, center[0] + 3, center[1] + 3))
-    coverage = max(sum(value > 0 for value in mask.crop((left, row, right, row + 1)).getdata())
+    coverage = max(sum(value > 0 for value in _flattened(mask.crop((left, row, right, row + 1))))
                    for row in range(top, bottom)) / (right - left)
     if expected == "rectangle":
         assert block.getbbox() is None and coverage > 0.6, (bounds, center, coverage)

@@ -67,6 +67,20 @@ A change is expected to pass the same checks as the `Native Rust Build` workflow
 
 Linux workspace tests need `dbus-daemon`: KDE regression tests start a private bus without using
 the desktop session. Install it in minimal build containers; Debian declares it in `Build-Depends`.
+Before running the full test suite locally, pin the reference fonts and isolate XDG directories so
+system font differences and user configuration do not affect test outputs:
+
+```sh
+python3 scripts/ci-reference-fonts.py
+mkdir -p target/ci-private/config target/ci-private/data target/ci-private/state
+env -u MARK_SHOT_LANG \
+  FONTCONFIG_FILE="$PWD/target/ci-private/fonts/fonts.conf" \
+  XDG_CONFIG_HOME="$PWD/target/ci-private/config" \
+  XDG_DATA_HOME="$PWD/target/ci-private/data" \
+  XDG_STATE_HOME="$PWD/target/ci-private/state" \
+  LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 \
+  cargo test --workspace --locked
+```
 
 ```sh
 cargo fmt --all -- --check

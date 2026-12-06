@@ -82,10 +82,15 @@ def snapshot(root, name, physical=False):
         return image.convert("RGBA")
 
 
+def _flattened(image):
+    """【区域识别原生回归】【像素读取】按 image 兼容 Pillow 新旧版本读取像素序列，返回像素迭代器"""
+    return image.get_flattened_data() if hasattr(image, "get_flattened_data") else image.getdata()
+
+
 def color_bounds(image, values):
     """【区域识别原生回归】【来源边界】按 image 中 values 灰色像素返回实际矩形，无命中视为失败"""
     mask = Image.new("L", image.size)
-    mask.putdata([255 if pixel[0] == pixel[1] == pixel[2] and pixel[0] in values else 0 for pixel in image.getdata()])
+    mask.putdata([255 if pixel[0] == pixel[1] == pixel[2] and pixel[0] in values else 0 for pixel in _flattened(image)])
     bounds = mask.getbbox()
     assert bounds, f"source colors {values} are missing"
     return bounds
@@ -94,7 +99,7 @@ def color_bounds(image, values):
 def hover_bounds(image):
     """【区域识别原生回归】【候选像素】按 image 返回原版薄荷色边框的可见范围，无候选返回空值"""
     mask = Image.new("L", image.size)
-    mask.putdata([255 if 40 < pixel[0] < 150 and pixel[1] > 170 and 130 < pixel[2] < 245 else 0 for pixel in image.getdata()])
+    mask.putdata([255 if 40 < pixel[0] < 150 and pixel[1] > 170 and 130 < pixel[2] < 245 else 0 for pixel in _flattened(image)])
     return mask.getbbox()
 
 

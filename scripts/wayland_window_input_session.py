@@ -88,6 +88,11 @@ def cursor_rect(log):
     return tuple(map(int, values[-1]))
 
 
+def _flattened(image):
+    """【窗口输入法测试】【像素读取】按 image 兼容 Pillow 新旧版本读取像素序列，返回像素迭代器"""
+    return image.get_flattened_data() if hasattr(image, "get_flattened_data") else image.getdata()
+
+
 def candidate_pixels(before, after, window, old, new):
     """【窗口输入法测试】【候选字形】比较 before、after 中 old 与 new 光标之间的上部文字区域，返回差异像素数，排除光标和下划线"""
     left = round(window["x"] + old[0] + 2)
@@ -97,7 +102,7 @@ def candidate_pixels(before, after, window, old, new):
     if right <= left:
         raise AssertionError("preedit did not advance the real shaped cursor")
     difference = ImageChops.difference(before.crop((left, top, right, bottom)), after.crop((left, top, right, bottom)))
-    return sum(pixel != (0, 0, 0) for pixel in difference.getdata())
+    return sum(pixel != (0, 0, 0) for pixel in _flattened(difference))
 
 
 def canceled_candidate_pixels(before, after, window, old, new):
@@ -111,7 +116,7 @@ def canceled_candidate_pixels(before, after, window, old, new):
         raise AssertionError("canceled preedit did not have a real candidate range")
     region = (left, top, right, bottom)
     difference = ImageChops.difference(before.crop(region), after.crop(region))
-    return sum(pixel != (0, 0, 0) for pixel in difference.getdata())
+    return sum(pixel != (0, 0, 0) for pixel in _flattened(difference))
 
 
 def presented_candidate(root, name, before, window, old, log):

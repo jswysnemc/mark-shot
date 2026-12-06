@@ -18,7 +18,9 @@ def check(flow, root, selected, point, region):
     hover_width = max(x for x, y in bright) - min(x for x, y in bright) + 1
     assert hover_width >= normal_width + 3, "delete hover did not expand by the reference radius"
     # 1. 【删除悬停回归】【原版边框】半透明粉色边框不能继续使用纯白描边，排除叉号和红色内部
-    border = sum(1 for r, g, b in hovered.crop(button).getdata()
+    cropped = hovered.crop(button)
+    cropped_pixels = cropped.get_flattened_data() if hasattr(cropped, "get_flattened_data") else cropped.getdata()
+    border = sum(1 for r, g, b in cropped_pixels
                  if r > 200 and 145 < g < 225 and 145 < b < 225 and abs(g - b) < 12)
     assert border >= 8, "delete hover retained the old white border"
     flow.INPUT.move((230, 170))

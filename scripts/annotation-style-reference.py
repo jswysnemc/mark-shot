@@ -23,7 +23,8 @@ def metrics(root, values):
     rows = []
     for sample in values["samples"]:
         image = Image.open(root / sample["image"]).convert("RGBA")
-        points = [(index % image.width, index // image.width) for index, pixel in enumerate(image.getdata()) if pixel != (255, 255, 255, 255)]
+        pixels = image.get_flattened_data() if hasattr(image, "get_flattened_data") else image.getdata()
+        points = [(index % image.width, index // image.width) for index, pixel in enumerate(pixels) if pixel != (255, 255, 255, 255)]
         bounds = [min(point[0] for point in points), min(point[1] for point in points), max(point[0] for point in points) + 1, max(point[1] for point in points) + 1]
         device = sample["device"]
         colors = [list(image.getpixel((round(x * device), round(240 * device)))) for x in (260, 320, 370)]

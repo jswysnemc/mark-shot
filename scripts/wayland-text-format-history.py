@@ -32,7 +32,8 @@ def glyphs(image, point):
     """【文字格式回归】【正文像素】从 image 的 point 周围提取红色字形，返回 RGB 缓冲；排除纯白光标与工具栏"""
     region = image.crop((point[0] - 10, point[1] - 10, min(image.width, point[0] + 380), min(image.height, point[1] + 170)))
     result = Image.new("RGB", region.size)
-    result.putdata([pixel if pixel[0] > 100 and pixel[0] > pixel[1] * 1.7 and pixel[0] > pixel[2] * 1.7 else (0, 0, 0) for pixel in region.getdata()])
+    pixels = region.get_flattened_data() if hasattr(region, "get_flattened_data") else region.getdata()
+    result.putdata([pixel if pixel[0] > 100 and pixel[0] > pixel[1] * 1.7 and pixel[0] > pixel[2] * 1.7 else (0, 0, 0) for pixel in pixels])
     return result
 
 

@@ -61,6 +61,19 @@ docs/                  对外发布的文档
 
 Linux 工作区测试需要 `dbus-daemon`：KDE 回归测试启动独立的私有总线，不使用桌面会话。
 最小构建容器需要安装该程序，Debian 已在 `Build-Depends` 中显式声明。
+在本地执行完整工作区测试前，需先固定参考字体并隔离 XDG 目录，避免本机系统字体或个人配置干扰结果：
+
+```sh
+python3 scripts/ci-reference-fonts.py
+mkdir -p target/ci-private/config target/ci-private/data target/ci-private/state
+env -u MARK_SHOT_LANG \
+  FONTCONFIG_FILE="$PWD/target/ci-private/fonts/fonts.conf" \
+  XDG_CONFIG_HOME="$PWD/target/ci-private/config" \
+  XDG_DATA_HOME="$PWD/target/ci-private/data" \
+  XDG_STATE_HOME="$PWD/target/ci-private/state" \
+  LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 \
+  cargo test --workspace --locked
+```
 
 ```sh
 cargo fmt --all -- --check

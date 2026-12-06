@@ -93,7 +93,8 @@ def run(binary, root, overlay, dismissal, pointer_backend):
                 (root / "observed.json").write_text(json.dumps(observed, indent=2) + "\n")
                 assert_motion(actual, target)
                 region = final.crop((target[0] - 4, target[1] - 4, target[0] + 90, target[1] + 90))
-                if not any(red > 100 and red > green * 1.7 and red > blue * 1.7 for red, green, blue in region.getdata()):
+                region_pixels = region.get_flattened_data() if hasattr(region, "get_flattened_data") else region.getdata()
+                if not any(red > 100 and red > green * 1.7 and red > blue * 1.7 for red, green, blue in region_pixels):
                     raise AssertionError("the post-menu draft did not receive text at the target")
                 return observed
             finally:

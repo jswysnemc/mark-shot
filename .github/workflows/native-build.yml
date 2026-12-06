@@ -61,7 +61,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          # 【原生构建】【工具链】ort-sys 复制动态库依赖 Cargo 1.100 之前的构建目录结构
+          # 【原生构建】【工具链】固定与发布构建一致的 Rust 工具链版本
           toolchain: '1.99.1'
           components: clippy,rustfmt
 
@@ -69,7 +69,6 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          cache-directories: /home/runner/.cache/ort.pyke.io
 
       - name: Isolate managed Python from Cargo cache
         run: echo "UV_PYTHON_INSTALL_DIR=$RUNNER_TEMP/native-python" >> "$GITHUB_ENV"

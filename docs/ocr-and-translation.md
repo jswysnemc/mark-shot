@@ -183,3 +183,6 @@ Two switches apply to model-based services:
 ```json
 { "temperature": 0.1 }
 ```
+
+For Tencent Machine Translation policy changes and an evaluation of alternative services, see
+[Translation alternatives](translation-alternatives.md).

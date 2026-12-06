@@ -1,37 +1,38 @@
-# 设置、历史重选区与贴图改进
+# Settings, History Reselection, and Pinning Improvements
 
-截图工具栏打开设置时，当前截图会话先关闭，再启动独立设置进程。设置窗口保持打开时可以开始新截图。
+**English** | [简体中文](zh-CN/settings-history-focus.md)
 
-翻译设置中的测试原文支持多行编辑、选择、复制、粘贴和输入法。测试请求使用当前草稿，“恢复默认原文”恢复目标语言对应的示例。草稿保留在本次设置会话中，不写入翻译凭据或配置文件。长路径编辑时输入框展开到整行，恢复和保存按钮仍在字段右侧；底部字段展开后自动滚动到可见位置。
+Opening Settings from the capture toolbar closes the active capture session first and launches an independent Settings process. A new capture can still be started while the Settings window remains open.
 
-“关于”是独立导航页面，展示版本、操作系统、桌面环境、窗口管理器或合成器、显示协议。Linux 桌面环境来自会话变量；窗口管理器使用已知合成器变量、Wayland 套接字对端进程或 X11 EWMH 名称识别。无法确认的信息显示“未识别”，不将桌面环境名称当作窗口管理器名称。
+The sample source text in translation settings supports multi-line editing, selection, copy, paste, and input method composition. Test translation requests send the active draft, and **Restore default text** restores the sample matching the target language. The draft stays within the current Settings session without writing to translation credentials or the configuration file. When editing a long path, the field expands to full row width while its restore and save buttons remain on the right; expanding a field near the bottom scrolls it into view.
 
-## 历史重选区
+**About** is a dedicated navigation page showing the version, operating system, desktop environment, window manager or compositor, and display protocol. On Linux, the desktop environment comes from session environment variables, while the window manager is identified via known compositor variables, the Wayland socket peer process, or the X11 EWMH name. Unrecognized entries display as unrecognized rather than substituting the desktop environment name for the window manager.
 
-成功完成的新截图保存两份 PNG：`capture-…png` 是最终完成图，`original-…png` 是对应的完整、未标注原图。选择历史记录后点击“重选区”，完整原图进入区域选择模式；“编辑”继续打开原完成图。旧记录没有完整原图时，“重选区”按钮不可用。
+## History reselection
 
-完整原图与完成图共同计入容量限制，删除、清空和数量淘汰同时处理两份文件。原图先落盘，完成图任何写入步骤失败时清理原图；异常退出产生的孤立原图在下次保留策略执行时清理。路径和 PNG 验证沿用原有历史存储规则。另存为和无界面 `--capture-to --region` 也保存原图；本地图片编辑使用原始图片，不保存屏幕预览作为原件。
+Completed captures write two PNG files: `capture-…png` for the final exported image and `original-…png` for the unannotated full original image. Selecting a history entry and clicking **Reselect** opens that unannotated original in region selection mode, while **Edit** continues to open the previous completed image. For older records without an original image, the **Reselect** button is disabled.
 
-## 剪贴板贴图
+Both `original-…png` and `capture-…png` count toward the history storage quota, and deletion, clearing, and count-based eviction act on both files together. The original image is written first and cleaned up if writing the final export fails; orphaned original files left by an unexpected exit are removed on the next retention pass. Path validation and PNG checks follow the existing history rules. Save As and headless `--capture-to --region` also store the original image; local image editing uses the source image rather than saving a downscaled screen preview as the original.
 
-贴图入口支持剪贴板图像、纯文本、HTML 正文、颜色和复制文件。
+## Clipboard pinning
 
-- 色值支持 `#RGB`、`#RGBA`、`#RRGGBB`、`#RRGGBBAA`，以及三个 0–255 整数或 0–1 小数。色卡展示颜色、HEX 和 RGB。
-- HTML 保留可读正文、段落换行和字符实体，忽略脚本、样式和标签；不保留网页 CSS 排版。
-- 单张图片文件始终贴出图像；其他文件、多文件和特殊文件显示路径文字。
-- 设置“贴图与外框 → 将文件路径贴为文字图片”控制路径文字转换，配置键为 `pinned.file_paths_to_image`，默认开启。
+Clipboard pinning accepts images, plain text, HTML bodies, colour values, and copied files.
 
-Windows 使用剪贴板序号、X11 使用选择拥有者识别新复制操作；只有这些平台在再次贴同一份剪贴板文件内容时才显示路径。Wayland 没有公开剪贴板版本，无法区分“再次复制同一路径”和“再次贴同一份剪贴板”，因此始终贴出图片。文件重复状态保存在用户状态目录，普通图片和文本贴图不依赖配置目录写权限。
+- Colour values support `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, and three `0–255` integers or `0–1` decimals. Colour cards show the swatch, HEX, and RGB values.
+- HTML pinning keeps readable text, paragraph breaks, and character entities while stripping scripts, styles, and tags rather than reproducing full web CSS layouts.
+- A single copied image file is pinned as an image; multiple files, non-image files, or special files are rendered as path text.
+- The **Pins and frame → Pin copied file paths as text images** setting controls path-text conversion via `pinned.file_paths_to_image` (enabled by default).
 
-## 聚焦滤镜
+Windows uses clipboard sequence numbers and X11 uses selection ownership to detect a fresh copy operation; only those platforms show the path card when pinning the same clipboard file a second time. Wayland does not expose clipboard change sequence numbers, so pinning clipboard files always shows the image on Wayland. Duplicate-file state is persisted in the user state directory so normal image and text pinning does not require write access to the configuration directory.
 
-按 `M` 或 `X` 选择马赛克工具，在效果菜单选择“聚焦”或“椭圆聚焦”。框内保留图像，四周覆盖黑色遮罩，不使用彩色描边。强度控制外围暗度；矩形聚焦支持圆角。旋转、撤销、重做及最终 PNG 导出使用同一几何。
+## Focus filter
 
-新增、删除、切换效果及修改暗度时，整个绘图范围参与损坏更新。移动、调整尺寸或旋转时，只更新新旧孔洞和控制框范围，并按原图层顺序重绘相交成员。遮罩使用固定像素块，不生成原图滤镜缓存或整屏标注缓存。
+Press `M` or `X` for the mosaic tool and pick **Focus** or **Rounded focus** from the effect menu. Inside the region the image remains clear while outside is dimmed with a dark overlay without a coloured border. Intensity controls exterior dimming, and rectangular focus supports rounded corners. Rotation, undo, redo, and final PNG export all share the same geometry.
 
-性能复现入口：`cargo test -p mark-shot --lib --locked focus_interaction_frame_budget -- --ignored --nocapture --test-threads=1`。它通过真实指针与帧绘制入口测量 1080p、4K 下移动和调整的耗时，正常回归另行检查局部损坏范围与完整帧像素一致。
-设置 `MARK_SHOT_FOCUS_BENCH_LARGE=1` 可测量接近全屏的聚焦范围；加上 `--release` 可测量优化构建。
+Adding, deleting, switching effects, or changing intensity invalidates the full drawing bounds. Moving, resizing, or rotating invalidates only the previous and new cutout and control-handle bounds and repaints intersecting items in layer order. The dim mask uses fixed pixel blocks without maintaining an original-image filter cache or full-screen annotation cache.
 
-## 验证入口
+Performance benchmark entry point: `cargo test -p mark-shot --lib --locked focus_interaction_frame_budget -- --ignored --nocapture --test-threads=1`. It measures move and resize timings at 1080p and 4K through the real pointer and frame-render entry points, while standard tests check that partial damage matches a full redraw. Set `MARK_SHOT_FOCUS_BENCH_LARGE=1` to measure near-fullscreen focus cutouts, and pass `--release` for an optimized build.
 
-Rust 回归覆盖真实翻译请求、完整原图像素和成对清理、文件及色值分类、聚焦像素及撤销。`scripts/settings-history-workflow.py` 在私有 Xvfb 中验证设置交接、新截图、完整原图保存、路径布局和历史重选区，不操作当前桌面。Windows 原生剪贴板格式测试要求私有测试会话，通过现有 Wine 测试运行器执行；Wine 结果不等同于 Windows 实机验证。
+## Verification entry points
+
+Rust tests cover translation requests, full-original pixel preservation and paired cleanup, file and colour classification, and focus pixel rendering plus undo. `scripts/settings-history-workflow.py` exercises settings handoff, new capture, full-original storage, path layout, and history reselection inside a private Xvfb session without touching the active desktop. Windows native clipboard format checks run inside an isolated test session via the Wine runner; Wine results are not equivalent to bare-metal Windows verification.

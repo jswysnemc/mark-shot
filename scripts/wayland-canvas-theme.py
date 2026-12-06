@@ -28,6 +28,11 @@ def stable(process, root, name):
     raise AssertionError(f"canvas did not stabilize: {name}")
 
 
+def _flattened(image):
+    """【画布主题回归】【像素读取】按 image 兼容 Pillow 新旧版本读取像素序列，返回像素迭代器"""
+    return image.get_flattened_data() if hasattr(image, "get_flattened_data") else image.getdata()
+
+
 def roundtrip(process, root, config, name):
     """【画布主题回归】【主题往返】验证浅色留白、深色差异和完整恢复，返回变化像素数量，不改变原件"""
     light = stable(process, root, name + "-light")
@@ -38,7 +43,7 @@ def roundtrip(process, root, config, name):
     toggle(config, "dark", session.key, session.screenshot)
     dark = stable(process, root, name + "-dark")
     assert max(dark.getpixel(sample)) < 80, f"dark canvas did not update: {dark.getpixel(sample)}"
-    count = sum(sum(a) - sum(b) > 200 for a, b in zip(light.getdata(), dark.getdata()))
+    count = sum(sum(a) - sum(b) > 200 for a, b in zip(_flattened(light), _flattened(dark)))
     assert count > light.width * light.height // 4, "only controls changed, not canvas background"
     toggle(config, "light", session.key, session.screenshot)
     restored = stable(process, root, name + "-restored")
