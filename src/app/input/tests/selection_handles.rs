@@ -126,3 +126,86 @@ fn fullscreen_selection_has_no_resize_or_move_gestures() {
     assert_eq!(state.annotations.len(), 1);
     assert_eq!(state.selection.zone, Some(before));
 }
+
+/// 【全屏贴图回归】【交互边界】无参数，windowless 模式点击选区把手不会卡死输入，导航、切屏、微调与滚动均被禁止且绘制正常
+#[test]
+fn windowless_pin_editor_locks_selection_navigation_and_keeps_drawing() {
+    let mut state = editor();
+    let before = tiny_skia::Rect::from_xywh(120.0, 90.0, 320.0, 220.0).unwrap();
+    state.file_canvas = crate::editor::file_canvas::FileCanvas::new(
+        tiny_skia::Pixmap::new(320, 220).unwrap(),
+        before,
+    );
+    state.windowless = true;
+    state.selection.zone = Some(before);
+    select_tool(&mut state, Tool::Selection, &mut 0);
+
+    // 1. 【全屏贴图回归】【把手安全】点击四角与边中点不得触发选区拖拽或残留 mouse_down/tool_active
+    for (x, y) in [(120.0, 90.0), (280.0, 90.0), (440.0, 310.0), (240.0, 180.0)] {
+        pointer(&mut state, x, y, &mut 0);
+        state.toolbar.opacity = 0.0;
+        state.action_toolbar.opacity = 0.0;
+        state.settings_panel.visible = false;
+        assert!(super::super::selection_handles::hit(&state).is_none());
+        assert!(!crate::editor::cursor_magnifier::visible(&state));
+        handle_pointer_button(&mut state, MouseButton::Left, true, &mut 0);
+        pointer(&mut state, x + 24.0, y + 18.0, &mut 0);
+        handle_pointer_button(&mut state, MouseButton::Left, false, &mut 0);
+        assert_eq!(state.selection.zone, Some(before));
+        assert!(!state.input.mouse_down && !state.tool_active);
+    }
+
+    // 2. 【全屏贴图回归】【导航与快捷键】画布导航不可用，范围切换、微调、长截图及工具栏禁用项均不破坏选区
+    assert!(!state.navigation_policy().available());
+    assert!(!crate::app::canvas_navigation::input::scroll(
+        &mut state,
+        crate::types::ScrollEvent::wheel(120),
+        &mut 0
+    ));
+    for action in [
+        crate::keys::Action::ToggleScope,
+        crate::keys::Action::SelectAll,
+        crate::keys::Action::Move {
+            dir: crate::keys::Dir::Right,
+            fast: false,
+        },
+        crate::keys::Action::Resize {
+            dir: crate::keys::Dir::Down,
+            fast: true,
+        },
+        crate::keys::Action::ScrollCapture,
+    ] {
+        crate::app::actions::run(&mut state, action, &mut 0);
+        assert!(!state.fullscreen_scope);
+        assert_eq!(state.selection.zone, Some(before));
+        assert_eq!(state.mode, crate::types::Mode::Editor);
+    }
+    crate::app::panels::toolbar::configure(
+        &mut state,
+        &crate::config::toolbar_layout::ToolbarLayout::default(),
+        true,
+    );
+    assert!(
+        !state
+            .toolbar
+            .items
+            .iter()
+            .chain(&state.action_toolbar.items)
+            .any(|item| matches!(
+                item,
+                crate::ui::toolbar::ToolbarItem::Button(
+                    crate::ui::toolbar::ToolbarButton::Scope
+                        | crate::ui::toolbar::ToolbarButton::Scroll
+                )
+            ))
+    );
+
+    // 3. 【全屏贴图回归】【正常标注】上述交互之后仍可在贴图内正常绘制标注
+    select_tool(&mut state, Tool::Pen, &mut 0);
+    pointer(&mut state, 160.0, 140.0, &mut 0);
+    handle_pointer_button(&mut state, MouseButton::Left, true, &mut 0);
+    pointer(&mut state, 260.0, 210.0, &mut 0);
+    handle_pointer_button(&mut state, MouseButton::Left, false, &mut 0);
+    assert_eq!(state.annotations.len(), 1);
+    assert_eq!(state.selection.zone, Some(before));
+}

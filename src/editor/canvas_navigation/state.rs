@@ -47,8 +47,11 @@ pub(crate) struct State {
 }
 
 impl EditorState {
-    /// 【画布导航】【导航策略】无参数，返回图片入口及截图编辑阶段的导航职责
+    /// 【画布导航】【导航策略】无参数，返回图片入口及截图编辑阶段的导航职责；全屏贴图编辑保持纯标注视图
     pub(crate) fn navigation_policy(&self) -> Policy {
+        if self.windowless {
+            return Policy::default();
+        }
         Policy {
             image_enabled: self.file_canvas.is_some(),
             editing: self.selection.zone.is_some(),

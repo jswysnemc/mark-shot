@@ -253,7 +253,7 @@ fn nudge_selection(
     resize: bool,
     dirty_mask: &mut u32,
 ) {
-    if editor_state.selected_tool == Tool::Ocr {
+    if editor_state.selected_tool == Tool::Ocr || editor_state.windowless {
         return;
     }
     let (Some(old), Some(bounds)) = (
@@ -316,6 +316,9 @@ fn toggle_ui(editor_state: &mut EditorState, dirty_mask: &mut u32) {
 
 /// Switch to scrolling capture if a region is selected, or toast otherwise.
 fn begin_scroll_capture(editor_state: &mut EditorState, dirty_mask: &mut u32) {
+    if editor_state.windowless || editor_state.file_canvas.is_some() {
+        return;
+    }
     if editor_state.selection.zone.is_none() {
         editor_state.toasts.show(
             crate::ui::toast::ToastKind::ScrollNeedsRegion,

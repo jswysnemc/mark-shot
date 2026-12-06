@@ -109,9 +109,10 @@ fn right_double_click(state: &mut EditorState) -> bool {
     double
 }
 
-/// 【截图工具栏】【范围切换】在 state 中切换全图和原选区；dirty 返回重绘显示器，不删除标注
+/// 【截图工具栏】【范围切换】在 state 中切换全图和原选区；dirty 返回重绘显示器，不删除标注，全屏贴图编辑保持原范围
 pub(crate) fn toggle_scope(state: &mut EditorState, dirty: &mut u32) {
-    if state.tool_active || state.pending.is_some() || state.ann_drag.is_some() {
+    if state.windowless || state.tool_active || state.pending.is_some() || state.ann_drag.is_some()
+    {
         return;
     }
     if state.fullscreen_scope {

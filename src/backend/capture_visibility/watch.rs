@@ -40,8 +40,10 @@ impl Watch {
                             | notify::EventKind::Modify(notify::event::ModifyKind::Any)
                             | notify::EventKind::Any
                     ) && event.paths.iter().any(|path| {
-                        path.file_name()
-                            .is_some_and(|name| name.to_string_lossy().starts_with("lease-"))
+                        path.file_name().is_some_and(|name| {
+                            let name = name.to_string_lossy();
+                            name.starts_with("lease-") || name.starts_with("close-process-")
+                        })
                     })
                 }) {
                     wake();

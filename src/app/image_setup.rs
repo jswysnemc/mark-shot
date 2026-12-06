@@ -54,12 +54,14 @@ fn setup(
         .enumerate()
         .map(|(index, output)| output_selection::name(output, index))
         .collect();
-    let chosen = output_selection::indices(
-        &names,
-        &launch.display_names,
-        false,
-        overlay.active_output(),
-    )?;
+    let preferred_output = if launch.windowless && launch.display_names.is_empty() {
+        crate::features::pinned_image::actions::origin_from_env()
+            .and_then(|point| output_containing(&outputs, point))
+            .or_else(|| overlay.active_output())
+    } else {
+        overlay.active_output()
+    };
+    let chosen = output_selection::indices(&names, &launch.display_names, false, preferred_output)?;
     if chosen.len() != 1 {
         return Err("image editing uses one display at a time".into());
     }
@@ -144,4 +146,21 @@ fn pin_density() -> f32 {
         .and_then(|value| value.parse::<f32>().ok())
         .filter(|value| value.is_finite() && *value > 0.0)
         .unwrap_or(1.0)
+}
+
+/// 【图片编辑】【归属输出】按 point 在 outputs 中查找包含该逻辑坐标的显示器索引，未命中返回空值
+fn output_containing(outputs: &[crate::types::Output], point: (i32, i32)) -> Option<usize> {
+    let (px, py) = (i64::from(point.0), i64::from(point.1));
+    outputs.iter().position(|output| {
+        let (ox, oy) = output.info.logical_position.unwrap_or(output.info.location);
+        let Some((width, height)) = output.logical_size() else {
+            return false;
+        };
+        width > 0
+            && height > 0
+            && px >= i64::from(ox)
+            && px < i64::from(ox) + i64::from(width)
+            && py >= i64::from(oy)
+            && py < i64::from(oy) + i64::from(height)
+    })
 }

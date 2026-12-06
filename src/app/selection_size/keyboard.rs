@@ -93,6 +93,7 @@ pub(in crate::app) fn key(
         && !state.tool_active
         && state.ann_drag.is_none()
         && !state.fullscreen_scope
+        && !state.windowless
     {
         super::panels::update(state, dirty);
         focus(state, Field::Width, dirty);

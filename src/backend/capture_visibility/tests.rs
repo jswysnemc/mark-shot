@@ -114,3 +114,31 @@ fn scoped_edit_lease_hides_only_the_origin_and_restores_it_on_drop() {
     assert!(!watch.requested().unwrap());
     drop(other_window);
 }
+
+/// 【贴图编辑测试】【关闭唤醒】无参数，无隐藏租约时关闭请求也能立即唤醒监听，且不存在目标窗口时不遗留孤立文件
+#[test]
+fn close_process_wakes_idle_watch_and_ignores_missing_window() {
+    let directory = tempfile::tempdir().unwrap();
+    let missing_pid = std::process::id().saturating_add(99_999);
+    close_process_in_directory(directory.path(), missing_pid).unwrap();
+    let leftovers: Vec<_> = std::fs::read_dir(directory.path())
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert!(
+        leftovers.is_empty(),
+        "未存活窗口不应产生遗留关闭文件: {leftovers:?}"
+    );
+
+    let (wake, events) = mpsc::channel();
+    let watch = Watch::in_directory(directory.path(), move || {
+        let _ = wake.send(());
+    })
+    .unwrap();
+    close_process_in_directory(directory.path(), std::process::id()).unwrap();
+    events
+        .recv_timeout(Duration::from_secs(2))
+        .expect("关闭请求必须主动唤醒空闲贴图监听");
+    assert!(watch.close_requested().unwrap());
+    assert!(!watch.close_requested().unwrap());
+}

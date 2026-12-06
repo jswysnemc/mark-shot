@@ -89,13 +89,15 @@ pub(super) fn draw(
             req.selection_edges,
             req.selection_radius,
         );
-        super::selection_handles::draw(
-            req.canvas,
-            s,
-            dirty_rect.copied(),
-            sel,
-            req.selection_edges,
-        );
+        if !req.transparent_background {
+            super::selection_handles::draw(
+                req.canvas,
+                s,
+                dirty_rect.copied(),
+                sel,
+                req.selection_edges,
+            );
+        }
     }
 
     if let Some(rect) = req.hovered_region {

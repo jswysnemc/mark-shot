@@ -9,16 +9,17 @@ pub const OWNER_ENV: &str = "MARK_SHOT_PIN_OWNER_PID";
 pub const DENSITY_ENV: &str = "MARK_SHOT_PIN_EDIT_DENSITY";
 pub const POSITION_ENV: &str = "MARK_SHOT_PIN_POSITION";
 
-/// 【贴图】【编辑交接】将 png 交给独立窗口编辑或 OCR 进程；ocr 决定模式，返回启动结果
+/// 【贴图】【编辑交接】将 png 交给独立窗口编辑或 OCR 进程；ocr 决定模式，编辑交接传递来源进程用于临时隐藏，返回启动结果
 pub fn open(png: &[u8], ocr: bool) -> AppResult {
-    crate::utils::spawn_self(
-        &[if ocr {
-            OCR_ARG
-        } else {
-            "--history-edit-snapshot"
-        }],
-        png,
-    )
+    if !ocr {
+        let owner = std::process::id().to_string();
+        return crate::utils::spawn_self_with_env(
+            &["--history-edit-snapshot"],
+            png,
+            &[(OWNER_ENV, &owner)],
+        );
+    }
+    crate::utils::spawn_self(&[OCR_ARG], png)
 }
 
 /// 【贴图】【全屏编辑】按 png、density 与 position 交给全屏编辑进程；完成后编辑器替换原贴图
@@ -35,6 +36,13 @@ pub fn edit(png: &[u8], density: f32, position: (i32, i32)) -> AppResult {
             (POSITION_ENV, &position),
         ],
     )
+}
+
+/// 【贴图】【位置解析】无参数，读取环境变量中的来源贴图全局逻辑左上角，缺失或非法时返回空值
+pub fn origin_from_env() -> Option<(i32, i32)> {
+    let value = std::env::var(POSITION_ENV).ok()?;
+    let (x, y) = value.split_once(',')?;
+    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
 }
 
 /// 【贴图】【另存为】以原始 png 打开统一对话框；返回保存、取消或失败结果，不写入重复历史

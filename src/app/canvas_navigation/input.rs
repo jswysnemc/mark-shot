@@ -231,7 +231,10 @@ pub(crate) fn handle_pointer_button(
             crate::app::input::capture_actions::cancel(state);
         }
     }
-    if button == MouseButton::Middle && !pressed && state.navigation.pan.take().is_some() {
+    if button == MouseButton::Middle
+        && !pressed
+        && (state.navigation.pan.take().is_some() || state.windowless)
+    {
         if !over_ui(state) {
             crate::app::input::capture_actions::middle_release(state, dirty);
         }
@@ -294,13 +297,18 @@ pub(crate) fn handle_pointer_button(
             }
             return;
         }
-        if button == MouseButton::Middle && state.navigation_policy().available() {
+        if button == MouseButton::Middle
+            && (state.navigation_policy().available() || state.windowless)
+        {
             crate::app::input::capture_actions::middle_press(
                 state,
                 crate::config::preferences::current()
                     .capture
                     .middle_click_action,
             );
+            if state.windowless {
+                return;
+            }
             // 1. 【画布导航】【中键开始】先提交文字并结束旧交互，默认无单击动作时立即平移
             crate::editor::text_session::commit(state, dirty);
             state.end_collection_interaction();
@@ -309,9 +317,7 @@ pub(crate) fn handle_pointer_button(
             state.laser.cancel_draft();
             state.toolbar_drag = None;
             state.input.left_canvas = false;
-            state.navigation.pan = if state.windowless {
-                None
-            } else {
+            state.navigation.pan =
                 state
                     .navigation
                     .view
@@ -319,8 +325,7 @@ pub(crate) fn handle_pointer_button(
                     .map(|center| Pan {
                         center,
                         start: state.navigation_point(),
-                    })
-            };
+                    });
             super::damage::changed(state, dirty);
             return;
         }

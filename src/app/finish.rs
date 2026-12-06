@@ -58,7 +58,7 @@ pub async fn finish_capture(
     };
     let combined = outputs | editor_state.to;
     let owner = pin_owner();
-    let replace = combined.pin && owner.is_some();
+    let replace = editor_state.windowless && combined.pin && owner.is_some();
     if replace
         && let Some(owner) = owner
         && let Err(error) = crate::backend::capture_visibility::close_process(owner)
@@ -83,7 +83,7 @@ pub async fn finish_capture(
         String::new()
     };
     let pin_position = if replace {
-        pin_origin()
+        crate::features::pinned_image::actions::origin_from_env()
     } else {
         editor_state
             .selection
@@ -110,13 +110,6 @@ fn pin_owner() -> Option<u32> {
     std::env::var(crate::features::pinned_image::actions::OWNER_ENV)
         .ok()
         .and_then(|value| value.parse::<u32>().ok())
-}
-
-/// 【贴图编辑】【来源位置】无参数，返回来源贴图的全局逻辑左上角，缺失或非法时返回空值
-fn pin_origin() -> Option<(i32, i32)> {
-    let value = std::env::var(crate::features::pinned_image::actions::POSITION_ENV).ok()?;
-    let (x, y) = value.split_once(',')?;
-    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
 }
 
 /// 【截图】【完成交付】记录最终 png 后按 outputs 贴图、保存与复制；scale 为设备比例，dir 为输出目录，search 为搜索文字

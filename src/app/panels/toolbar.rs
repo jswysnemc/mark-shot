@@ -201,10 +201,17 @@ pub(crate) fn configure(
                 .iter()
                 .copied()
                 .filter(|item| {
-                    !matches!(
+                    let allow_recording = !matches!(
                         item,
                         ToolbarItem::Button(ToolbarButton::Tool(crate::tools::Tool::Recording))
-                    ) || (state.capture_start.recording_controls && state.file_canvas.is_none())
+                    ) || (state.capture_start.recording_controls
+                        && state.file_canvas.is_none());
+                    let allow_windowless = !state.windowless
+                        || !matches!(
+                            item,
+                            ToolbarItem::Button(ToolbarButton::Scope | ToolbarButton::Scroll)
+                        );
+                    allow_recording && allow_windowless
                 })
                 .collect::<Vec<_>>()
         };

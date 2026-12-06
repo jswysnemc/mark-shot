@@ -66,9 +66,16 @@ fn record(directory: &Path, prefix: &str) -> io::Result<tempfile::NamedTempFile>
     Ok(file)
 }
 
-/// 【贴图窗口】【关闭请求】按 pid 写入一次性关闭记录；目标窗口读到后退出，实现编辑结果替换原贴图
+/// 【贴图窗口】【关闭请求】按 pid 向仍存活的目标窗口写入一次性关闭记录，已退出目标不遗留孤立文件
 pub fn close_process(pid: u32) -> io::Result<()> {
-    let directory = directory()?;
+    close_process_in_directory(&directory()?, pid)
+}
+
+/// 【贴图窗口】【目录关闭】按 directory 与 pid 写入关闭记录；仅在存在活跃窗口锁时创建，返回系统结果
+fn close_process_in_directory(directory: &Path, pid: u32) -> io::Result<()> {
+    if records(directory, &format!("window-{pid}-"))?.is_empty() {
+        return Ok(());
+    }
     let (_file, path) = tempfile::Builder::new()
         .prefix(&format!("close-process-{pid}-"))
         .tempfile_in(directory)?

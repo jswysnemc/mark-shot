@@ -136,13 +136,15 @@ pub(super) fn draw(
             req.selection_edges,
             req.selection_radius,
         );
-        super::selection_handles::draw(
-            req.canvas,
-            req.scale,
-            req.dirty_rect.copied(),
-            selection,
-            req.selection_edges,
-        );
+        if !req.transparent_background {
+            super::selection_handles::draw(
+                req.canvas,
+                req.scale,
+                req.dirty_rect.copied(),
+                selection,
+                req.selection_edges,
+            );
+        }
     }
     super::text_editing_frame::draw(req, origin, scale, 1.0 / view.scale as f32, dirty);
     if req.selected_annotation.is_some() || req.is_pending_selected {

@@ -110,7 +110,7 @@ consecutive frames do not overlap enough, a hint asks you to scroll back slowly.
 
 A pinned image is a small window that stays above other windows.
 
-Opening the editor from a pin uses the full-screen editor and the same floating, movable toolbar as a capture. Finishing replaces the pinned image in place, keeping its position and display scale; cancelling keeps the original. Editing an image file directly (`mark-shot FILE`) opens a single-toolbar window with minimize, maximize and close controls at its right.
+On Wayland, opening the editor from a pin uses the full-screen editor and the same floating, movable toolbar as a capture while hiding the source pin; finishing replaces the pinned image in place at its original position and display scale, and cancelling restores it. On X11 and Windows, or when editing an image file directly (`mark-shot FILE`), Mark Shot opens a single-toolbar window with minimize, maximize and close controls at its right (still hiding a source pin until editing ends).
 
 | Start from | How |
 | --- | --- |
