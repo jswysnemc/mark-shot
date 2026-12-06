@@ -238,7 +238,7 @@ fn build(
             Provider::Responses => (
                 get("baseUrl", &["OPENAI_BASE_URL"], "https://api.openai.com/v1"),
                 get("apiKey", &["OPENAI_API_KEY"], ""),
-                get("model", &["OPENAI_MODEL"], "gpt-5-mini"),
+                get("model", &["OPENAI_MODEL"], "gpt-6.1-terra"),
             ),
             Provider::OpenAi => {
                 let key_env = get("apiKeyEnv", &[], "OPENAI_API_KEY");

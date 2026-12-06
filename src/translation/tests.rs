@@ -165,3 +165,23 @@ fn ordered_results_reject_misalignment_while_models_keep_original_fallback() {
         "first\n译文"
     );
 }
+
+/// 【翻译服务测试】【Responses默认模型】未设置模型时回退有效默认模型，显式环境变量优先覆盖，无参数、无返回值
+#[test]
+fn responses_provider_uses_active_default_model_and_allows_env_override() {
+    let config = json!({"responses":{"apiKey":"responses-secret"}});
+    let resolve::Service::Llm(defaulted) =
+        resolve::service(&config, "plugin:openai-responses", &|_| None).unwrap()
+    else {
+        panic!("expected model service");
+    };
+    assert_eq!(defaulted.model, "gpt-6.1-terra");
+
+    let env = |name: &str| (name == "OPENAI_MODEL").then(|| "gpt-6-luna".into());
+    let resolve::Service::Llm(overridden) =
+        resolve::service(&config, "plugin:openai-responses", &env).unwrap()
+    else {
+        panic!("expected model service");
+    };
+    assert_eq!(overridden.model, "gpt-6-luna");
+}
