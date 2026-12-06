@@ -1,7 +1,10 @@
-//! 【光标放大区】【阶段判断】初始框选显示像素预览，编辑与调整选区时隐藏，取色保持独立职责
+//! 【光标放大区】【阶段判断】初始框选与调整选区时显示像素预览，编辑标注时隐藏，取色保持独立职责
 
 use super::EditorState;
-use crate::{tools::Tool, types::Mode};
+use crate::{
+    tools::Tool,
+    types::{Mode, SelectionHandle},
+};
 
 /// 【光标放大区】【显示判断】按 state 的工具、选区手势及弹层返回是否显示；开关只控制支持的阶段，取色保留独立开关优先级
 pub fn visible(state: &EditorState) -> bool {
@@ -35,8 +38,27 @@ pub fn visible(state: &EditorState) -> bool {
     {
         return true;
     }
-    !state.magnifier.hidden
-        && !state.fullscreen_scope
-        && state.selected_tool == Tool::Selection
-        && (state.selection.zone.is_none() || state.input.mouse_down && state.selection.creating)
+    if state.magnifier.hidden || state.fullscreen_scope {
+        return false;
+    }
+    resizing_selection(state)
+        || (state.selected_tool == Tool::Selection
+            && (state.selection.zone.is_none()
+                || state.input.mouse_down && state.selection.creating))
+}
+
+/// 【光标放大区】【调整阶段】按 state 返回是否正拖动选区八点改变尺寸，移动选区内部不算调整
+fn resizing_selection(state: &EditorState) -> bool {
+    state.input.mouse_down
+        && matches!(
+            state.selection.active_handle,
+            SelectionHandle::TopLeft
+                | SelectionHandle::Top
+                | SelectionHandle::TopRight
+                | SelectionHandle::Left
+                | SelectionHandle::Right
+                | SelectionHandle::BottomLeft
+                | SelectionHandle::Bottom
+                | SelectionHandle::BottomRight
+        )
 }

@@ -92,6 +92,7 @@ pub(super) fn button(
     state
         .selection
         .set_drag(handle, Some(state.canvas_point()), state.selection.zone);
+    super::update_magnifier(state, dirty);
     true
 }
 
@@ -101,6 +102,7 @@ pub(super) fn motion(state: &mut EditorState, dirty: &mut u32) -> bool {
         return false;
     }
     SelectionTool.on_move(state, state.canvas_point(), dirty);
+    super::update_magnifier(state, dirty);
     super::refresh_panels(state, dirty);
     true
 }

@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// 【光标放大区测试】【编辑阶段】无参数，验证初始框选显示，完成后移动或缩放选区均隐藏，重新框选时恢复预览
+/// 【光标放大区测试】【编辑阶段】无参数，验证初始框选与八点调整显示、移动选区及完成后隐藏，重新框选时恢复预览
 #[test]
 fn cursor_magnifier_follows_selection_phase_instead_of_only_enabled_flag() {
     let mut state = editor();
@@ -28,9 +28,9 @@ fn cursor_magnifier_follows_selection_phase_instead_of_only_enabled_flag() {
         !state.magnifier_shown(),
         "completed selection must hide the cursor magnifier"
     );
-    for (point, handle) in [
-        ((300.0, 230.0), crate::types::SelectionHandle::TopLeft),
-        ((375.0, 285.0), crate::types::SelectionHandle::Move),
+    for (point, handle, shown) in [
+        ((300.0, 230.0), crate::types::SelectionHandle::TopLeft, true),
+        ((375.0, 285.0), crate::types::SelectionHandle::Move, false),
     ] {
         pointer(&mut state, point.0, point.1, &mut dirty);
         super::super::handle_pointer_button(
@@ -40,8 +40,23 @@ fn cursor_magnifier_follows_selection_phase_instead_of_only_enabled_flag() {
             &mut dirty,
         );
         assert_eq!(state.selection.active_handle, handle);
+        assert_eq!(
+            state.magnifier_shown(),
+            shown,
+            "handle {handle:?} after press"
+        );
+        crate::app::cursor_magnifier::sync(&mut state, &mut dirty);
+        assert_eq!(state.magnifier.visible, shown);
         pointer(&mut state, point.0 + 10.0, point.1 + 10.0, &mut dirty);
-        assert!(!state.magnifier_shown());
+        assert_eq!(
+            state.magnifier_shown(),
+            shown,
+            "handle {handle:?} while dragging"
+        );
+        if shown {
+            let current = state.magnifier.current.expect("magnifier follows resize");
+            assert_eq!(current.pos, (point.0 + 10.0, point.1 + 10.0));
+        }
         super::super::handle_pointer_button(
             &mut state,
             crate::types::MouseButton::Left,
@@ -49,6 +64,8 @@ fn cursor_magnifier_follows_selection_phase_instead_of_only_enabled_flag() {
             &mut dirty,
         );
         assert!(!state.magnifier_shown());
+        crate::app::cursor_magnifier::sync(&mut state, &mut dirty);
+        assert!(!state.magnifier.visible);
     }
     pointer(&mut state, 70.0, 50.0, &mut dirty);
     assert!(!state.magnifier_shown());
