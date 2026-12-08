@@ -1,3 +1,12 @@
+mark-shot (0.2.8-1) unstable; urgency=medium
+
+  * Open Wayland pinned-image editing in the full-screen editor with source pin hiding, preserved position/zoom/display scale, and atomic in-place replacement on finish.
+  * Support fixed wallpapers, smooth gradients, frosted-glass blur, and transparent/translucent windows in scrolling screenshot stitching while keeping whole rows intact.
+  * Avoid covering annotations, active edits, and the pointer across floating editor panels, popovers, size HUDs, tooltips, and delete controls; show the cursor magnifier while resizing selection handles.
+  * Add global recording shortcuts with native desktop notifications, remember the last Save As directory, resolve GNOME Wayland cursor monitors via the optional extension, update the Responses translation default model to gpt-6.1-terra, and fix Nix flake builds.
+
+ -- Mark Shot maintainers <snemc@qq.com>  Wed, 09 Dec 2026 02:15:00 +0900
+
 mark-shot (0.2.7-1) unstable; urgency=medium
 
   * Migrate local PP-OCRv5 inference to the built-in MNN engine without separate runtime downloads.

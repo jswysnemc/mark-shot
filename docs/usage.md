@@ -9,10 +9,12 @@ Run `mark-shot`. The screen freezes and a selection overlay appears.
 1. **Select.** Drag to draw a region. Hovering highlights the window or interface region under
    the pointer; click to accept it, or turn the scroll wheel to switch between the enclosing and
    the nested region. A loupe next to the pointer shows the pixel colour and coordinates.
-2. **Adjust.** With the selection tool (`S`), drag the edges or the inside of the selection. The
-   arrow keys move it by one pixel and `Alt` with an arrow key resizes it; add `Shift` for ten
-   pixels.
-3. **Annotate.** Pick a tool from the toolbar. See [Annotation tools](annotation-tools.md).
+2. **Adjust.** With the selection tool (`S`), drag the edges or the inside of the selection; dragging
+   a resize handle also shows the cursor magnifier for pixel-accurate alignment. The arrow keys move
+   it by one pixel and `Alt` with an arrow key resizes it; add `Shift` for ten pixels.
+3. **Annotate.** Pick a tool from the toolbar. Floating panels, popovers, size readouts, tooltips,
+   and action badges automatically reposition to avoid covering annotations and the pointer. See
+   [Annotation tools](annotation-tools.md).
 4. **Finish.** Use one of the actions below.
 
 `Esc` or a right click during selection cancels the capture. The top mode selector (`Region`,
@@ -41,7 +43,7 @@ niri versions always take priority.
 | Accept | `Enter` | Runs the default finish action |
 | Copy | `Ctrl+C`, or double-click inside the selection | Copies the image to the clipboard |
 | Save | `Ctrl+S` | Saves to the screenshots folder |
-| Save as | `Ctrl+Alt+S` | Opens the native system file save dialog |
+| Save as | `Ctrl+Alt+S` | Opens the native system file save dialog and remembers the last chosen directory |
 | Pin | `Ctrl+P` | Pins the image above other windows |
 | Cancel | `Esc` | Discards the capture |
 
@@ -103,8 +105,10 @@ or disjoint selection on the frozen screen:
 Run `mark-shot --scroll`, or press `Ctrl+Shift+S` after selecting a region. Scroll the content
 inside the highlighted selection at a steady pace; Mark Shot captures frames continuously, stitches
 them into one long image, and shows both a detail view and the full stitched overview with live
-`+px` stitch increments in a borderless preview panel. Fixed headers and footers are kept once. If
-consecutive frames do not overlap enough, a hint asks you to scroll back slowly.
+`+px` stitch increments in a borderless preview panel. Fixed headers and footers are kept once, and
+stitching keeps tracking cleanly over fixed desktop wallpapers, smooth gradients, frosted-glass blur,
+and transparent or translucent windows while keeping whole rows intact. If consecutive frames do not
+overlap enough, a hint asks you to scroll back slowly.
 
 ## Pinned images
 
