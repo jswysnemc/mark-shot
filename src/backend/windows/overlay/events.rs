@@ -130,8 +130,12 @@ impl Overlay {
                 self.pending.push_back(OverlayEvent::CanvasResized { size });
             }
             WindowEvent::PointerMove { position } => {
-                // 1. 【Windows覆盖层】【焦点补齐】系统可能拒绝首次前台请求，指针进入时最多补请求一次键盘焦点
-                if !self.window_focused && !self.focus_retried {
+                // 1. 【Windows覆盖层】【焦点补齐】系统可能拒绝首次前台请求，仅普通截图覆盖层在指针进入时补请求一次焦点，滚动与图片窗口不抢焦
+                if !self.window_focused
+                    && !self.focus_retried
+                    && self.scroll.monitor.is_none()
+                    && self.image_size.is_none()
+                {
                     self.focus_retried = true;
                     self.window_focused = self.surfaces[monitor_idx].1.focus();
                 }

@@ -353,22 +353,16 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                         generation: generations[index],
                         hotkey,
                     };
-                    let shortcut = next.screenshot_shortcut.clone();
-                    let active_window_shortcut = next.active_window_shortcut.clone();
-                    let record = record_shortcut.clone();
-                    let stop_hotkey = stop_shortcut.clone();
+                    let bindings = hotkeys::Bindings {
+                        capture: next.screenshot_shortcut.clone(),
+                        active_window: next.active_window_shortcut.clone(),
+                        record: record_shortcut.clone(),
+                        stop: stop_shortcut.clone(),
+                    };
                     let menu = menu_state.subscribe();
                     let task = tokio::spawn(async move {
                         if hotkey {
-                            hotkeys::run(
-                                shortcut,
-                                active_window_shortcut,
-                                record,
-                                stop_hotkey,
-                                reporter,
-                                cancelled,
-                            )
-                            .await;
+                            hotkeys::run(bindings, reporter, cancelled).await;
                         } else {
                             tray::run(reporter, cancelled, menu).await;
                         }
@@ -410,8 +404,12 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                 }
             }
             Event::Action(action, token) => {
-                // 1. 【桌面集成】【停止入口】没有活动录制时全局停止键保持静默，避免启动空命令进程
-                if action == Action::StopRecording && !crate::features::recording::active() {
+                // 1. 【桌面集成】【停止入口】在独立阻塞池查询录制状态，无活动录制时保持静默且不阻塞主异步循环
+                if action == Action::StopRecording
+                    && !tokio::task::spawn_blocking(crate::features::recording::active)
+                        .await
+                        .unwrap_or(false)
+                {
                     continue;
                 }
                 let immediate_capture = matches!(

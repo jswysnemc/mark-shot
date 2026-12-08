@@ -1,4 +1,4 @@
-//! Match document pixels when a textured backdrop stays in screen coordinates.
+//! 【长图拼接】【固定背景】在屏幕坐标固定纹理背景下识别并按前景移动像素估计滚动位移
 
 use crate::Edge;
 use shot_image::Image;
@@ -9,6 +9,7 @@ const MIN_EXACT_ROWS: usize = 2 * MIN_ROWS;
 const MAX_RESIDUAL: f32 = 9.0;
 const CHANGED: u32 = 1 << 24;
 
+/// 【长图拼接】【通道差值】计算像素 a 与 b 在 RGB 三通道中的最大绝对差并返回
 #[inline]
 fn difference(a: u32, b: u32) -> u32 {
     let r = ((a >> 16) & 255).abs_diff((b >> 16) & 255);
@@ -17,6 +18,7 @@ fn difference(a: u32, b: u32) -> u32 {
     r.max(g).max(blue)
 }
 
+/// 【长图拼接】【稳定邻域】检查 previous 与 current 在 (x, y) 半径 radius 的九点采样是否均未变化，返回布尔值
 fn stable_patch(previous: &Image, current: &Image, x: usize, y: i32, radius: i32) -> bool {
     let step = radius as usize;
     [y - radius, y, y + radius].into_iter().all(|row| {
@@ -28,6 +30,7 @@ fn stable_patch(previous: &Image, current: &Image, x: usize, y: i32, radius: i32
     })
 }
 
+/// 【长图拼接】【平滑纹理】判断 image 在 (x, y) 处半径 radius 具备双轴缓变且相邻像素无突变，返回布尔值
 fn smooth_texture(image: &Image, x: usize, y: i32, radius: i32) -> bool {
     let row = image.row(y);
     let step = radius as usize;
@@ -195,6 +198,7 @@ struct Samples {
 }
 
 impl Samples {
+    /// 【长图拼接】【抽样构建】按 column_step 与列运动计数 motion 从 previous、current 抽取变化列样本并返回
     fn new(previous: &Image, current: &Image, column_step: usize, motion: &[usize]) -> Self {
         let columns: Vec<_> = motion
             .chunks(column_step)
@@ -231,6 +235,7 @@ impl Samples {
         samples
     }
 
+    /// 【长图拼接】【纵向分布】判断样本中存在至少两个变化像素的行在纵向上是否跨越四分之一高度，返回布尔值
     fn has_distributed_change(&self) -> bool {
         let mut changed = self
             .after
@@ -250,6 +255,7 @@ impl Samples {
             .is_some_and(|(first, last)| last - first >= self.height / 4)
     }
 
+    /// 【长图拼接】【位移评分】按候选偏移 offset、行预算 row_budget 与最少有效像素数 minimum_pixels 评分，复用 rows 返回拟合指标
     fn score(
         &self,
         offset: i32,
@@ -344,6 +350,7 @@ pub(crate) enum Alignment {
     InsufficientEvidence,
 }
 
+/// 【长图拼接】【列运动统计】隔行统计 previous 与 current 各列发生明显变化的次数，返回按列计数的数组
 fn column_motion(previous: &Image, current: &Image) -> Vec<usize> {
     let mut counts = vec![0; current.width() as usize];
     for y in (0..current.height()).step_by((current.height() as usize / 128).max(1)) {

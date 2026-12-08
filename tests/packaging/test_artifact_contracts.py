@@ -182,6 +182,8 @@ class ArtifactContracts(unittest.TestCase):
                 "share/licenses/mark-shot/DEPENDENCIES.txt",
                 "share/applications/io.github.jswysnemc.MarkShot.desktop",
                 "share/metainfo/io.github.jswysnemc.MarkShot.metainfo.xml",
+                "share/gnome-shell/extensions/mark-shot-pin@jswysnemc/metadata.json",
+                "share/gnome-shell/extensions/mark-shot-pin@jswysnemc/extension.js",
             ):
                 self.assertTrue((installed / path).is_file())
             self.assertEqual(

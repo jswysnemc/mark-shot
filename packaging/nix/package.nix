@@ -90,6 +90,10 @@ rustPlatform.buildRustPackage {
       "$out/share/metainfo/io.github.jswysnemc.MarkShot.metainfo.xml"
     install -Dm644 assets/hicolor/scalable/apps/mark-shot.svg \
       "$out/share/icons/hicolor/scalable/apps/io.github.jswysnemc.MarkShot.svg"
+    install -Dm644 assets/gnome-shell/mark-shot-pin@jswysnemc/metadata.json \
+      "$out/share/gnome-shell/extensions/mark-shot-pin@jswysnemc/metadata.json"
+    install -Dm644 assets/gnome-shell/mark-shot-pin@jswysnemc/extension.js \
+      "$out/share/gnome-shell/extensions/mark-shot-pin@jswysnemc/extension.js"
     # 6. 【Nix打包】【依赖许可】从离线 Cargo 来源生成版权通知，保留字体、图标和项目许可
     mkdir -p "$out/share/licenses/mark-shot" "$out/share/doc/mark-shot"
     cargo-about generate --frozen --workspace --target ${stdenv.hostPlatform.rust.rustcTarget} \

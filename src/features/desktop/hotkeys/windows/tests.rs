@@ -48,10 +48,12 @@ fn occupied_print_screen_still_registers_and_releases() {
         };
         let (cancel, cancelled) = tokio::sync::watch::channel(false);
         let task = tokio::spawn(super::super::run(
-            "PrintScreen".into(),
-            String::new(),
-            String::new(),
-            String::new(),
+            super::super::Bindings {
+                capture: "PrintScreen".into(),
+                active_window: String::new(),
+                record: String::new(),
+                stop: String::new(),
+            },
             reporter,
             cancelled,
         ));

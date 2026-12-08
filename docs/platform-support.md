@@ -71,10 +71,11 @@ desktop-specific source.
   `xdg-output` fall back cleanly to shared-memory buffers and logical `wl_output` geometry.
 - GNOME does not offer layer-shell or data-control. Mark Shot uses a normal window and copies
   through Xwayland, so Xwayland must be available for clipboard support.
-- Without `wlr-layer-shell`, single-monitor capture (`--monitor` or `mode = "monitor"`) defaults
-  to the first output on multi-monitor GNOME setups. Installing the optional
-  `mark-shot-pin@jswysnemc` GNOME Shell extension raises pin windows and lets Mark Shot query the
-  pointer's monitor via D-Bus.
+- Without `wlr-layer-shell`, single-monitor capture (`--monitor` or `[capture] freeze_scope = "cursor-screen"`)
+  defaults to the first output on multi-monitor GNOME setups. Linux packages install the optional
+  `mark-shot-pin@jswysnemc` GNOME Shell extension under `/usr/share/gnome-shell/extensions/` (or
+  install from source via `scripts/install-gnome-pin-extension.sh`); enabling it raises pin windows
+  and lets Mark Shot query the pointer's monitor via D-Bus.
 - There is no public interface for the active window or for window geometry, so `-w` and window
   snapping report that they are unsupported.
 - The tray needs an extension that provides StatusNotifierItem.

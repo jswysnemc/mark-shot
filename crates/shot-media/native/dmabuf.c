@@ -75,8 +75,13 @@ void *ms_surface_open(int device, int width, int height, uint32_t format,
     if (surface->fd < 0) goto failed;
     surface->device = gbm_create_device(surface->fd);
     if (!surface->device) goto failed;
+#if defined(MARK_SHOT_GBM_LEGACY)
+    surface->buffer = gbm_bo_create_with_modifiers(surface->device, width, height, format,
+        modifiers, count);
+#else
     surface->buffer = gbm_bo_create_with_modifiers2(surface->device, width, height, format,
         modifiers, count, GBM_BO_USE_RENDERING);
+#endif
     if (!surface->buffer) goto failed;
     int planes = gbm_bo_get_plane_count(surface->buffer);
     if (planes < 1 || planes > 4) goto failed;

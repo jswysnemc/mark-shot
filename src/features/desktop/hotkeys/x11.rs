@@ -121,30 +121,41 @@ fn bind(display: &Display, chord: Chord) -> crate::AppResult<Grabbed> {
     })
 }
 
-/// 【全局快捷键】【原生等待】按display、截图、录屏入口与停止键注册按键，通过reporter发送触发与状态，返回协议错误
+/// 【全局快捷键】【附加绑定】尝试在 display 上解析并抓取可选快捷键 text，失败仅记错返回空值，不影响主截图热键
+fn bind_optional(
+    display: &Display,
+    label: &str,
+    text: &str,
+) -> Option<(crate::keys::Chord, Grabbed)> {
+    if text.trim().is_empty() {
+        return None;
+    }
+    let chord = match crate::keys::parse(text) {
+        Ok(chord) => chord,
+        Err(error) => {
+            log::error!("【X11快捷键】【{label}】快捷键 {text} 无效，保持其余热键生效: {error}");
+            return None;
+        }
+    };
+    match bind(display, chord) {
+        Ok(grabbed) => Some((chord, grabbed)),
+        Err(error) => {
+            log::error!("【X11快捷键】【{label}】注册 {text} 失败，保持其余热键生效: {error}");
+            None
+        }
+    }
+}
+
+/// 【全局快捷键】【原生等待】按 display 与 bindings 注册全局按键，通过 reporter 发送触发与状态，返回主热键协议错误
 pub(super) async fn run(
     display: Display,
-    shortcut: &str,
-    record_shortcut: &str,
-    stop_shortcut: &str,
+    bindings: &super::Bindings,
     reporter: &Reporter,
 ) -> Result<(), String> {
-    let chord = crate::keys::parse(shortcut)?;
+    let chord = crate::keys::parse(&bindings.capture)?;
     let mut main_grab = bind(&display, chord).map_err(|error| error.to_string())?;
-    let mut record = if record_shortcut.trim().is_empty() {
-        None
-    } else {
-        let chord = crate::keys::parse(record_shortcut)?;
-        let grabbed = bind(&display, chord).map_err(|error| error.to_string())?;
-        Some((chord, grabbed))
-    };
-    let mut stop = if stop_shortcut.trim().is_empty() {
-        None
-    } else {
-        let chord = crate::keys::parse(stop_shortcut)?;
-        let grabbed = bind(&display, chord).map_err(|error| error.to_string())?;
-        Some((chord, grabbed))
-    };
+    let mut record = bind_optional(&display, "录屏入口", &bindings.record);
+    let mut stop = bind_optional(&display, "停止录制", &bindings.stop);
     let descriptor = display
         .connection
         .as_fd()
@@ -153,9 +164,12 @@ pub(super) async fn run(
     // 1. 【全局快捷键】【描述符所有权】独立副本由AsyncFd持有，注册期间不会被外部关闭或替换
     let ready = unsafe { tokio::io::unix::AsyncFd::register(descriptor) }
         .map_err(|error| error.to_string())?;
-    let mut status = shortcut.to_owned();
-    for text in [record_shortcut, stop_shortcut] {
-        if !text.trim().is_empty() {
+    let mut status = bindings.capture.clone();
+    for (active, text) in [
+        (record.is_some(), bindings.record.as_str()),
+        (stop.is_some(), bindings.stop.as_str()),
+    ] {
+        if active {
             status.push_str(" / ");
             status.push_str(text);
         }
@@ -199,12 +213,28 @@ pub(super) async fn run(
                         .ungrab_key(0, display.screen().root, ModMask::ANY)
                         .map_err(|error| error.to_string())?;
                     main_grab = bind(&display, chord).map_err(|error| error.to_string())?;
-                    if let Some((chord, grabbed)) = &mut record {
-                        *grabbed = bind(&display, *chord).map_err(|error| error.to_string())?;
-                    }
-                    if let Some((chord, grabbed)) = &mut stop {
-                        *grabbed = bind(&display, *chord).map_err(|error| error.to_string())?;
-                    }
+                    record = record
+                        .take()
+                        .and_then(|(chord, _)| match bind(&display, chord) {
+                            Ok(grabbed) => Some((chord, grabbed)),
+                            Err(error) => {
+                                log::error!(
+                                    "【X11快捷键】【录屏入口】键盘映射变化后重绑失败: {error}"
+                                );
+                                None
+                            }
+                        });
+                    stop = stop
+                        .take()
+                        .and_then(|(chord, _)| match bind(&display, chord) {
+                            Ok(grabbed) => Some((chord, grabbed)),
+                            Err(error) => {
+                                log::error!(
+                                    "【X11快捷键】【停止录制】键盘映射变化后重绑失败: {error}"
+                                );
+                                None
+                            }
+                        });
                 }
                 _ => {}
             }

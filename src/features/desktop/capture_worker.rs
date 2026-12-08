@@ -125,16 +125,16 @@ fn activate(mut child: Standby, action: Action) -> crate::AppResult {
         windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(child.0.id());
     }
     let mode = match action {
-        Action::Fullscreen => 1,
-        Action::RecordSelect => 2,
-        _ => 0,
+        Action::Fullscreen => standby::Mode::Fullscreen,
+        Action::RecordSelect => standby::Mode::RecordSelect,
+        _ => standby::Mode::Capture,
     };
     child
         .0
         .stdin
         .take()
         .ok_or("standby input is unavailable")?
-        .write_all(&[mode])?;
+        .write_all(&[mode as u8])?;
     let status = child.0.wait()?;
     if !status.success() {
         return Err(format!("capture process exited with {status}").into());

@@ -41,7 +41,7 @@ typing, dragging, or editing a confirmed selection. The scroll wheel switches co
 | Pause or resume | `Ctrl+Shift+P` | `record_pause` |
 | Stop | `Ctrl+Shift+E` | `record_stop` |
 
-With background desktop integration enabled, `record_video` and `record_stop` are also registered as global shortcuts to toggle video recording or stop an active recording without opening the screenshot overlay first; see [Desktop integration](desktop-integration.md).
+With background desktop integration enabled, `record_video` and `record_stop` are also registered as global shortcuts: `record_video` opens capture directly in recording region selection, and `record_stop` stops and saves an active recording from any app; see [Desktop integration](desktop-integration.md).
 
 ## Tools
 

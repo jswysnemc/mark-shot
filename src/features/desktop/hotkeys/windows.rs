@@ -69,27 +69,45 @@ fn binding(shortcut: &str) -> Result<(crate::keys::Chord, u32, u32), String> {
     Ok((chord, key, modifiers))
 }
 
-/// 【全局快捷键】【注册线程】按截图、录屏入口与停止键运行系统按键消息循环，返回错误
+/// 【Windows快捷键】【附加解析】尝试解析可选快捷键 text，无效时仅记错返回空值，不影响主截图热键
+fn parse_optional(label: &str, text: String) -> Option<(String, u32, u32)> {
+    if text.trim().is_empty() {
+        return None;
+    }
+    match binding(&text) {
+        Ok((_, key, modifiers)) => Some((text, key, modifiers)),
+        Err(error) => {
+            log::error!(
+                "【Windows快捷键】【{label}】快捷键 {text} 无效，保持其余热键生效: {error}"
+            );
+            None
+        }
+    }
+}
+
+/// 【Windows快捷键】【附加注册】尝试为 id 注册可选热键 entry，冲突时仅记错返回 false，不影响已注册热键
+unsafe fn register_optional(id: i32, label: &str, entry: &Option<(String, u32, u32)>) -> bool {
+    let Some((text, key, modifiers)) = entry else {
+        return false;
+    };
+    if unsafe { RegisterHotKey(std::ptr::null_mut(), id, *modifiers, *key) } != 0 {
+        return true;
+    }
+    let error = std::io::Error::last_os_error();
+    log::error!("【Windows快捷键】【{label}】注册 {text} 失败，保持其余热键生效: {error}");
+    false
+}
+
+/// 【全局快捷键】【注册线程】按 bindings 运行系统按键消息循环，返回主热键注册错误
 pub(super) async fn run(
-    shortcut: String,
-    record_shortcut: String,
-    stop_shortcut: String,
+    bindings: super::Bindings,
     reporter: Reporter,
     cancelled: tokio::sync::watch::Receiver<bool>,
 ) -> Result<(), String> {
+    let shortcut = bindings.capture;
     let (chord, key, modifiers) = binding(&shortcut)?;
-    let record = if record_shortcut.trim().is_empty() {
-        None
-    } else {
-        let (_, key, modifiers) = binding(&record_shortcut)?;
-        Some((record_shortcut, key, modifiers))
-    };
-    let stop = if stop_shortcut.trim().is_empty() {
-        None
-    } else {
-        let (_, key, modifiers) = binding(&stop_shortcut)?;
-        Some((stop_shortcut, key, modifiers))
-    };
+    let record = parse_optional("录屏入口", bindings.record);
+    let stop = parse_optional("停止录制", bindings.stop);
     native_thread::run(cancelled, move |ready| unsafe {
         let registered = RegisterHotKey(std::ptr::null_mut(), 1, modifiers, key) != 0;
         let hook = if !registered {
@@ -104,54 +122,16 @@ pub(super) async fn run(
         } else {
             None
         };
-        // 1. 【Windows快捷键】【录屏入口】截图键注册完成后再登记录屏键，失败时释放截图键避免半注册状态
-        let record_registered = match &record {
-            Some((text, key, modifiers)) => {
-                if RegisterHotKey(std::ptr::null_mut(), 2, *modifiers, *key) != 0 {
-                    true
-                } else {
-                    let error = std::io::Error::last_os_error();
-                    if registered {
-                        UnregisterHotKey(std::ptr::null_mut(), 1);
-                    }
-                    drop(hook);
-                    return Err(format!(
-                        "{text}: {error}; choose another shortcut / 请更换快捷键"
-                    ));
-                }
-            }
-            None => false,
-        };
-        // 2. 【Windows快捷键】【停止入口】停止键最后注册，失败时释放已完成的截图和录屏按键
-        let stop_registered = match &stop {
-            Some((text, key, modifiers)) => {
-                if RegisterHotKey(std::ptr::null_mut(), 3, *modifiers, *key) != 0 {
-                    true
-                } else {
-                    let error = std::io::Error::last_os_error();
-                    if registered {
-                        UnregisterHotKey(std::ptr::null_mut(), 1);
-                    }
-                    if record_registered {
-                        UnregisterHotKey(std::ptr::null_mut(), 2);
-                    }
-                    drop(hook);
-                    return Err(format!(
-                        "{text}: {error}; choose another shortcut / 请更换快捷键"
-                    ));
-                }
-            }
-            None => false,
-        };
+        // 1. 【Windows快捷键】【可选注册】录屏与停止热键各自独立尝试，冲突时不回滚已生效的截图热键
+        let record_registered = register_optional(2, "录屏入口", &record);
+        let stop_registered = register_optional(3, "停止录制", &stop);
         let result = if native_thread::ready(ready) {
             let mut status = shortcut.to_owned();
-            for text in [&record, &stop]
-                .into_iter()
-                .flatten()
-                .map(|(text, ..)| text)
-            {
-                status.push_str(" / ");
-                status.push_str(text);
+            for (active, entry) in [(record_registered, &record), (stop_registered, &stop)] {
+                if active && let Some((text, ..)) = entry {
+                    status.push_str(" / ");
+                    status.push_str(text);
+                }
             }
             reporter.status(super::super::status::Registration::Registered(status));
             let mut message = std::mem::zeroed();

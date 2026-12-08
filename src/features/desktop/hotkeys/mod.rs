@@ -10,27 +10,23 @@ mod windows;
 mod x11;
 use super::Reporter;
 
-/// 【全局快捷键】【取消边界】按截图、活动窗口、录屏入口与停止键注册，reporter 交付结果，cancelled 控制释放，无返回值
+#[derive(Clone, Debug)]
+pub(super) struct Bindings {
+    pub capture: String,
+    pub active_window: String,
+    pub record: String,
+    pub stop: String,
+}
+
+/// 【全局快捷键】【取消边界】按 bindings 注册全局热键，reporter 交付结果，cancelled 控制释放，无返回值
 pub(super) async fn run(
-    shortcut: String,
-    active_window_shortcut: String,
-    record_shortcut: String,
-    stop_shortcut: String,
+    bindings: Bindings,
     reporter: Reporter,
     cancelled: tokio::sync::watch::Receiver<bool>,
 ) {
     #[cfg(target_os = "windows")]
     {
-        let _ = active_window_shortcut;
-        if let Err(error) = windows::run(
-            shortcut,
-            record_shortcut,
-            stop_shortcut,
-            reporter.clone(),
-            cancelled,
-        )
-        .await
-        {
+        if let Err(error) = windows::run(bindings, reporter.clone(), cancelled).await {
             reporter.status(super::status::Registration::Failed(error));
         }
     }
@@ -40,24 +36,17 @@ pub(super) async fn run(
             .map_err(|error| error.to_string())?
         {
             crate::backend::session::Session::X11(display) => {
-                x11::run(
-                    display,
-                    &shortcut,
-                    &record_shortcut,
-                    &stop_shortcut,
-                    &reporter,
-                )
-                .await
+                x11::run(display, &bindings, &reporter).await
             }
             crate::backend::session::Session::Wayland(_) => {
                 let kde = crate::backend::wayland::app_identity::current("")
                     == crate::backend::wayland::app_identity::APP_ID;
-                let window = (kde && !active_window_shortcut.trim().is_empty())
-                    .then_some(active_window_shortcut.as_str());
+                let window = (kde && !bindings.active_window.trim().is_empty())
+                    .then_some(bindings.active_window.as_str());
                 let record =
-                    (!record_shortcut.trim().is_empty()).then_some(record_shortcut.as_str());
-                let stop = (!stop_shortcut.trim().is_empty()).then_some(stop_shortcut.as_str());
-                portal::run(&shortcut, window, record, stop, &reporter).await
+                    (!bindings.record.trim().is_empty()).then_some(bindings.record.as_str());
+                let stop = (!bindings.stop.trim().is_empty()).then_some(bindings.stop.as_str());
+                portal::run(&bindings.capture, window, record, stop, &reporter).await
             }
         }
     };
