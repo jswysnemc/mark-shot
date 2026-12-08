@@ -1,6 +1,7 @@
 //! 【长图拼接】【固定背景】在屏幕坐标固定纹理背景下识别并按前景移动像素估计滚动位移
 
 use crate::Edge;
+use crate::backdrop_translucent;
 use shot_image::Image;
 
 const STILL: u32 = 2;
@@ -11,7 +12,7 @@ const CHANGED: u32 = 1 << 24;
 
 /// 【长图拼接】【通道差值】计算像素 a 与 b 在 RGB 三通道中的最大绝对差并返回
 #[inline]
-fn difference(a: u32, b: u32) -> u32 {
+pub(crate) fn difference(a: u32, b: u32) -> u32 {
     let r = ((a >> 16) & 255).abs_diff((b >> 16) & 255);
     let g = ((a >> 8) & 255).abs_diff((b >> 8) & 255);
     let blue = (a & 255).abs_diff(b & 255);
@@ -49,7 +50,94 @@ fn smooth_texture(image: &Image, x: usize, y: i32, radius: i32) -> bool {
         .all(|neighbor| difference(pixel, neighbor) <= STILL)
 }
 
-/// 【长图拼接】【固定背景识别】比对 previous 与 current 中跨区分布的静止纹理，返回是否存在固定屏幕背景
+/// 【长图拼接】【宽尺度缓变检测】判断 previous 与 current 沿水平或垂直跨度 radius 是否存在稳定且连续渐变的底色，返回布尔值
+fn wide_smooth_axis(previous: &Image, current: &Image, x: usize, y: i32, radius: i32) -> bool {
+    let half = radius / 2;
+    let width = current.width() as usize;
+    let height = current.height();
+    let row = current.row(y);
+    let center = row[x];
+    // 1. 排除落在锐利文字、边框或高频滚动图片上的采样点，确保局部邻域真正平滑
+    if [
+        row[x - 1],
+        row[x + 1],
+        current.row(y - 1)[x],
+        current.row(y + 1)[x],
+    ]
+    .into_iter()
+    .any(|neighbor| difference(center, neighbor) > STILL)
+    {
+        return false;
+    }
+    let gradual = |pts: [(u32, u32); 5]| -> bool {
+        // 2. 透明窗口下的固定背景像素帧间几乎完全静止，排除 1px 缓动滚动的不透明渐变图片
+        let exact = pts.iter().filter(|&&(a, b)| a == b).count();
+        if exact < 4 || pts.iter().any(|&(a, b)| difference(a, b) > 1) {
+            return false;
+        }
+        let end_diff = difference(pts[0].1, pts[4].1);
+        if end_diff <= STILL {
+            return false;
+        }
+        let left_half = difference(pts[0].1, pts[2].1);
+        let right_half = difference(pts[2].1, pts[4].1);
+        if left_half == 0 || right_half == 0 {
+            return false;
+        }
+        let max_step = pts
+            .windows(2)
+            .map(|pair| difference(pair[0].1, pair[1].1))
+            .max()
+            .unwrap_or(0);
+        // 3. 要求变化分布在两端而非单一阶跃跳变，避免把两块纯色横幅误判为透明渐变背景
+        max_step * 3 <= end_diff * 2 + 2
+    };
+    let step = radius as usize;
+    let half_step = half as usize;
+    let horiz = x >= step
+        && x + step < width
+        && gradual([
+            (previous.row(y)[x - step], row[x - step]),
+            (previous.row(y)[x - half_step], row[x - half_step]),
+            (previous.row(y)[x], center),
+            (previous.row(y)[x + half_step], row[x + half_step]),
+            (previous.row(y)[x + step], row[x + step]),
+        ]);
+    if horiz {
+        return true;
+    }
+    y >= radius
+        && y + radius < height
+        && gradual([
+            (previous.row(y - radius)[x], current.row(y - radius)[x]),
+            (previous.row(y - half)[x], current.row(y - half)[x]),
+            (previous.row(y)[x], center),
+            (previous.row(y + half)[x], current.row(y + half)[x]),
+            (previous.row(y + radius)[x], current.row(y + radius)[x]),
+        ])
+}
+
+/// 【长图拼接】【活动列掩码】抽样标记 previous 与 current 中部区域实际发生滚动变化的列，避免静态侧边栏误触发
+fn active_columns(previous: &Image, current: &Image) -> Vec<bool> {
+    let width = current.width() as usize;
+    let height = current.height();
+    let mut active = vec![false; width];
+    let top = (height / 10).max(1);
+    let bottom = (height - top).max(top + 1);
+    let y_step = (height as usize / 64).max(1);
+    for y in (top..bottom).step_by(y_step) {
+        let before = previous.row(y);
+        let after = current.row(y);
+        for x in 0..width {
+            if !active[x] && difference(before[x], after[x]) > STILL {
+                active[x] = true;
+            }
+        }
+    }
+    active
+}
+
+/// 【长图拼接】【固定背景识别】比对 previous 与 current 中跨区分布的静止纹理与透明缓变底色，返回是否存在固定屏幕背景
 pub(crate) fn present(previous: &Image, current: &Image) -> bool {
     let (width, height) = (current.width(), current.height());
     if previous.width() != width || previous.height() != height || width < 16 || height < 32 {
@@ -61,15 +149,23 @@ pub(crate) fn present(previous: &Image, current: &Image) -> bool {
     let mut stable = 0;
     let mut detailed_columns = [0; 3];
     let mut smooth_columns = [0; 3];
+    let mut wide_columns = [0; 3];
     let mut detailed_distributed = true;
     let mut smooth_bands = 0;
+    let mut wide_bands = 0;
     let mut smooth_body = false;
+    let mut wide_body = false;
     let mut first_smooth_row = height;
     let mut last_smooth_row = 0;
+    let mut first_wide_row = height;
+    let mut last_wide_row = 0;
     let margin = (width as usize / 8).max(1);
     let inner = width as usize - margin * 2;
     // A composited wallpaper can have only a one-level change between adjacent pixels.
     let wider = (width.min(height) / 256).clamp(2, 5);
+    let wide_long = (width.min(height) / 18).clamp(16, 32);
+    let wide_short = (wide_long / 2).max(8);
+    let active = active_columns(previous, current);
     for section in 0..3 {
         let (start, end) = (
             (section * height / 3).max(1),
@@ -78,6 +174,8 @@ pub(crate) fn present(previous: &Image, current: &Image) -> bool {
         let mut detailed_patches = 0;
         let mut smooth_patches = 0;
         let mut smooth_center = 0;
+        let mut wide_patches = 0;
+        let mut wide_center = 0;
         let mut samples = 0;
         for y in (start..end).step_by(y_step) {
             let before = previous.row(y);
@@ -108,13 +206,25 @@ pub(crate) fn present(previous: &Image, current: &Image) -> bool {
                     first_smooth_row = first_smooth_row.min(y);
                     last_smooth_row = y;
                 }
+                if active[x]
+                    && (wide_smooth_axis(previous, current, x, y, wide_long)
+                        || wide_smooth_axis(previous, current, x, y, wide_short))
+                {
+                    wide_patches += 1;
+                    wide_columns[column] += 1;
+                    wide_center += usize::from(column == 1);
+                    first_wide_row = first_wide_row.min(y);
+                    last_wide_row = y;
+                }
             }
         }
         // A fixed toolbar or a uniform margin cannot supply textured patches in all thirds.
         detailed_distributed &= detailed_patches >= 3 && detailed_patches * 100 >= samples;
         smooth_bands += usize::from(smooth_patches >= 3 && smooth_patches * 500 >= samples);
+        wide_bands += usize::from(wide_patches >= 3 && wide_patches * 400 >= samples);
         if section == 1 {
             smooth_body = smooth_center >= 3 && smooth_center * 800 >= samples;
+            wide_body = wide_center >= 3 && wide_center * 800 >= samples;
         }
         sampled += samples;
     }
@@ -130,7 +240,57 @@ pub(crate) fn present(previous: &Image, current: &Image) -> bool {
         && last_smooth_row - first_smooth_row >= height / 3
         && smooth_columns.iter().sum::<usize>() * 300 >= sampled
         && (smooth_columns[0] + smooth_columns[2]) * 600 >= sampled;
-    (stable * 3 >= sampled && detailed) || smooth
+    // 3. 透明窗口下的模糊壁纸、照片壁纸与一维渐变在宽尺度与活动列空隙中仍呈跨区缓变
+    let wide_smooth = wide_body
+        && wide_bands >= 2
+        && last_wide_row - first_wide_row >= height / 3
+        && wide_columns.iter().sum::<usize>() * 300 >= sampled
+        && (wide_columns[0] + wide_columns[2]) * 600 >= sampled;
+    (stable * 3 >= sampled && detailed) || smooth || wide_smooth
+}
+
+/// 【长图拼接】【非均匀静止底色判定】检查 previous 与 current 活动滚动列中的静止像素是否存在明显跨区色差，用于兜底透明叠窗识别
+pub(crate) fn has_varied_stationary_background(previous: &Image, current: &Image) -> bool {
+    let (width, height) = (current.width(), current.height());
+    if previous.width() != width || previous.height() != height || width < 16 || height < 32 {
+        return false;
+    }
+    let active = active_columns(previous, current);
+    let x_step = (width / 64).max(3) as usize;
+    let y_step = (height / 48).max(3) as usize;
+    let margin = (width as usize / 8).max(1);
+    let (mut min_r, mut max_r) = (255u32, 0u32);
+    let (mut min_g, mut max_g) = (255u32, 0u32);
+    let (mut min_b, mut max_b) = (255u32, 0u32);
+    let mut sections_seen = [0usize; 3];
+    for y in (1..height - 1).step_by(y_step) {
+        let section = ((y * 3) / height).clamp(0, 2) as usize;
+        let before = previous.row(y);
+        let after = current.row(y);
+        for x in (margin..width as usize - margin).step_by(x_step) {
+            if !active[x]
+                || difference(before[x], after[x]) > STILL
+                || !stable_patch(previous, current, x, y, 1)
+            {
+                continue;
+            }
+            let px = after[x];
+            let (r, g, b) = ((px >> 16) & 255, (px >> 8) & 255, px & 255);
+            min_r = min_r.min(r);
+            max_r = max_r.max(r);
+            min_g = min_g.min(g);
+            max_g = max_g.max(g);
+            min_b = min_b.min(b);
+            max_b = max_b.max(b);
+            sections_seen[section] += 1;
+        }
+    }
+    let spread = max_r
+        .saturating_sub(min_r)
+        .max(max_g.saturating_sub(min_g))
+        .max(max_b.saturating_sub(min_b));
+    let bands = sections_seen.iter().filter(|&&count| count >= 4).count();
+    bands >= 2 && spread >= 10
 }
 
 /// 【长图拼接】【边缘固定栏】在 previous 与 current 的 edge 端检查 limit 内稳定且有边界跳变的固定栏行数，返回裁剪高度
@@ -418,10 +578,17 @@ pub(crate) fn align(
         .collect();
     ranked.sort_unstable_by(|a, b| a.1.rank.total_cmp(&b.1.rank));
     let Some(&(best, fit)) = ranked.first() else {
-        return Alignment::InsufficientEvidence;
+        return match backdrop_translucent::align(previous, current, minimum_overlap, &motion) {
+            backdrop_translucent::TranslucentAlignment::Offset(offset) => Alignment::Offset(offset),
+            _ => Alignment::InsufficientEvidence,
+        };
     };
     if fit.residual > accept_diff.min(MAX_RESIDUAL) {
-        return Alignment::Rejected;
+        // 1. 半透明前景随固定背景移动会产生整体颜色漂移，原始色差超限时改用背景无关的梯度结构对齐
+        return match backdrop_translucent::align(previous, current, minimum_overlap, &motion) {
+            backdrop_translucent::TranslucentAlignment::Offset(offset) => Alignment::Offset(offset),
+            _ => Alignment::Rejected,
+        };
     }
     let margin = (fit.rank * 0.15).max(0.35);
     let ambiguous = ranked.iter().skip(1).any(|&(other, other_fit)| {
@@ -429,8 +596,15 @@ pub(crate) fn align(
         (best - other).abs() > separation && other_fit.rank < fit.rank + margin
     });
     if ambiguous {
-        Alignment::Rejected
-    } else {
-        Alignment::Offset(best)
+        return Alignment::Rejected;
     }
+    // 2. 原始匹配存在非零底色残差时，用无底色偏置的梯度对齐复核周期性歧义与真实位移
+    if fit.residual > 0.5 {
+        return match backdrop_translucent::align(previous, current, minimum_overlap, &motion) {
+            backdrop_translucent::TranslucentAlignment::Offset(offset) => Alignment::Offset(offset),
+            backdrop_translucent::TranslucentAlignment::Ambiguous => Alignment::Rejected,
+            backdrop_translucent::TranslucentAlignment::NoMatch => Alignment::Offset(best),
+        };
+    }
+    Alignment::Offset(best)
 }

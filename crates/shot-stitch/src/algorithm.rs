@@ -117,25 +117,49 @@ impl Stitcher {
         }
     }
 
-    /// 【长图拼接】【全图兜底重访】当局部匹配失败时在整张长图搜索精确匹配位置并采纳，找不到返回 None
-    fn look_everywhere(&mut self, frame: Image, cols: Signature) -> Option<StitchResult> {
-        if self.long.height() < frame.height() {
+    /// 【长图拼接】【全图兜底重访】当局部匹配失败时先在整张长图搜索精确位置，若仍失败则对透明非均匀静止底色尝试前景对齐
+    fn look_everywhere(
+        &mut self,
+        frame: Image,
+        cols: Signature,
+        min_append: i32,
+    ) -> Option<StitchResult> {
+        if self.long.height() >= frame.height() {
+            self.screen_skip(&cols);
+            self.long_skip.clone_from(&self.long.tainted);
+            self.early = None;
+            self.backed = None;
+            let places = self.known_places(&cols);
+            if let Some(position) = places
+                .into_iter()
+                .map(|(position, _)| position)
+                .find(|&position| self.fits_at(&frame, position))
+            {
+                let offset = position - self.anchor;
+                if let Some(last) = &self.last_frame {
+                    self.fixed.observe(last, &frame, offset);
+                }
+                return Some(self.adopt(frame, cols, position, offset));
+            }
+        }
+        // 1. 常规匹配均失败时，仅在活动滚动列存在非均匀静止底色时回落到透明前景对齐
+        let last = self.last_frame.as_ref()?;
+        if last.height() != frame.height()
+            || !backdrop::has_varied_stationary_background(last, &frame)
+        {
             return None;
         }
-        self.screen_skip(&cols);
-        self.long_skip.clone_from(&self.long.tainted);
-        self.early = None;
-        self.backed = None;
-        let places = self.known_places(&cols);
-        let position = places
-            .into_iter()
-            .map(|(position, _)| position)
-            .find(|&position| self.fits_at(&frame, position))?;
-        let offset = position - self.anchor;
-        if let Some(last) = &self.last_frame {
-            self.fixed.observe(last, &frame, offset);
+        match backdrop::align(
+            last,
+            &frame,
+            self.config.min_overlap,
+            self.config.accept_diff,
+        ) {
+            backdrop::Alignment::Offset(offset) if offset != 0 => self
+                .place_over_backdrop(frame, cols, offset, min_append)
+                .ok(),
+            _ => None,
         }
-        Some(self.adopt(frame, cols, position, offset))
     }
 
     /// 【长图拼接】【位置试配】针对候选位置 position 计算浮层掩码并检验像素一致性，同时缓存掩码供后续复用
@@ -595,7 +619,9 @@ impl Stitcher {
                     }
                 }
                 let Some(recovered) = self.recover(&frame, &cols, predicted) else {
-                    return Ok(self.look_everywhere(frame, cols).unwrap_or_default());
+                    return Ok(self
+                        .look_everywhere(frame, cols, min_append)
+                        .unwrap_or_default());
                 };
                 placement = recovered;
             }
@@ -663,18 +689,24 @@ impl Stitcher {
             if (changing && !trusted_switch && (!edge_valid || !at_end))
                 || (!edge_valid && !trusted_switch)
             {
-                return Ok(self.look_everywhere(frame, cols).unwrap_or_default());
+                return Ok(self
+                    .look_everywhere(frame, cols, min_append)
+                    .unwrap_or_default());
             }
             let mask = self.floats(&frame, placement.offset);
             if !self.agrees(&frame, placement.position, mask.as_ref(), 0..0) {
-                return Ok(self.look_everywhere(frame, cols).unwrap_or_default());
+                return Ok(self
+                    .look_everywhere(frame, cols, min_append)
+                    .unwrap_or_default());
             }
             return self.commit_growth(frame, cols, placement, (top_trim, bottom_trim), mask);
         }
         // 5. 处理无增长重访或未达最小追加阈值的微动缓冲
         if amount == 0 {
             if !self.fits_at(&frame, placement.position) {
-                return Ok(self.look_everywhere(frame, cols).unwrap_or_default());
+                return Ok(self
+                    .look_everywhere(frame, cols, min_append)
+                    .unwrap_or_default());
             }
             return Ok(self.adopt(frame, cols, placement.position, placement.offset));
         }
