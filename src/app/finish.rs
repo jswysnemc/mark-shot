@@ -57,14 +57,12 @@ pub async fn finish_capture(
         return Ok(());
     };
     let combined = outputs | editor_state.to;
-    let owner = pin_owner();
-    let replace = editor_state.windowless && combined.pin && owner.is_some();
-    if replace
-        && let Some(owner) = owner
-        && let Err(error) = crate::backend::capture_visibility::close_process(owner)
-    {
-        log::error!("【贴图编辑】【关闭来源】{error}");
-    }
+    let handoff = editor_state
+        .windowless
+        .then(crate::features::pinned_image::actions::handoff_from_env);
+    let replace_owner = handoff
+        .filter(|_| combined.pin)
+        .and_then(|handoff| handoff.owner);
     let pin_translation = combined
         .pin
         .then(|| super::selection_translation::handoff::prepare(editor_state))
@@ -82,51 +80,67 @@ pub async fn finish_capture(
     } else {
         String::new()
     };
-    let pin_position = if replace {
-        crate::features::pinned_image::actions::origin_from_env()
+    let pin_position = if replace_owner.is_some() {
+        handoff.and_then(|handoff| handoff.position)
     } else {
         editor_state
             .selection
             .zone
             .map(|rect| (rect.left().round() as i32, rect.top().round() as i32))
     };
+    let pin_zoom = replace_owner.and(handoff).map(|handoff| handoff.zoom);
     deliver_positioned(
         png,
         scale,
         combined,
         editor_state.output.as_deref(),
         &search,
-        pin_position,
+        PinDelivery {
+            position: pin_position,
+            zoom: pin_zoom,
+            replace_owner,
+            translation: pin_translation,
+        },
         true,
-        pin_translation,
         super::history_source::png(editor_state),
     )
     .await;
     Ok(())
 }
 
-/// 【贴图编辑】【来源进程】无参数，返回交接编辑的来源贴图进程 pid，供完成后替换原贴图
-fn pin_owner() -> Option<u32> {
-    std::env::var(crate::features::pinned_image::actions::OWNER_ENV)
-        .ok()
-        .and_then(|value| value.parse::<u32>().ok())
+#[derive(Default)]
+struct PinDelivery {
+    position: Option<(i32, i32)>,
+    zoom: Option<f32>,
+    replace_owner: Option<u32>,
+    translation: Option<super::selection_translation::handoff::Image>,
 }
 
 /// 【截图】【完成交付】记录最终 png 后按 outputs 贴图、保存与复制；scale 为设备比例，dir 为输出目录，search 为搜索文字
 pub async fn deliver(png: Vec<u8>, scale: f32, outputs: Outputs, dir: Option<&Path>, search: &str) {
-    deliver_positioned(png, scale, outputs, dir, search, None, false, None, None).await;
+    deliver_positioned(
+        png,
+        scale,
+        outputs,
+        dir,
+        search,
+        PinDelivery::default(),
+        false,
+        None,
+    )
+    .await;
 }
 
-/// 【截图】【定位交付】按 position 恢复贴图位置，其余保存、复制与历史流程保持相同
+/// 【截图】【定位交付】按 pin 恢复贴图位置、缩放及来源替换顺序，其余保存、复制与历史流程保持相同
+#[allow(clippy::too_many_arguments)]
 async fn deliver_positioned(
     png: Vec<u8>,
     scale: f32,
     outputs: Outputs,
     dir: Option<&Path>,
     search: &str,
-    position: Option<(i32, i32)>,
+    pin: PinDelivery,
     user_image: bool,
-    pin_translation: Option<super::selection_translation::handoff::Image>,
     original: Option<Vec<u8>>,
 ) {
     // 1. 【图像导出】【共享图片】只在用户保存或复制时合成一次外框，贴图与标准输出始终使用原图
@@ -146,8 +160,8 @@ async fn deliver_positioned(
             return;
         }
     };
-    // 1. 【截图】【显示比例】Windows 使用目标显示器 DPI，Linux 使用捕获比例
-    let pin_scale = crate::backend::pin::display_scale(scale, position);
+    // 2. 【截图】【显示比例】Windows 使用目标显示器 DPI，Linux 使用捕获比例
+    let pin_scale = crate::backend::pin::display_scale(scale, pin.position);
     crate::features::capture_history::remember_with_original(
         &exported,
         pin_scale,
@@ -155,14 +169,30 @@ async fn deliver_positioned(
         Some(original.as_deref().unwrap_or(&png)),
     );
     if outputs.pin {
-        let result = if let Some(image) = pin_translation {
-            crate::backend::pin::spawn_translated(&image.png, pin_scale, position, &image.seed)
+        let result = if let Some(image) = pin.translation {
+            crate::backend::pin::spawn_translated(
+                &image.png,
+                pin_scale,
+                pin.position,
+                pin.zoom,
+                &image.seed,
+            )
         } else {
-            crate::backend::pin::spawn_at(&png, pin_scale, position)
+            crate::backend::pin::spawn_at(&png, pin_scale, pin.position, pin.zoom)
         };
-        if let Err(e) = result {
-            log::error!("pin failed: {e}");
-            notify::send(Notice::PinFailed(e.to_string())).await;
+        // 3. 【贴图编辑】【原子替换】新贴图成功启动后才关闭旧贴图，避免导出或启动失败导致原图丢失
+        match result {
+            Ok(()) => {
+                if let Some(owner) = pin.replace_owner
+                    && let Err(error) = crate::backend::capture_visibility::close_process(owner)
+                {
+                    log::error!("【贴图编辑】【关闭来源】{error}");
+                }
+            }
+            Err(e) => {
+                log::error!("pin failed: {e}");
+                notify::send(Notice::PinFailed(e.to_string())).await;
+            }
         }
     }
     if outputs.stdout {

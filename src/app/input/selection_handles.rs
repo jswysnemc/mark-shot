@@ -8,7 +8,7 @@ use crate::{
 
 /// 【选区把手】【命中查询】按 state 的画布坐标和视图比例返回八点命中；内部和普通边线返回 None
 pub(crate) fn hit(state: &EditorState) -> Option<SelectionHandle> {
-    if state.fullscreen_scope || state.windowless {
+    if state.selection_locked() {
         return None;
     }
     let rect = state.selection.zone?;
@@ -52,8 +52,7 @@ pub(crate) fn outside(state: &EditorState) -> bool {
 
 /// 【选区把手】【活动查询】按 state 返回是否有统一选区缩放手势，不把选区内部移动视为把手拖动
 pub(super) fn active(state: &EditorState) -> bool {
-    !state.fullscreen_scope
-        && !state.windowless
+    !state.selection_locked()
         && state.input.mouse_down
         && !matches!(
             state.selection.active_handle,

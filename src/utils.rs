@@ -490,13 +490,7 @@ fn spawn_self_with(
     let mut command = self_executable::command()?;
     command.args(args);
     // 1. 【贴图编辑】【单次身份】隐藏来源不能随编辑器后续启动的复制、设置或其他窗口继续传播
-    for variable in [
-        crate::features::pinned_image::actions::OWNER_ENV,
-        crate::features::pinned_image::actions::DENSITY_ENV,
-        crate::features::pinned_image::actions::POSITION_ENV,
-    ] {
-        command.env_remove(variable);
-    }
+    crate::features::pinned_image::actions::clear_handoff_env(&mut command);
     command.envs(environment.iter().copied());
     if let Some(token) = activation_token {
         command.env("XDG_ACTIVATION_TOKEN", token);

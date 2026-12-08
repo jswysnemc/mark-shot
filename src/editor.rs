@@ -468,4 +468,9 @@ impl EditorState {
             .filter(|_| self.pending.is_some())
             .map(|drag| drag.orig_index.min(self.annotations.len()))
     }
+
+    /// 【编辑状态】【选区锁定】无参数，返回全屏范围或无边框贴图编辑下是否锁定选区范围与把手
+    pub fn selection_locked(&self) -> bool {
+        self.fullscreen_scope || self.windowless
+    }
 }

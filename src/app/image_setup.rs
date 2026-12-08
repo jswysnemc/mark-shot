@@ -54,9 +54,16 @@ fn setup(
         .enumerate()
         .map(|(index, output)| output_selection::name(output, index))
         .collect();
+    let handoff = launch
+        .windowless
+        .then(crate::features::pinned_image::actions::handoff_from_env);
     let preferred_output = if launch.windowless && launch.display_names.is_empty() {
-        crate::features::pinned_image::actions::origin_from_env()
-            .and_then(|point| output_containing(&outputs, point))
+        handoff
+            .and_then(|handoff| {
+                let origin = handoff.position?;
+                let size = pin_logical_size(launch.image.as_deref(), handoff);
+                output_selection::for_geometry(&outputs, origin, size)
+            })
             .or_else(|| overlay.active_output())
     } else {
         overlay.active_output()
@@ -79,15 +86,15 @@ fn setup(
 
     // 1. 【图片编辑】【原件预览】原图与预览分开，低分辨率显示器不会降低保存后的图像分辨率
     let mut file = source(bounds)?;
-    if launch.windowless {
-        file.density = pin_density();
+    if let Some(handoff) = handoff {
+        file.density = handoff.density;
     }
     super::image_window::prepare(
         overlay.as_mut(),
         &mut file,
         &mut placements[0],
         index,
-        launch.windowless,
+        handoff,
     )?;
     let placement = &placements[0];
     let preview = super::file_canvas_theme::preview(
@@ -139,28 +146,24 @@ fn setup(
     Ok((editor, overlay))
 }
 
-/// 【图片编辑】【贴图密度】无参数，从贴图编辑交接读取有效显示密度，缺失或非法时回退逻辑像素
-fn pin_density() -> f32 {
-    std::env::var(crate::features::pinned_image::actions::DENSITY_ENV)
-        .ok()
-        .and_then(|value| value.parse::<f32>().ok())
-        .filter(|value| value.is_finite() && *value > 0.0)
-        .unwrap_or(1.0)
-}
-
-/// 【图片编辑】【归属输出】按 point 在 outputs 中查找包含该逻辑坐标的显示器索引，未命中返回空值
-fn output_containing(outputs: &[crate::types::Output], point: (i32, i32)) -> Option<usize> {
-    let (px, py) = (i64::from(point.0), i64::from(point.1));
-    outputs.iter().position(|output| {
-        let (ox, oy) = output.info.logical_position.unwrap_or(output.info.location);
-        let Some((width, height)) = output.logical_size() else {
-            return false;
-        };
-        width > 0
-            && height > 0
-            && px >= i64::from(ox)
-            && px < i64::from(ox) + i64::from(width)
-            && py >= i64::from(oy)
-            && py < i64::from(oy) + i64::from(height)
-    })
+/// 【图片编辑】【贴图逻辑尺寸】按 path 图像头尺寸与 handoff 密度缩放估算贴图逻辑宽高，读取失败时回退单像素
+fn pin_logical_size(
+    path: Option<&std::path::Path>,
+    handoff: crate::features::pinned_image::actions::EditHandoff,
+) -> (u32, u32) {
+    let Some((width, height)) = path
+        .and_then(|path| image::ImageReader::open(path).ok())
+        .and_then(|reader| reader.with_guessed_format().ok())
+        .and_then(|reader| reader.into_dimensions().ok())
+    else {
+        return (1, 1);
+    };
+    (
+        (width as f32 / handoff.density * handoff.zoom)
+            .round()
+            .max(1.0) as u32,
+        (height as f32 / handoff.density * handoff.zoom)
+            .round()
+            .max(1.0) as u32,
+    )
 }

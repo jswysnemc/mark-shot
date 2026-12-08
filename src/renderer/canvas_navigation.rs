@@ -136,7 +136,7 @@ pub(super) fn draw(
             req.selection_edges,
             req.selection_radius,
         );
-        if !req.transparent_background {
+        if req.selection_handles {
             super::selection_handles::draw(
                 req.canvas,
                 req.scale,

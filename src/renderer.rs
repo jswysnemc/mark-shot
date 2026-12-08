@@ -98,6 +98,8 @@ pub struct RenderRequest<'a> {
     pub prev_selection: Option<&'a Rect>,
     pub dirty_rect: Option<&'a Rect>,
     pub selection_edges: Option<&'a SelectionEdges>,
+    /// 【截图选框】【控制点显示】锁定选区时隐藏八点把手，与透明背景语义分离
+    pub selection_handles: bool,
     /// 【截图选框】【绘制半径】截图范围使用零，图片预览使用其独立配置，不影响标注组件选框
     pub selection_radius: f32,
     pub selection_dirty: bool,

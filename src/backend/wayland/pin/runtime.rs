@@ -90,6 +90,7 @@ pub(super) struct Pin {
     pub bounds: (u32, u32),
     pub position: (i32, i32),
     pub initial_position: Option<(i32, i32)>,
+    pub initial_zoom: Option<f32>,
     pub initialized: bool,
     pub placement: Placement,
     pub size: (u32, u32),
@@ -222,23 +223,25 @@ pub(super) fn create_shell(
 
 /// 【贴图】【显示入口】读取 bytes 的原图并按 density 显示；空闲阻塞，关闭后释放缓冲和连接
 pub fn run(bytes: &[u8], density: f32) -> AppResult {
-    run_at(bytes, density, None)
+    run_at(bytes, density, None, None)
 }
 
-/// 【贴图】【定位启动】按 initial_position 选择目标输出并恢复选区位置，缺省时在首个输出居中
+/// 【贴图】【定位启动】按 initial_position 选择目标输出并恢复选区位置与缩放，缺省时在首个输出居中
 pub(super) fn run_at(
     bytes: &[u8],
     density: f32,
     initial_position: Option<(i32, i32)>,
+    initial_zoom: Option<f32>,
 ) -> AppResult {
-    run_at_seed(bytes, density, initial_position, None)
+    run_at_seed(bytes, density, initial_position, initial_zoom, None)
 }
 
-/// 【贴图】【译文启动】按 bytes、density、initial_position 和 seed 初始化原图与译文，返回窗口执行结果，已有识别结果不再启动模型
+/// 【贴图】【译文启动】按 bytes、density、initial_position、initial_zoom 和 seed 初始化原图与译文，返回窗口执行结果，已有识别结果不再启动模型
 pub(super) fn run_at_seed(
     bytes: &[u8],
     density: f32,
     initial_position: Option<(i32, i32)>,
+    initial_zoom: Option<f32>,
     seed: Option<crate::features::image_translation::seed::Seed>,
 ) -> AppResult {
     let connection = match crate::backend::session::Session::connect_to_env()? {
@@ -248,6 +251,7 @@ pub(super) fn run_at_seed(
                 bytes,
                 density,
                 initial_position,
+                initial_zoom,
                 seed,
             );
         }
@@ -283,7 +287,7 @@ pub(super) fn run_at_seed(
         .and_then(|info| info.logical_size)
         .map(|(w, h)| (w.max(1) as u32, h.max(1) as u32))
         .unwrap_or((1920, 1080));
-    image.set_zoom(1.0, (bounds.0 * 9 / 10, bounds.1 * 9 / 10));
+    super::output::apply_initial_zoom(&mut image, bounds, initial_zoom);
     let size = image.size();
     let position = (
         (bounds.0.saturating_sub(size.0) / 2) as i32,
@@ -363,6 +367,7 @@ pub(super) fn run_at_seed(
         bounds,
         position,
         initial_position,
+        initial_zoom,
         initialized: false,
         placement: Placement {
             logical: Geometry::new(position, size),

@@ -281,6 +281,7 @@ pub(super) fn render_monitor(
     });
 
     let dragged_index = editor_state.dragged_index();
+    let selection_handles = !editor_state.selection_locked();
     let hidden = frame.annotations_hidden;
     let selected_annotation = editor_state
         .selected_annotation_index()
@@ -323,6 +324,7 @@ pub(super) fn render_monitor(
             dirty_rect: dirty_rect.as_ref(),
             selection_dirty,
             selection_edges: edges.as_ref().filter(|_| !editor_state.fullscreen_scope),
+            selection_handles,
             selection_radius: if editor_state.file_canvas.is_some() {
                 crate::config::get().selection.border_radius
             } else {

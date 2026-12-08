@@ -292,3 +292,52 @@ fn windowless_viewport_respects_pin_density() {
     assert_eq!(rect.left(), (1920.0 - 400.0) / 2.0);
     assert_eq!(rect.top(), (1080.0 - 200.0) / 2.0);
 }
+
+/// 【图片窗口测试】【贴图原位】已知来源位置与缩放时，全屏编辑在原位置保持贴图大小，不跳回屏幕中央
+#[test]
+fn pin_viewport_keeps_in_place_origin_and_zoom() {
+    let placement = Placement {
+        size: (1280, 800),
+        position: (0, 0),
+        scale: 1.0,
+        native_size: None,
+    };
+    let rect = pin_viewport((240, 160), 1.0, 1.5, Some((180, 140)), &placement).unwrap();
+    assert_eq!(
+        (rect.left(), rect.top(), rect.width(), rect.height()),
+        (180.0, 140.0, 360.0, 240.0)
+    );
+}
+
+/// 【图片窗口测试】【边缘夹紧】拖出屏幕边缘的贴图进入编辑时夹紧至完整可见，避免边缘区域无法标注
+#[test]
+fn pin_viewport_clamps_off_edge_origin_inside_display() {
+    let placement = Placement {
+        size: (1280, 800),
+        position: (1920, 0),
+        scale: 1.0,
+        native_size: None,
+    };
+    let left_edge = pin_viewport((240, 160), 1.0, 1.0, Some((1880, 140)), &placement).unwrap();
+    assert_eq!((left_edge.left(), left_edge.top()), (1920.0, 140.0));
+
+    let right_edge = pin_viewport((240, 160), 1.0, 1.0, Some((3100, 750)), &placement).unwrap();
+    assert_eq!(
+        (right_edge.left(), right_edge.top()),
+        (1920.0 + 1280.0 - 240.0, 800.0 - 160.0)
+    );
+}
+
+/// 【图片窗口测试】【超屏缩放】高倍率缩放超出显示器九成时按比例收拢，且保留来源坐标夹紧逻辑
+#[test]
+fn pin_viewport_fits_over_zoomed_pin_within_ninety_percent() {
+    let placement = Placement {
+        size: (1000, 800),
+        position: (0, 0),
+        scale: 1.0,
+        native_size: None,
+    };
+    let rect = pin_viewport((400, 200), 1.0, 4.0, Some((80, 60)), &placement).unwrap();
+    assert_eq!((rect.width(), rect.height()), (900.0, 450.0));
+    assert_eq!((rect.left(), rect.top()), (80.0, 60.0));
+}

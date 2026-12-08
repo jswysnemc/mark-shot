@@ -35,48 +35,9 @@ pub(super) fn is_gnome(desktop: &str) -> bool {
         .any(|part| part.eq_ignore_ascii_case("GNOME"))
 }
 
-/// 【GNOME多屏】【矩形包含】按 origin、size 与 inclusiveEdge 判断点 pointer 是否落在输出矩形内，返回是否命中
-fn contains(
-    origin: (i32, i32),
-    size: (i32, i32),
-    pointer: (i32, i32),
-    inclusive_edge: bool,
-) -> bool {
-    let (width, height) = size;
-    if width <= 0 || height <= 0 {
-        return false;
-    }
-    let left = i64::from(origin.0);
-    let top = i64::from(origin.1);
-    let right = left + i64::from(width);
-    let bottom = top + i64::from(height);
-    let px = i64::from(pointer.0);
-    let py = i64::from(pointer.1);
-    if inclusive_edge {
-        px >= left && px <= right && py >= top && py <= bottom
-    } else {
-        px >= left && px < right && py >= top && py < bottom
-    }
-}
-
 /// 【GNOME多屏】【输出匹配】按全局逻辑坐标 pointer 在 outputs 中查找包含该坐标的输出索引，未命中返回空
 pub(super) fn match_output(outputs: &[Output], pointer: (i32, i32)) -> Option<usize> {
-    let rect = |output: &Output| {
-        let origin = output.info.logical_position.unwrap_or(output.info.location);
-        let size = output.logical_size()?;
-        Some((origin, size))
-    };
-    // 1. 【GNOME多屏】【精确半开区间】优先按 [left, right) x [top, bottom) 匹配，保证相邻显示器边界零重叠
-    if let Some(index) = outputs
-        .iter()
-        .position(|output| rect(output).is_some_and(|(o, s)| contains(o, s, pointer, false)))
-    {
-        return Some(index);
-    }
-    // 2. 【GNOME多屏】【边缘回退】精确半开区间未命中时允许最外侧闭合边界，兼容分数缩放下边缘取整
-    outputs
-        .iter()
-        .position(|output| rect(output).is_some_and(|(o, s)| contains(o, s, pointer, true)))
+    crate::backend::output_selection::containing_point(outputs, pointer)
 }
 
 /// 【GNOME多屏】【总线查询】在已建立的会话总线 connection 上依次探测扩展指针接口，返回全局逻辑坐标或空

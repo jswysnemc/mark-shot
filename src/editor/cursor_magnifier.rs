@@ -38,7 +38,7 @@ pub fn visible(state: &EditorState) -> bool {
     {
         return true;
     }
-    if state.magnifier.hidden || state.fullscreen_scope || state.windowless {
+    if state.magnifier.hidden || state.selection_locked() {
         return false;
     }
     resizing_selection(state)

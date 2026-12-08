@@ -284,20 +284,33 @@ impl WindowContent for Pin {
 }
 /// 【原生贴图】【原图入口】按bytes与density启动独立原生贴图，返回窗口结果，不初始化截图后端
 pub fn run(bytes: &[u8], density: f32) -> crate::AppResult {
-    run_at(bytes, density, None)
+    run_at(bytes, density, None, None)
 }
 /// 【原生贴图】【定位入口】按bytes、density和position恢复选区位置，返回独立原生窗口结果
-pub(crate) fn run_at(bytes: &[u8], density: f32, position: Option<(i32, i32)>) -> crate::AppResult {
-    run_at_seed(bytes, density, position, None)
+pub(crate) fn run_at(
+    bytes: &[u8],
+    density: f32,
+    position: Option<(i32, i32)>,
+    zoom: Option<f32>,
+) -> crate::AppResult {
+    run_at_seed(bytes, density, position, zoom, None)
 }
-/// 【原生贴图】【种子入口】按bytes、density、position与seed启动原生贴图，恢复独立原图、识别框及译文
+/// 【原生贴图】【种子入口】按bytes、density、position、zoom与seed启动原生贴图，恢复独立原图、缩放、识别框及译文
 pub(crate) fn run_at_seed(
     bytes: &[u8],
     density: f32,
     position: Option<(i32, i32)>,
+    zoom: Option<f32>,
     seed: Option<crate::features::image_translation::seed::Seed>,
 ) -> crate::AppResult {
-    let image = PinnedImage::decode(bytes, density)?;
+    let mut image = PinnedImage::decode(bytes, density)?;
+    if let Some(zoom) = zoom
+        && zoom.is_finite()
+        && zoom > 0.0
+        && (zoom - 1.0).abs() > f32::EPSILON
+    {
+        image.scale(zoom);
+    }
     let spec = WindowSpec {
         title: "Pinned Mark Shot".into(),
         app_id: "mark-shot-pin".into(),

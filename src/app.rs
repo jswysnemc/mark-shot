@@ -201,8 +201,7 @@ async fn make_screenshot(
     let _pin_visibility = launch
         .image
         .as_ref()
-        .and_then(|_| std::env::var("MARK_SHOT_PIN_OWNER_PID").ok())
-        .and_then(|pid| pid.parse::<u32>().ok())
+        .and_then(|_| crate::features::pinned_image::actions::handoff_from_env().owner)
         .map(crate::backend::capture_visibility::Guard::hide_process)
         .transpose()?;
 

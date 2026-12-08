@@ -60,8 +60,7 @@ pub(in crate::app) fn update(state: &mut EditorState, dirty: &mut u32) {
     let dimensions = super::apply::dimensions(state);
     let wanted = state.mode == Mode::Editor
         && !state.ui_hidden
-        && !state.fullscreen_scope
-        && !state.windowless
+        && !state.selection_locked()
         && !creating
         && super::apply::usable(state);
     if !wanted {

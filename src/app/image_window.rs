@@ -14,21 +14,27 @@ pub(crate) mod layout;
 #[path = "image_window_tests.rs"]
 mod tests;
 
-/// 【图片编辑】【初始窗口】按 file 原图及 placement 输出请求窗口尺寸；windowless 时铺满覆盖层并居中图片，overlay 确认后更新逻辑画布，返回协议结果
+/// 【图片编辑】【初始窗口】按 file 原图及 placement 输出请求窗口尺寸；存在 pin_handoff 时铺满覆盖层并原位保持贴图位置与缩放，返回协议结果
 pub(super) fn prepare(
     overlay: &mut dyn ScreenOverlay,
     file: &mut FileCanvas,
     placement: &mut Placement,
     output: usize,
-    windowless: bool,
+    pin_handoff: Option<crate::features::pinned_image::actions::EditHandoff>,
 ) -> crate::AppResult {
     let maximum = (placement.size.0 as f32 * 0.9, placement.size.1 as f32 * 0.9);
     let pixels = (file.original.width(), file.original.height());
     let source = (pixels.0 as f32, pixels.1 as f32);
     let factor = (maximum.0 / source.0).min(maximum.1 / source.1).min(1.0);
-    if windowless {
-        file.viewport =
-            centered_viewport(pixels, file.density, placement).ok_or("invalid image viewport")?;
+    if let Some(handoff) = pin_handoff {
+        file.viewport = pin_viewport(
+            pixels,
+            file.density,
+            handoff.zoom,
+            handoff.position,
+            placement,
+        )
+        .ok_or("invalid image viewport")?;
         overlay.present(&[output])?;
         return Ok(());
     }
@@ -62,10 +68,12 @@ pub(super) fn prepare(
     Ok(())
 }
 
-/// 【图片编辑】【全屏视口】按原图像素、density 及 placement 返回居中、最多占显示器九成且不放大原图的显示区域，无 overlay 依赖
-pub(super) fn centered_viewport(
+/// 【图片编辑】【贴图视口】按原图像素、density、zoom、origin 与 placement 计算全屏编辑视口；已知位置原位保留并夹紧在屏内，未知时居中
+pub(super) fn pin_viewport(
     pixels: (u32, u32),
     density: f32,
+    zoom: f32,
+    origin: Option<(i32, i32)>,
     placement: &Placement,
 ) -> Option<Rect> {
     let density = if density.is_finite() && density > 0.0 {
@@ -73,17 +81,45 @@ pub(super) fn centered_viewport(
     } else {
         1.0
     };
+    let zoom = if zoom.is_finite() && zoom > 0.0 {
+        zoom.clamp(0.1, 6.0)
+    } else {
+        1.0
+    };
     let maximum = (placement.size.0 as f32 * 0.9, placement.size.1 as f32 * 0.9);
-    let source = (pixels.0 as f32 / density, pixels.1 as f32 / density);
-    let factor = (maximum.0 / source.0).min(maximum.1 / source.1).min(1.0);
-    let width = (source.0 * factor).round().max(1.0);
-    let height = (source.1 * factor).round().max(1.0);
-    Rect::from_xywh(
-        placement.position.0 as f32 + (placement.size.0 as f32 - width) / 2.0,
-        placement.position.1 as f32 + (placement.size.1 as f32 - height) / 2.0,
-        width,
-        height,
-    )
+    let desired = (
+        pixels.0 as f32 / density * zoom,
+        pixels.1 as f32 / density * zoom,
+    );
+    let factor = (maximum.0 / desired.0).min(maximum.1 / desired.1).min(1.0);
+    let width = (desired.0 * factor).round().max(1.0);
+    let height = (desired.1 * factor).round().max(1.0);
+    let (left, top) = if let Some((x, y)) = origin {
+        let min_x = placement.position.0 as f32;
+        let max_x = (min_x + placement.size.0 as f32 - width).max(min_x);
+        let min_y = placement.position.1 as f32;
+        let max_y = (min_y + placement.size.1 as f32 - height).max(min_y);
+        (
+            (x as f32).clamp(min_x, max_x),
+            (y as f32).clamp(min_y, max_y),
+        )
+    } else {
+        (
+            placement.position.0 as f32 + (placement.size.0 as f32 - width) / 2.0,
+            placement.position.1 as f32 + (placement.size.1 as f32 - height) / 2.0,
+        )
+    };
+    Rect::from_xywh(left, top, width, height)
+}
+
+/// 【图片编辑】【全屏视口】按原图像素、density 及 placement 返回居中、最多占显示器九成且不放大原图的显示区域，无 overlay 依赖
+#[cfg(test)]
+pub(super) fn centered_viewport(
+    pixels: (u32, u32),
+    density: f32,
+    placement: &Placement,
+) -> Option<Rect> {
+    pin_viewport(pixels, density, 1.0, None, placement)
 }
 
 /// 【图片编辑】【画布调整】按 size 与 native_size 重建 state 的逻辑及物理窗口资源，dirty 返回完整损坏；保留原件和标注，无返回值

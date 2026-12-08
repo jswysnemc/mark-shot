@@ -85,6 +85,45 @@ pub(super) fn render_precise(editor: &mut EditorState) -> Option<(Vec<u8>, (f64,
             f64::from(crop.global_origin.0),
             f64::from(crop.global_origin.1),
         ),
-        file.density,
+        if editor.windowless {
+            file.density
+        } else {
+            crop.scale
+        },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::file_canvas::FileCanvas;
+    use tiny_skia::{Color, Pixmap, Rect};
+
+    /// 【原图导出测试】【比例隔离】验证普通图片编辑保留裁切比例，无边框贴图编辑保留来源密度
+    #[test]
+    fn render_precise_keeps_crop_scale_for_windowed_and_density_for_windowless() {
+        let mut state = crate::app::input::tests::editor();
+        let mut original = Pixmap::new(400, 200).unwrap();
+        original.fill(Color::from_rgba8(40, 120, 220, 255));
+        let mut file =
+            FileCanvas::new(original, Rect::from_xywh(0.0, 0.0, 640.0, 480.0).unwrap()).unwrap();
+        file.viewport = Rect::from_xywh(50.0, 50.0, 200.0, 100.0).unwrap();
+        file.density = 1.0;
+        state.selection.zone = Some(file.viewport);
+        state.file_canvas = Some(file);
+
+        // 1. 【原图导出测试】【窗口模式】普通图片编辑返回 crop.scale，不受默认 density 影响
+        state.windowless = false;
+        let (_, _, windowed_scale) = render_precise(&mut state).unwrap();
+        assert_eq!(windowed_scale, 2.0);
+
+        // 2. 【原图导出测试】【贴图模式】缩放后的贴图编辑仍保留原始密度，避免重复叠加缩放倍率
+        state.windowless = true;
+        let file = state.file_canvas.as_mut().unwrap();
+        file.density = 1.5;
+        file.viewport = Rect::from_xywh(50.0, 50.0, 300.0, 150.0).unwrap();
+        state.selection.zone = Some(file.viewport);
+        let (_, _, windowless_scale) = render_precise(&mut state).unwrap();
+        assert_eq!(windowless_scale, 1.5);
+    }
 }
