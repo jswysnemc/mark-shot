@@ -19,6 +19,7 @@ pub(super) fn apply(
         .next()
         .ok_or("the scroll capture backend returned an empty frame")?;
     if !overlay.allow_scroll_frame(&data, run.session.region)? {
+        log::debug!("【滚动截图】【浮层挡帧】");
         run.needs_clean_frame = true;
         return Ok(true);
     }

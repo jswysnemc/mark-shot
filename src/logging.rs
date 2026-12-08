@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use log::{Level, LevelFilter, Log, Metadata, Record};
+use log::{LevelFilter, Log, Metadata, Record};
 
 /// default logging level, console doesn't need anythung besides warnings
 const DEFAULT_STDERR_LEVEL: LevelFilter = LevelFilter::Error;
@@ -155,9 +155,7 @@ fn log_panics() {
 
 impl Log for Logger {
     fn enabled(&self, metadata: &Metadata) -> bool {
-        matches!(metadata.level(), Level::Info | Level::Error)
-            && metadata.level() <= self.stderr_level.max(self.file_level)
-            && self.ours(metadata.target())
+        metadata.level() <= self.stderr_level.max(self.file_level) && self.ours(metadata.target())
     }
 
     fn log(&self, record: &Record) {

@@ -99,6 +99,16 @@ pub(super) async fn run(
     Ok(outcome)
 }
 
+fn request_frame(
+    task: &mut super::task::Task,
+    session: &mut ScrollSession,
+    at: Instant,
+) -> Result<(), String> {
+    task.request(at)?;
+    session.capture_requested(at);
+    Ok(())
+}
+
 /// 【滚动截图】【事件驱动】按 state、overlay、run 和 bounds 驱动已建立的 capture，返回用户操作，不重开授权
 async fn drive(
     state: &mut EditorState,
@@ -110,14 +120,30 @@ async fn drive(
     let index = run.session.monitor_idx;
     let mut completion = Completion::default();
     loop {
-        let now = Instant::now();
         if let Some(result) = task.take() {
+            let now = Instant::now();
+            // While the layer panel stays outside the region, the next capture
+            // can start while this frame is being stitched. Keep one request
+            // outstanding and leave the ordinary window's avoidance alone.
+            if result.is_ok()
+                && run.session.frame_count > 0
+                && !run.session.should_idle(now)
+                && !run.needs_clean_frame
+                && run.axis_drag.is_none()
+                && run.layout.fits_without_overlap
+                && !overlay.is_scroll_window()
+                && overlay.ready(index)
+                && let Some(delay) = run.session.next_capture(now)
+            {
+                request_frame(task, &mut run.session, now + delay)?;
+            }
             match result
                 .map_err(|error| error as Box<dyn std::error::Error>)
                 .and_then(|result| capture::apply(run, overlay.as_mut(), result))
             {
                 Ok(changed) => run.dirty |= changed,
                 Err(error) => {
+                    task.cancel();
                     run.needs_clean_frame = false;
                     completion.cancel();
                     log::error!("【滚动截图】【帧捕获】{error}");
@@ -125,6 +151,9 @@ async fn drive(
                     run.session.status = "Capture error".into();
                     run.dirty = true;
                 }
+            }
+            if run.needs_clean_frame && task.busy() {
+                task.cancel();
             }
             render::layout(state, run);
         }
@@ -143,6 +172,7 @@ async fn drive(
             && !task.busy()
             && !run.needs_clean_frame
         {
+            log::debug!("【滚动截图】【静止暂停】");
             run.session.set_paused(true);
             run.session.status = "Capture paused".into();
             run.dirty = true;
@@ -151,12 +181,13 @@ async fn drive(
             render::paint(state, run, overlay.as_mut())?;
         }
         // 2. 【滚动截图】【呈现顺序】先确认隐藏或移动后的浮层已呈现，再读取下一帧，不能依靠拼接器拒绝污染帧
+        let now = Instant::now();
         if !task.busy()
             && run.axis_drag.is_none()
             && overlay.ready(index)
             && (run.session.wants_capture(now) || run.needs_clean_frame)
         {
-            task.request()?;
+            request_frame(task, &mut run.session, now)?;
         }
         let timeout = if !overlay.ready(index) {
             Some(crate::backend::FRAME_FALLBACK)

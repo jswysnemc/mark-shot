@@ -280,8 +280,15 @@ impl LongImage {
             (Some(mask), Some(bands)) => bands.of(mask.row(y)),
             _ => 0,
         };
-        let states =
-            (0..self.cells).map(move |cx| covered_state(y, covered.map_or(0, |m| m.sure(y, cx))));
+        // Whole rows from the backdrop path must stay intact in the preview
+        // and export, including where a previously saved end overlaps them.
+        let states = (0..self.cells).map(move |cx| {
+            if mask.is_none() {
+                VERIFIED
+            } else {
+                covered_state(y, covered.map_or(0, |m| m.sure(y, cx)))
+            }
+        });
         (states, tainted)
     }
 

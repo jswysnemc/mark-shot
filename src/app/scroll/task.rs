@@ -5,11 +5,11 @@ use crate::backend::{
     task_wake::Wake,
 };
 use crate::types::CaptureResult;
-use std::{sync::mpsc, thread::JoinHandle};
+use std::{sync::mpsc, thread::JoinHandle, time::Instant};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 enum Command {
-    Frame(u64),
+    Frame(u64, Instant),
     Cancel,
     Stop,
 }
@@ -47,14 +47,14 @@ impl Task {
         self.pending.is_some()
     }
 
-    /// 【滚动截图】【帧请求】提交唯一请求并返回发送结果，已有请求时保持不变，无参数
-    pub(super) fn request(&mut self) -> std::result::Result<(), String> {
+    /// 【滚动截图】【帧请求】提交到 at 才启动的唯一请求，已有请求时保持不变
+    pub(super) fn request(&mut self, at: Instant) -> std::result::Result<(), String> {
         if self.busy() {
             return Ok(());
         }
         self.sequence = self.sequence.wrapping_add(1);
         self.commands
-            .send(Command::Frame(self.sequence))
+            .send(Command::Frame(self.sequence, at))
             .map_err(|_| "the capture worker has ended")?;
         self.pending = Some(self.sequence);
         Ok(())
@@ -117,9 +117,23 @@ async fn worker(
         match command {
             Command::Stop => break,
             Command::Cancel => {}
-            Command::Frame(id) => {
+            Command::Frame(id, at) => {
+                let capture = async {
+                    if at > Instant::now() {
+                        tokio::time::sleep_until(at.into()).await;
+                    }
+                    let started = Instant::now();
+                    let result = session.next_frame().await;
+                    log::debug!(
+                        "【滚动截图】【取帧】id={id} late_ms={:.1} elapsed_ms={:.1} ok={}",
+                        started.saturating_duration_since(at).as_secs_f32() * 1000.0,
+                        started.elapsed().as_secs_f32() * 1000.0,
+                        result.is_ok(),
+                    );
+                    result
+                };
                 let command = tokio::select! {
-                    result = session.next_frame() => { let _ = results.send((id, result)); wake.notify(); None }
+                    result = capture => { let _ = results.send((id, result)); wake.notify(); None }
                     command = commands.recv() => command,
                 };
                 if matches!(command, Some(Command::Stop)) {

@@ -13,6 +13,7 @@ pub struct Stitcher {
     pub(crate) config: Config,
     pub(crate) axis: Axis,
     pub(crate) axis_locked: bool,
+    pub(crate) fixed_backdrop: bool,
     pub(crate) long: LongImage,
     pub(crate) last_frame: Option<Image>,
     pub(crate) mask: Option<Mask>,
@@ -45,6 +46,7 @@ impl Stitcher {
             config,
             axis: Axis::Vertical,
             axis_locked: false,
+            fixed_backdrop: false,
             long: LongImage::default(),
             last_frame: None,
             mask: None,
@@ -141,6 +143,7 @@ impl Stitcher {
             self.stats.last_append = self.long.height();
         }
         self.axis = axis;
+        self.fixed_backdrop = false;
         self.pending_edge = Edge::None;
         self.growth_edge = Edge::None;
         self.fixed.reset();
@@ -184,6 +187,7 @@ impl Stitcher {
         cols: Signature,
     ) -> Result<StitchResult, ImageError> {
         self.long.reset(&frame, cols.clone())?;
+        self.fixed_backdrop = false;
         self.fixed.reset();
         self.motion = MotionMask::default();
         self.anchor = 0;
