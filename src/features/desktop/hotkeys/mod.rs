@@ -13,6 +13,7 @@ use super::Reporter;
 #[derive(Clone, Debug)]
 pub(super) struct Bindings {
     pub capture: String,
+    #[cfg(target_os = "linux")]
     pub active_window: String,
     pub record: String,
     pub stop: String,

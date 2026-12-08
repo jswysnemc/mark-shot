@@ -355,6 +355,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     };
                     let bindings = hotkeys::Bindings {
                         capture: next.screenshot_shortcut.clone(),
+                        #[cfg(target_os = "linux")]
                         active_window: next.active_window_shortcut.clone(),
                         record: record_shortcut.clone(),
                         stop: stop_shortcut.clone(),
