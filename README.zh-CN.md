@@ -189,6 +189,42 @@ mark-shot --settings         # 打开设置
 报告缺陷时请附上桌面环境、显示协议和 `mark-shot --version` 的输出。
 [开发说明](docs/zh-CN/development.md)列出了提交修改前需要通过的检查。
 
+## 致谢
+
+感谢所有为 Mark Shot 提交 Pull Request 的[贡献者](https://github.com/jswysnemc/mark-shot/graphs/contributors)：
+
+- **0.2.8：** [@Crescentm](https://github.com/Crescentm)（#242）、
+  [@Asanilo](https://github.com/Asanilo)（#241）、
+  [@hup2c](https://github.com/hup2c)（#233、#237）、
+  [@VedaChen](https://github.com/VedaChen)（#235）
+- **历史版本：** [@mlfc666](https://github.com/mlfc666)、
+  [@poiuntwl](https://github.com/poiuntwl)、
+  [@suinxinliulang](https://github.com/suinxinliulang)、
+  [@522247020](https://github.com/522247020)、
+  [@chengongliang](https://github.com/chengongliang)、
+  [@arkhan](https://github.com/arkhan)、
+  [@san-ren](https://github.com/san-ren)、
+  [@IAKSH](https://github.com/IAKSH)、
+  [@eacheat53](https://github.com/eacheat53)、
+  [@moliyu](https://github.com/moliyu)、
+  [@GodKeawa](https://github.com/GodKeawa)、
+  [@arpagon](https://github.com/arpagon)、
+  [@sommio](https://github.com/sommio)、
+  [@vlenio](https://github.com/vlenio)、
+  [@with1874](https://github.com/with1874)、
+  [@FitzzZOwO](https://github.com/FitzzZOwO)、
+  [@webfrogs](https://github.com/webfrogs)、
+  [@tystudio-26020701](https://github.com/tystudio-26020701)、
+  [@JimMoen](https://github.com/JimMoen)、
+  [@kogekiplay](https://github.com/kogekiplay)、
+  [@suif4599](https://github.com/suif4599)、
+  [@everyx](https://github.com/everyx)、
+  [@rsp4jack](https://github.com/rsp4jack)、
+  [@chenydev](https://github.com/chenydev)、
+  [@starknt](https://github.com/starknt)、
+  [@changye-chen](https://github.com/changye-chen)、
+  [@mengdehong](https://github.com/mengdehong)
+
 ## 友情链接
 
 - [LINUX DO](https://linux.do/)

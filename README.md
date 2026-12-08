@@ -196,6 +196,43 @@ Bug reports and pull requests are welcome in the
 the display protocol and the output of `mark-shot --version` in bug reports.
 [Development](docs/development.md) describes the checks a change is expected to pass.
 
+## Acknowledgments
+
+Thanks to all [contributors](https://github.com/jswysnemc/mark-shot/graphs/contributors) who have
+submitted pull requests to Mark Shot:
+
+- **0.2.8:** [@Crescentm](https://github.com/Crescentm) (#242),
+  [@Asanilo](https://github.com/Asanilo) (#241),
+  [@hup2c](https://github.com/hup2c) (#233, #237),
+  [@VedaChen](https://github.com/VedaChen) (#235)
+- **Previous releases:** [@mlfc666](https://github.com/mlfc666),
+  [@poiuntwl](https://github.com/poiuntwl),
+  [@suinxinliulang](https://github.com/suinxinliulang),
+  [@522247020](https://github.com/522247020),
+  [@chengongliang](https://github.com/chengongliang),
+  [@arkhan](https://github.com/arkhan),
+  [@san-ren](https://github.com/san-ren),
+  [@IAKSH](https://github.com/IAKSH),
+  [@eacheat53](https://github.com/eacheat53),
+  [@moliyu](https://github.com/moliyu),
+  [@GodKeawa](https://github.com/GodKeawa),
+  [@arpagon](https://github.com/arpagon),
+  [@sommio](https://github.com/sommio),
+  [@vlenio](https://github.com/vlenio),
+  [@with1874](https://github.com/with1874),
+  [@FitzzZOwO](https://github.com/FitzzZOwO),
+  [@webfrogs](https://github.com/webfrogs),
+  [@tystudio-26020701](https://github.com/tystudio-26020701),
+  [@JimMoen](https://github.com/JimMoen),
+  [@kogekiplay](https://github.com/kogekiplay),
+  [@suif4599](https://github.com/suif4599),
+  [@everyx](https://github.com/everyx),
+  [@rsp4jack](https://github.com/rsp4jack),
+  [@chenydev](https://github.com/chenydev),
+  [@starknt](https://github.com/starknt),
+  [@changye-chen](https://github.com/changye-chen),
+  [@mengdehong](https://github.com/mengdehong)
+
 ## Links
 
 - [LINUX DO](https://linux.do/)
