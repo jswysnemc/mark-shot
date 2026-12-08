@@ -9,8 +9,8 @@ use tiny_skia::{Pixmap, PremultipliedColorU8, Rect};
 use crate::scroll::frame;
 use crate::scroll::preview;
 
-const CAPTURE_INTERVAL_MS: u64 = 45;
-const IDLE_INTERVAL_MS: u64 = 120;
+const CAPTURE_INTERVAL_MS: u64 = 24;
+const IDLE_INTERVAL_MS: u64 = 64;
 const SIGNATURE_COLS: usize = 18;
 const SIGNATURE_ROWS: usize = 24;
 const PREVIEW_WIDTH: u32 = 132;
@@ -24,7 +24,7 @@ pub struct ScrollSession {
     pub monitor_idx: usize,
     last_signature: Vec<u8>,
     last_fingerprint: Option<u64>,
-    last_capture: std::time::Instant,
+    last_capture_request: Option<Instant>,
     last_motion: std::time::Instant,
     settled: bool,
     preview: Option<Pixmap>,
@@ -49,7 +49,7 @@ impl ScrollSession {
             monitor_idx,
             last_signature: Vec::new(),
             last_fingerprint: None,
-            last_capture: std::time::Instant::now(),
+            last_capture_request: None,
             last_motion: std::time::Instant::now(),
             settled: false,
             preview: None,
@@ -61,9 +61,9 @@ impl ScrollSession {
         })
     }
 
-    /// 【滚动截图】【轮询间隔】静止超过阈值时退避至 120ms，画面变动期间保持 45ms 快速轮询
-    pub fn capture_interval(&self) -> Duration {
-        let idle = self.last_motion.elapsed().as_millis() >= IDLE_AFTER_MS;
+    /// 【滚动截图】【轮询间隔】按 now 计算捕获间隔，静止超过阈值时退避至 64ms，变动期间保持 24ms 快速轮询
+    fn capture_interval(&self, now: Instant) -> Duration {
+        let idle = now.duration_since(self.last_motion).as_millis() >= IDLE_AFTER_MS;
         Duration::from_millis(if idle {
             IDLE_INTERVAL_MS
         } else {
@@ -72,16 +72,22 @@ impl ScrollSession {
     }
 
     pub fn wants_capture(&self, now: Instant) -> bool {
-        if self.paused {
-            return false;
-        }
-        now.duration_since(self.last_capture) >= self.capture_interval()
+        self.next_capture(now)
+            .is_some_and(|remaining| remaining.is_zero())
+    }
+
+    /// 【滚动截图】【请求记时】以 now 记录本次捕获开始时刻，使捕获与拼接耗时计入轮询节流周期，无返回值
+    pub(crate) fn capture_requested(&mut self, now: Instant) {
+        self.last_capture_request = Some(now);
     }
 
     /// 【滚动截图】【下一期限】以 now 返回下次捕获剩余时间，暂停时无期限，避免定时空闲重绘
     pub fn next_capture(&self, now: Instant) -> Option<Duration> {
-        (!self.paused)
-            .then(|| (self.last_capture + self.capture_interval()).saturating_duration_since(now))
+        (!self.paused).then(|| {
+            self.last_capture_request.map_or(Duration::ZERO, |start| {
+                (start + self.capture_interval(now)).saturating_duration_since(now)
+            })
+        })
     }
 
     /// 【滚动截图】【暂停切换】按 paused 更新状态，恢复后清除重复帧签名并立即捕获，无返回值
@@ -93,7 +99,7 @@ impl ScrollSession {
             self.last_fingerprint = None;
             self.settled = false;
             self.last_motion = Instant::now();
-            self.last_capture = Instant::now() - Duration::from_millis(CAPTURE_INTERVAL_MS);
+            self.last_capture_request = None;
         }
     }
 
@@ -119,12 +125,10 @@ impl ScrollSession {
         capture: crate::types::MonitorFrame,
         rect: (u32, u32, u32, u32),
     ) -> Result<bool, String> {
-        self.last_capture = Instant::now();
         let signature = frame::capture_signature(&capture, rect, SIGNATURE_COLS, SIGNATURE_ROWS)?;
         let fingerprint = frame::capture_fingerprint(&capture, rect)?;
         if self.duplicate(&signature, fingerprint) {
             if self.settled {
-                self.status = "Waiting for scroll".into();
                 return Ok(false);
             }
             self.settled = true;
@@ -140,14 +144,11 @@ impl ScrollSession {
 
     /// 【滚动截图】【图像接收】将 image 交给拼接器，返回是否变化；连续静止帧跳过，首次静止帧允许补齐不足步长的尾行
     pub fn push(&mut self, image: Image) -> bool {
-        self.last_capture = std::time::Instant::now();
-
         // 1. 【滚动截图】【重复复核】采样点相同仍检查全部像素，避免宽背景窄正文移动被跳过
         let signature = frame::signature(&image, SIGNATURE_COLS, SIGNATURE_ROWS);
         let fingerprint = super::frame_fingerprint::image(&image);
         if self.duplicate(&signature, fingerprint) {
             if self.settled {
-                self.status = "Waiting for scroll".into();
                 return false;
             }
             self.settled = true;

@@ -51,7 +51,7 @@ async fn slow_frame_cancellation_and_resume_do_not_wait_for_the_original_timeout
         wake.wake(),
     )
     .unwrap();
-    task.request().unwrap();
+    task.request(Instant::now()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(1);
     while requests.load(Ordering::Relaxed) == 0 {
         assert!(Instant::now() < deadline);
@@ -59,7 +59,7 @@ async fn slow_frame_cancellation_and_resume_do_not_wait_for_the_original_timeout
     }
     let start = Instant::now();
     task.cancel();
-    task.request().unwrap();
+    task.request(Instant::now()).unwrap();
     while task.take().is_none() {
         assert!(start.elapsed() < Duration::from_millis(250));
         tokio::time::sleep(Duration::from_millis(1)).await;
@@ -84,7 +84,7 @@ async fn finishing_an_in_flight_frame_releases_its_waiter() {
         wake.wake(),
     )
     .unwrap();
-    task.request().unwrap();
+    task.request(Instant::now()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(1);
     while requests.load(Ordering::Relaxed) == 0 {
         assert!(Instant::now() < deadline);
@@ -94,4 +94,31 @@ async fn finishing_an_in_flight_frame_releases_its_waiter() {
     let _session = task.finish().unwrap();
     assert!(start.elapsed() < Duration::from_millis(250));
     assert_eq!(active.load(Ordering::Relaxed), 0);
+}
+
+#[tokio::test]
+async fn scheduled_capture_waits_and_can_be_cancelled() {
+    let wake = crate::backend::task_wake::Source::new().unwrap();
+    let requests = Arc::new(AtomicUsize::new(0));
+    let mut task = Task::new(
+        Box::new(Session {
+            requests: requests.clone(),
+            active: Arc::new(AtomicUsize::new(0)),
+        }),
+        wake.wake(),
+    )
+    .unwrap();
+
+    task.request(Instant::now() + Duration::from_secs(5))
+        .unwrap();
+    // Another request cannot replace the scheduled one.
+    task.request(Instant::now()).unwrap();
+    tokio::time::sleep(Duration::from_millis(25)).await;
+    assert_eq!(requests.load(Ordering::Relaxed), 0);
+    assert!(task.busy());
+    task.cancel();
+    let started = Instant::now();
+    let _session = task.finish().unwrap();
+    assert_eq!(requests.load(Ordering::Relaxed), 0);
+    assert!(started.elapsed() < Duration::from_millis(250));
 }

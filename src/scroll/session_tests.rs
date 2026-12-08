@@ -133,27 +133,69 @@ fn tiny_region_is_rejected() {
 }
 
 #[test]
-fn idle_slows_capture_down_but_never_stops_it() {
-    let mut session = ScrollSession::new(region(), 0).unwrap();
-    let active = session.capture_interval();
+fn capture_time_counts_toward_the_next_deadline() {
+    use std::time::{Duration, Instant};
 
+    let mut session = ScrollSession::new(region(), 0).unwrap();
+    let started = Instant::now();
+    assert!(session.wants_capture(started));
+    session.capture_requested(started);
+    assert_eq!(
+        session.next_capture(started),
+        Some(Duration::from_millis(24))
+    );
+
+    // The compositor takes longer than the active interval. Consuming the
+    // frame must leave the next capture due, even when the frame was a repeat.
+    let received = Instant::now();
+    session.capture_requested(received - Duration::from_millis(32));
+    let frame = frame::crop(&page_frame(0, 40, 160), CROP).unwrap();
+    assert!(session.push(frame.clone()));
+    assert!(session.wants_capture(received));
+
+    let received = Instant::now();
+    session.capture_requested(received - Duration::from_millis(32));
+    assert!(!session.push(frame));
+    assert!(session.wants_capture(received));
+}
+
+#[test]
+fn idle_slows_capture_down_but_never_stops_it() {
+    use std::time::{Duration, Instant};
+
+    let mut session = ScrollSession::new(region(), 0).unwrap();
     let first = frame::crop(&page_frame(0, 40, 160), CROP).unwrap();
     session.push(first);
-    std::thread::sleep(std::time::Duration::from_millis(1050));
-    assert!(session.should_idle(std::time::Instant::now()));
 
-    let idle = session.capture_interval();
-    assert!(
-        idle > active,
-        "idle {idle:?} should be slower than {active:?}"
-    );
-    let later = std::time::Instant::now() + idle;
-    assert!(session.wants_capture(later), "capture must keep running");
+    let idle = Instant::now() + Duration::from_millis(1050);
+    assert!(session.should_idle(idle));
+    session.capture_requested(idle);
+    assert_eq!(session.next_capture(idle), Some(Duration::from_millis(64)));
+    assert!(!session.wants_capture(idle + Duration::from_millis(63)));
+    assert!(session.wants_capture(idle + Duration::from_millis(64)));
 
     let second = frame::crop(&page_frame(40, 40, 160), CROP).unwrap();
     session.push(second);
-    assert_eq!(session.capture_interval(), active);
-    assert!(!session.should_idle(std::time::Instant::now()));
+    let resumed = Instant::now();
+    session.capture_requested(resumed);
+    assert_eq!(
+        session.next_capture(resumed),
+        Some(Duration::from_millis(24))
+    );
+    assert!(!session.should_idle(resumed));
+}
+
+#[test]
+fn repeated_unmatched_frames_keep_the_recovery_hint() {
+    let mut session = ScrollSession::new(region(), 0).unwrap();
+    session.push(frame::crop(&page_frame(0, 40, 160), CROP).unwrap());
+
+    let unrelated = frame::crop(&page_frame(991, 40, 160), CROP).unwrap();
+    for _ in 0..3 {
+        session.push(unrelated.clone());
+        assert_eq!(session.status, "No overlap; scroll back slowly");
+    }
+    assert_eq!(session.total_height, 160);
 }
 
 /// 【滚动截图测试】【往返捕获】无参数，返回已知内容时也更新黄色范围并请求重绘，但不增加长图尺寸，无返回值

@@ -1,5 +1,6 @@
 //! 【长图拼接】【核心状态机】执行帧对齐、浮层排除、首帧重绘识别、全局重访检索与双向提交
 
+use crate::backdrop;
 use crate::comparison::{Skip, frame_diff};
 use crate::fixed_regions::Observation;
 use crate::overlay::{self, Bands, Mask};
@@ -332,6 +333,134 @@ impl Stitcher {
         (amount, edge, diff, length)
     }
 
+    /// 【长图拼接】【提交增长】按 placement、trim 与可选 mask 将 frame 与 cols 追加或前置到长图并更新统计，返回 StitchResult
+    fn commit_growth(
+        &mut self,
+        frame: Image,
+        cols: Signature,
+        placement: Placement,
+        trim: (i32, i32),
+        mask: Option<Mask>,
+    ) -> Result<StitchResult, ImageError> {
+        let height = frame.height();
+        let full = self.long.height();
+        let Placement {
+            position, offset, ..
+        } = placement;
+        let (mut top_trim, bottom_trim) = trim;
+        let (amount, edge) = overhang(position, height, full - bottom_trim);
+        let delta = if edge == Edge::End {
+            amount - bottom_trim
+        } else {
+            amount
+        };
+        let (top, fresh) = if edge == Edge::End {
+            self.long
+                .append(&frame, &cols, amount, bottom_trim, mask.as_ref())?;
+            self.anchor = position;
+            if mask.is_some() {
+                self.best_bottom_trim = self.best_bottom_trim.max(bottom_trim);
+            }
+            let end = self.long.height();
+            (end - height, end - amount.clamp(0, height)..end)
+        } else {
+            top_trim = top_trim.clamp(0, (height - amount).min(full - 1).max(0));
+            self.long
+                .prepend(&frame, &cols, amount + top_trim, top_trim, mask.as_ref())?;
+            self.anchor = position + amount;
+            if mask.is_some() {
+                self.best_top_trim = self.best_top_trim.max(top_trim);
+            }
+            (0, 0..(amount + top_trim).clamp(0, height))
+        };
+        if let Some(mask) = &mask {
+            self.take_in(&frame, top, Some(mask), fresh);
+            self.long.ended(&frame, top, Some(mask));
+        }
+        self.axis_locked = true;
+        self.pending_edge = Edge::None;
+        if edge != Edge::None {
+            self.growth_edge = edge;
+        }
+        self.remember(frame, cols, mask);
+        self.last_offset = offset;
+        self.stats.frame_count += 1;
+        self.stats.total_height = self.long.height();
+        self.stats.last_append = delta;
+        Ok(StitchResult {
+            status: Status::Appended,
+            added: delta,
+            edge,
+            position: self.anchor,
+            frame_length: height,
+        })
+    }
+
+    /// 【长图拼接】【固定背景落位】按位移 offset 与最小步长 min_append 整行拼接或更新锚点，保留原始背景行并返回 StitchResult
+    fn place_over_backdrop(
+        &mut self,
+        frame: Image,
+        cols: Signature,
+        offset: i32,
+        min_append: i32,
+    ) -> Result<StitchResult, ImageError> {
+        let height = frame.height();
+        let position = self.anchor + offset;
+        let (amount, edge) = overhang(position, height, self.long.height());
+        if amount < min_append && offset != 0 {
+            // A verified small move can reveal the wallpaper before a fast
+            // flick covers it. Preserve that evidence when batching growth.
+            self.fixed_backdrop = true;
+        }
+        if amount >= min_append {
+            if self.pending_edge != Edge::None && edge != self.pending_edge {
+                self.pending_edge = Edge::None;
+                return Ok(StitchResult::default());
+            }
+            // The backdrop is already visible in the pixels. Keep whole observed
+            // rows so cell voting cannot combine wallpaper from different viewports.
+            let placement = Placement {
+                position,
+                offset,
+                confidence: 0.0,
+                line: None,
+            };
+            let overlap = height - offset.abs();
+            let bar = self
+                .last_frame
+                .as_ref()
+                .map_or(0, |last| backdrop::edge_trim(last, &frame, edge, overlap));
+            // Place the seam inside the overlap so the new viewport can replace
+            // browser status text, shadows and other chrome at the old edge.
+            let trim = bar.max((overlap / 4).min(height / 8));
+            let trim = if edge == Edge::Start {
+                (trim, 0)
+            } else {
+                (0, trim)
+            };
+            let result = self.commit_growth(frame, cols, placement, trim, None)?;
+            self.fixed_backdrop = true;
+            return Ok(result);
+        }
+        if amount == 0 {
+            self.pending_edge = Edge::None;
+            if offset != 0 {
+                self.anchor = position;
+                self.last_offset = offset;
+                self.remember(frame, cols, None);
+            }
+        } else {
+            self.pending_edge = edge;
+        }
+        Ok(StitchResult {
+            status: Status::NoProgress,
+            position,
+            frame_length: height,
+            edge: if amount > 0 { edge } else { Edge::None },
+            ..StitchResult::default()
+        })
+    }
+
     /// 【长图拼接】【核心推送流程】执行转置、签名计算、相邻对齐、恢复重访、浮层验证与最终像素提交，返回 StitchResult
     fn push_inner(&mut self, raw: Image) -> Result<StitchResult, ImageError> {
         // 1. 统一坐标系并计算行签名，检测画面静止以放宽末尾补齐阈值
@@ -352,7 +481,7 @@ impl Stitcher {
         }
         let height = frame.height();
         let full = self.long.height();
-        if cols == self.last_cols {
+        if cols == self.last_cols && self.last_frame.as_ref() == Some(&frame) {
             self.pending_edge = Edge::None;
             return Ok(StitchResult {
                 status: Status::NoProgress,
@@ -360,6 +489,28 @@ impl Stitcher {
                 frame_length: height,
                 ..StitchResult::default()
             });
+        }
+        // Galleries can briefly cover most of the wallpaper. Once foreground
+        // motion confirmed a backdrop, keep matching and composing whole rows.
+        if let Some(last) = self.last_frame.as_ref()
+            && last.height() == height
+            && (self.fixed_backdrop || backdrop::present(last, &frame))
+        {
+            match backdrop::align(
+                last,
+                &frame,
+                self.config.min_overlap,
+                self.config.accept_diff,
+            ) {
+                backdrop::Alignment::Offset(offset) => {
+                    return self.place_over_backdrop(frame, cols, offset, min_append);
+                }
+                backdrop::Alignment::Rejected => return Ok(StitchResult::default()),
+                backdrop::Alignment::InsufficientEvidence => {}
+            }
+        }
+        if self.fixed_backdrop {
+            return Ok(StitchResult::default());
         }
         // 2. 更新运动权重与跳过掩码，在相邻帧间寻找最优位移并剔除浮层干扰
         self.motion.observe(&self.last_cols, &cols);
@@ -518,40 +669,7 @@ impl Stitcher {
             if !self.agrees(&frame, placement.position, mask.as_ref(), 0..0) {
                 return Ok(self.look_everywhere(frame, cols).unwrap_or_default());
             }
-            let (top, fresh) = if edge == Edge::End {
-                self.long
-                    .append(&frame, &cols, amount, bottom_trim, mask.as_ref())?;
-                self.anchor = placement.position;
-                self.best_bottom_trim = self.best_bottom_trim.max(bottom_trim);
-                let end = self.long.height();
-                (end - height, end - amount.clamp(0, height)..end)
-            } else {
-                top_trim = top_trim.clamp(0, (height - amount).min(full - 1).max(0));
-                self.long
-                    .prepend(&frame, &cols, amount + top_trim, top_trim, mask.as_ref())?;
-                self.anchor = placement.position + amount;
-                self.best_top_trim = self.best_top_trim.max(top_trim);
-                (0, 0..(amount + top_trim).clamp(0, height))
-            };
-            self.take_in(&frame, top, mask.as_ref(), fresh);
-            self.long.ended(&frame, top, mask.as_ref());
-            self.axis_locked = true;
-            self.pending_edge = Edge::None;
-            if edge != Edge::None {
-                self.growth_edge = edge;
-            }
-            self.remember(frame, cols, mask);
-            self.last_offset = placement.offset;
-            self.stats.frame_count += 1;
-            self.stats.total_height = self.long.height();
-            self.stats.last_append = delta;
-            return Ok(StitchResult {
-                status: Status::Appended,
-                added: delta,
-                edge,
-                position: self.anchor,
-                frame_length: height,
-            });
+            return self.commit_growth(frame, cols, placement, (top_trim, bottom_trim), mask);
         }
         // 5. 处理无增长重访或未达最小追加阈值的微动缓冲
         if amount == 0 {

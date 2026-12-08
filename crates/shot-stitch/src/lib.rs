@@ -4,6 +4,7 @@
 
 mod adjacent;
 mod algorithm;
+mod backdrop;
 mod comparison;
 pub mod fixed_regions;
 mod image_view;
