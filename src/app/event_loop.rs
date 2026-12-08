@@ -529,6 +529,20 @@ pub(super) fn tick_panels(editor_state: &mut EditorState, dirty_mask: &mut u32) 
     let toast_place = {
         let idx = editor_state.input.pointer.monitor_idx;
         let placement = &editor_state.placements[idx];
+        let scene = panels::avoidance::collect(
+            editor_state,
+            idx,
+            panels::avoidance::CollectOptions {
+                include_pointer: true,
+                pointer_radius: 18.0,
+                ..panels::avoidance::CollectOptions::ui_and_annotations()
+            },
+        );
+        let mut avoid = scene.annotations;
+        avoid.extend(scene.ui_panels);
+        if let Some(pointer) = scene.pointer {
+            avoid.push(pointer);
+        }
         crate::ui::toast::ToastPlace {
             monitor_idx: idx,
             size: (placement.size.0 as f32, placement.size.1 as f32),
@@ -537,6 +551,7 @@ pub(super) fn tick_panels(editor_state: &mut EditorState, dirty_mask: &mut u32) 
                 .zone
                 .as_ref()
                 .and_then(|zone| global_selection_to_local(zone, placement)),
+            avoid,
         }
     };
     editor_state

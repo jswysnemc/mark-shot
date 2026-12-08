@@ -111,14 +111,40 @@ pub fn toggle(state: &mut EditorState, kind: Kind, dirty: &mut u32) {
         .len();
         layout = Layout::new(kind, 0, width, lines as f32 * 15.0, bounds);
     }
-    state.external_panel = ExternalPanel::open(
-        kind,
-        actions,
-        message,
-        layout,
-        layout.position(anchor, bounds),
+    let screen = tiny_skia::Rect::from_xywh(0.0, 0.0, bounds.0, bounds.1).unwrap_or(anchor);
+    let scene = super::panels::avoidance::collect(
+        state,
         monitor,
+        super::panels::avoidance::CollectOptions {
+            exclude_toolbar: false,
+            exclude_action_toolbar: false,
+            exclude_settings: false,
+            exclude_selection_size: true,
+            exclude_popovers: true,
+            exclude_translation: true,
+            include_pointer: false,
+            pointer_radius: 0.0,
+        },
     );
+    let prefer_vertical = anchor.width() > anchor.height();
+    let candidates = super::panels::avoidance::anchored_sides(
+        anchor,
+        anchor.right() - layout.size.0,
+        layout.size,
+        8.0,
+        screen,
+        8.0,
+        scene.selection,
+        prefer_vertical,
+    );
+    let fallback = layout.position(anchor, bounds);
+    let position = super::panels::avoidance::best_candidate(
+        candidates,
+        &scene,
+        super::panels::avoidance::Weights::default(),
+    )
+    .map_or(fallback, |rect| (rect.left(), rect.top()));
+    state.external_panel = ExternalPanel::open(kind, actions, message, layout, position, monitor);
     damage(state, dirty);
 }
 

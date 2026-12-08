@@ -44,7 +44,7 @@ mod instant;
 mod layers;
 pub(crate) mod multi_capture;
 mod ocr;
-mod panels;
+pub(crate) mod panels;
 pub(crate) mod selection_history;
 
 mod pointer_history;

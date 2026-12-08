@@ -2,7 +2,6 @@
 
 use crate::editor::EditorState;
 use crate::features::wheel_preview::model::Sample;
-use crate::ui::panel::UiPanel;
 use std::time::{Duration, Instant};
 use tiny_skia::Rect;
 
@@ -94,34 +93,18 @@ fn sample_rect(state: &mut EditorState, text: &str, sample: Sample) -> Rect {
     let size = state.placements[monitor].size;
     let metrics = crate::fonts::ruler::measure(text, 13.0);
     let mut obstacles = Vec::new();
+    let scene = crate::app::panels::avoidance::collect(
+        state,
+        monitor,
+        crate::app::panels::avoidance::CollectOptions::ui_and_annotations(),
+    );
     if !state.ui_hidden {
-        for (owner, rect) in [
-            (state.toolbar.monitor_idx, state.toolbar.rect()),
-            (
-                state.action_toolbar.monitor_idx,
-                state.action_toolbar.rect(),
-            ),
-            (
-                state.settings_panel.monitor_idx,
-                state.settings_panel.rect(),
-            ),
-            (state.color_popover.monitor_idx, state.color_popover.rect()),
-            (
-                state.marker_popover.monitor_idx,
-                state.marker_popover.rect(),
-            ),
-            (state.ruler_popover.monitor_idx, state.ruler_popover.rect()),
-            (
-                state.number_popover.monitor_idx,
-                state.number_popover.rect(),
-            ),
-        ] {
-            if owner == monitor
-                && let Some(rect) = rect
-            {
-                obstacles.push(rect);
-            }
-        }
+        obstacles.extend(scene.ui_panels);
+    }
+    if let Some(active) = scene.active_annotation {
+        obstacles.push(active);
+    } else {
+        obstacles.extend(scene.annotations);
     }
     state
         .navigation

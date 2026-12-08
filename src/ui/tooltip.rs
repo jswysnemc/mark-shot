@@ -5,7 +5,9 @@ mod layout;
 mod state;
 
 pub(crate) use draw::draw;
+#[cfg(test)]
 pub(crate) use layout::place;
+pub(crate) use layout::place_avoiding;
 pub use state::State;
 pub(crate) use state::{Target, View};
 

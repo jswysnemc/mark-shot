@@ -29,25 +29,43 @@ pub(in crate::app) fn open(state: &mut EditorState, dirty: &mut u32) {
         close(state, dirty);
         return;
     }
-    let Some(panel) = &mut state.selection_size.panel else {
-        return;
+    let (monitor, anchor) = {
+        let Some(panel) = &mut state.selection_size.panel else {
+            return;
+        };
+        let Some(bounds) = panel.rect else { return };
+        for field in &mut panel.fields {
+            field.cancel();
+        }
+        let anchor = Rect::from_xywh(
+            bounds.left() + panel.layout.ratio.left(),
+            bounds.top() + panel.layout.ratio.top(),
+            panel.layout.ratio.width(),
+            panel.layout.ratio.height(),
+        )
+        .unwrap();
+        (panel.monitor, anchor)
     };
-    let Some(bounds) = panel.rect else { return };
-    for field in &mut panel.fields {
-        field.cancel();
-    }
-    let monitor = panel.monitor;
-    let anchor = Rect::from_xywh(
-        bounds.left() + panel.layout.ratio.left(),
-        bounds.top() + panel.layout.ratio.top(),
-        panel.layout.ratio.width(),
-        panel.layout.ratio.height(),
-    )
-    .unwrap();
-    let rect = placement::popup(
+    let scene = crate::app::panels::avoidance::collect(
+        state,
+        monitor,
+        crate::app::panels::avoidance::CollectOptions {
+            exclude_selection_size: true,
+            ..crate::app::panels::avoidance::CollectOptions::ui_and_annotations()
+        },
+    );
+    let obstacles = scene
+        .annotations
+        .iter()
+        .copied()
+        .chain(scene.ui_panels.iter().copied())
+        .collect::<Vec<_>>();
+    let rect = placement::popup_avoiding(
         anchor,
         POPUP_SIZE,
         state.placements[monitor].rect().unwrap(),
+        scene.selection,
+        &obstacles,
     );
     let id = state.next_menu_id;
     state.next_menu_id = state.next_menu_id.wrapping_add(1).max(1);

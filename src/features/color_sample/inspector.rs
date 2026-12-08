@@ -95,13 +95,58 @@ pub fn open(state: &mut EditorState, dirty: &mut u32) {
     let monitor = state.input.pointer.monitor_idx;
     let size = state.placements[monitor].size;
     close(state, dirty);
-    let rect = if let Some(anchor) = crate::ui::panel::UiPanel::rect(&state.settings_panel)
-        .filter(|_| state.settings_panel.monitor_idx == monitor)
+    let screen = Rect::from_xywh(0.0, 0.0, size.0.max(1) as f32, size.1.max(1) as f32).unwrap();
+    let scene = crate::app::panels::avoidance::collect(
+        state,
+        monitor,
+        crate::app::panels::avoidance::CollectOptions {
+            exclude_toolbar: false,
+            exclude_action_toolbar: false,
+            exclude_settings: false,
+            exclude_selection_size: true,
+            exclude_popovers: true,
+            exclude_translation: true,
+            include_pointer: true,
+            pointer_radius: 16.0,
+        },
+    );
+    let (fallback, anchor, gap, prefer_vertical) = if let Some(anchor) =
+        crate::ui::panel::UiPanel::rect(&state.settings_panel)
+            .filter(|_| state.settings_panel.monitor_idx == monitor)
     {
-        layout::dropdown_rect(size, anchor)
+        (layout::dropdown_rect(size, anchor), anchor, 5.0, true)
     } else {
-        layout::panel_rect(size, state.input.pointer.local)
+        let pointer_anchor = Rect::from_xywh(
+            state.input.pointer.local.0 as f32 - 12.0,
+            state.input.pointer.local.1 as f32 - 12.0,
+            24.0,
+            24.0,
+        )
+        .unwrap_or(screen);
+        (
+            layout::panel_rect(size, state.input.pointer.local),
+            pointer_anchor,
+            8.0,
+            false,
+        )
     };
+    let mut candidates = crate::app::panels::avoidance::anchored_sides(
+        anchor,
+        anchor.left(),
+        (fallback.width(), fallback.height()),
+        gap,
+        screen,
+        8.0,
+        scene.selection,
+        prefer_vertical,
+    );
+    candidates.push(fallback);
+    let rect = crate::app::panels::avoidance::best_candidate(
+        candidates,
+        &scene,
+        crate::app::panels::avoidance::Weights::default(),
+    )
+    .unwrap_or(fallback);
     state.color_inspector.panel = Some((monitor, rect));
     state
         .color_inspector

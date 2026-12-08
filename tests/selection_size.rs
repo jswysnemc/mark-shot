@@ -149,30 +149,65 @@ fn linked_and_exact_sizes_match_production_geometry() {
     }
 }
 
-/// 【选区尺寸测试】【面板避让】对照十二个原版窗口位置与隐藏样本，不容许几何误差
+/// 【选区尺寸测试】【外侧避让】验证左上角、右上角与普通选区均优先选区外侧，仅全屏无外侧空间时回退内侧并避开软障碍
 #[test]
-fn hud_placement_matches_production_layout() {
-    let reference = reference();
-    for sample in reference["placements"].as_array().unwrap() {
-        let dimensions = size(&sample["size"]);
-        let obstacles = sample["obstacles"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(window_rect)
-            .collect::<Vec<_>>();
-        let expected = (!sample["result"].is_null()).then(|| window_rect(&sample["result"]));
-        assert_eq!(
-            placement::hud(
-                window_rect(&sample["selection"]),
-                (dimensions.0 as f32, dimensions.1 as f32),
-                window_rect(&sample["bounds"]),
-                &obstacles,
-            ),
-            expected,
-            "{sample}"
-        );
-    }
+fn hud_placement_prefers_outside_and_avoids_obstacles() {
+    let bounds = tiny_skia::Rect::from_xywh(0.0, 0.0, 800.0, 600.0).unwrap();
+    let hud_size = (262.0, 26.0);
+
+    // 1. 【选区尺寸测试】【常规位置】上方空间充足时保持选区左上外侧
+    let middle = tiny_skia::Rect::from_xywh(100.0, 100.0, 400.0, 200.0).unwrap();
+    assert_eq!(
+        placement::hud(middle, hud_size, bounds, &[]),
+        Some(tiny_skia::Rect::from_xywh(100.0, 68.0, 262.0, 26.0).unwrap())
+    );
+
+    // 2. 【选区尺寸测试】【左上角框选】顶部贴边时不得进入选区内部，应移至选区下方或右侧外侧
+    let top_left = tiny_skia::Rect::from_xywh(0.0, 0.0, 300.0, 200.0).unwrap();
+    let placed_tl = placement::hud(top_left, hud_size, bounds, &[]).unwrap();
+    assert!(
+        placed_tl.intersect(&top_left).is_none(),
+        "top-left selection HUD must stay outside selection, got {placed_tl:?}"
+    );
+    // 下方被工具栏阻挡时自动切换至右侧外侧
+    let toolbar_below = tiny_skia::Rect::from_xywh(0.0, 204.0, 420.0, 44.0).unwrap();
+    let placed_right = placement::hud(top_left, hud_size, bounds, &[toolbar_below]).unwrap();
+    assert!(
+        placed_right.intersect(&top_left).is_none()
+            && placed_right.intersect(&toolbar_below).is_none(),
+        "HUD should move to right outside when bottom is blocked by toolbar, got {placed_right:?}"
+    );
+
+    // 3. 【选区尺寸测试】【右上角小选区】顶部空间不足时仍保持在选区外侧，不遮盖小选区自身
+    let top_right = tiny_skia::Rect::from_xywh(760.0, 20.0, 30.0, 40.0).unwrap();
+    let placed_tr = placement::hud(top_right, hud_size, bounds, &[]).unwrap();
+    assert!(
+        placed_tr.intersect(&top_right).is_none(),
+        "top-right tiny selection HUD must stay outside selection, got {placed_tr:?}"
+    );
+
+    // 4. 【选区尺寸测试】【全屏内侧避让】满屏无外侧空间时，左上存在标注或指针时自动移至其余空闲内角
+    let fullscreen = tiny_skia::Rect::from_xywh(0.0, 0.0, 800.0, 600.0).unwrap();
+    assert_eq!(
+        placement::hud(fullscreen, hud_size, bounds, &[]),
+        Some(tiny_skia::Rect::from_xywh(6.0, 6.0, 262.0, 26.0).unwrap())
+    );
+    let annotation_tl = tiny_skia::Rect::from_xywh(0.0, 0.0, 300.0, 80.0).unwrap();
+    let placed_fs =
+        placement::hud_avoiding(fullscreen, hud_size, bounds, &[], &[annotation_tl]).unwrap();
+    assert!(
+        placed_fs.intersect(&annotation_tl).is_none(),
+        "fullscreen HUD must avoid top-left annotation, got {placed_fs:?}"
+    );
+
+    // 5. 【选区尺寸测试】【比例弹层】尺寸栏位于选区上方时比例列表向上展开，避免覆盖选区顶部
+    let hud_above = tiny_skia::Rect::from_xywh(200.0, 220.0, 72.0, 26.0).unwrap();
+    let sel_below = tiny_skia::Rect::from_xywh(100.0, 252.0, 400.0, 200.0).unwrap();
+    let popup = placement::popup_avoiding(hud_above, (128.0, 164.0), bounds, Some(sel_below), &[]);
+    assert!(
+        popup.intersect(&sel_below).is_none(),
+        "ratio popup above selection should open upward away from selection, got {popup:?}"
+    );
 }
 
 /// 【选区尺寸测试】【整数字段验证】对照八十七个实际 Qt 验证状态，通用原生字段规则接受相同中间值

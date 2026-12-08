@@ -49,7 +49,43 @@ pub fn update_color_popover(editor_state: &mut EditorState, dirty_mask: &mut u32
                 break;
             }
         }
-        let position = color_popover::layout::position(anchor, properties, size, bounds);
+        let screen = tiny_skia::Rect::from_xywh(0.0, 0.0, bounds.0 as f32, bounds.1 as f32)
+            .unwrap_or(properties);
+        let scene = super::avoidance::collect(
+            editor_state,
+            monitor,
+            super::avoidance::CollectOptions {
+                exclude_toolbar: false,
+                exclude_action_toolbar: false,
+                exclude_settings: false,
+                exclude_selection_size: true,
+                exclude_popovers: true,
+                exclude_translation: true,
+                include_pointer: false,
+                pointer_radius: 0.0,
+            },
+        );
+        let align_x = anchor.0.round() - (size.0 / 2.0).floor();
+        let mut candidates = super::avoidance::anchored_sides(
+            properties,
+            align_x,
+            size,
+            8.0,
+            screen,
+            8.0,
+            scene.selection,
+            true,
+        );
+        let fallback = color_popover::layout::position(anchor, properties, size, bounds);
+        if let Some(rect) = tiny_skia::Rect::from_xywh(fallback.0, fallback.1, size.0, size.1) {
+            candidates.push(rect);
+        }
+        let position = super::avoidance::best_candidate(
+            candidates,
+            &scene,
+            super::avoidance::Weights::default(),
+        )
+        .map_or(fallback, |rect| (rect.left(), rect.top()));
         editor_state.color_popover.size = size;
         editor_state.color_popover.position = position;
         editor_state.color_popover.render_pos = position;

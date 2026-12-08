@@ -346,45 +346,52 @@ impl HoverablePanel for SettingsPanel {
 
 // ── Placement ─────────────────────────────────────────
 
+/// 【属性面板】【智能定位】围绕主工具栏按远离选区与避开标注的原则计算最佳本地坐标与显示器索引
 pub fn compute_settings_placement(editor_state: &EditorState) -> ((f32, f32), usize) {
     if let Some(position) = super::docking::position(editor_state) {
         return position;
     }
+    use crate::app::panels::avoidance::{self, CollectOptions, Weights};
     let tb = &editor_state.toolbar;
+    let monitor = tb.monitor_idx;
     let (panel_w, panel_h) = editor_state.settings_panel.size;
-    let bounds = editor_state.placements[tb.monitor_idx].size;
+    let bounds = editor_state.placements[monitor].size;
+    let screen = Rect::from_xywh(0.0, 0.0, bounds.0 as f32, bounds.1 as f32).unwrap();
     let margin = 8.0;
     let (render_x, render_y) = tb.render_pos;
-    let (x, y) = if tb.orientation == crate::ui::toolbar::Orientation::Vertical {
-        let right = render_x + tb.size.0 + 9.0;
-        (
-            if right + panel_w <= bounds.0 as f32 - margin {
-                right
-            } else {
-                render_x - panel_w - 10.0
-            },
-            render_y,
-        )
+    let anchor = Rect::from_xywh(render_x, render_y, tb.size.0.max(1.0), tb.size.1.max(1.0))
+        .unwrap_or(screen);
+    let scene = avoidance::collect(
+        editor_state,
+        monitor,
+        CollectOptions {
+            exclude_toolbar: false,
+            exclude_action_toolbar: false,
+            exclude_settings: true,
+            exclude_selection_size: true,
+            exclude_popovers: true,
+            exclude_translation: true,
+            include_pointer: false,
+            pointer_radius: 0.0,
+        },
+    );
+    let align_x = if render_x + panel_w > bounds.0 as f32 - margin {
+        render_x + tb.size.0 - 1.0 - panel_w
     } else {
-        let below = render_y + tb.size.1 + 9.0;
-        (
-            if render_x + panel_w > bounds.0 as f32 - margin {
-                render_x + tb.size.0 - 1.0 - panel_w
-            } else {
-                render_x
-            },
-            if below + panel_h <= bounds.1 as f32 - margin {
-                below
-            } else {
-                render_y - panel_h - 10.0
-            },
-        )
+        render_x
     };
-    (
-        (
-            x.clamp(margin, (bounds.0 as f32 - panel_w - margin).max(margin)),
-            y.clamp(margin, (bounds.1 as f32 - panel_h - margin).max(margin)),
-        ),
-        tb.monitor_idx,
-    )
+    let vertical = tb.orientation == crate::ui::toolbar::Orientation::Vertical;
+    let candidates = avoidance::anchored_sides(
+        anchor,
+        align_x,
+        (panel_w, panel_h),
+        9.0,
+        screen,
+        margin,
+        scene.selection,
+        !vertical,
+    );
+    let chosen = avoidance::best_candidate(candidates, &scene, Weights::default());
+    let position = chosen.map_or((margin, margin), |rect| (rect.left(), rect.top()));
+    (position, monitor)
 }

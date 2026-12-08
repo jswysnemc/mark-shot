@@ -80,18 +80,7 @@ pub fn update_toolbar(state: &mut EditorState, dirty: &mut u32) {
                 let rect = selection.unwrap_or_else(|| {
                     Rect::from_xywh(0.0, 0.0, bounds.0 as f32, bounds.1 as f32).unwrap()
                 });
-                let x = (rect.left() + rect.width() / 2.0 - state.toolbar.size.0 / 2.0)
-                    .clamp(8.0, (bounds.0 as f32 - state.toolbar.size.0 - 8.0).max(8.0));
-                let below = rect.bottom() + 8.0;
-                let y = if below + state.toolbar.size.1 <= bounds.1 as f32 - 8.0 {
-                    below
-                } else {
-                    rect.top() - state.toolbar.size.1 - 8.0
-                };
-                (
-                    x,
-                    y.clamp(8.0, (bounds.1 as f32 - state.toolbar.size.1 - 8.0).max(8.0)),
-                )
+                main_position(state, monitor, rect, state.toolbar.size, bounds)
             })
     };
     place(&mut state.toolbar, monitor, main_position, bounds, hidden);
@@ -103,10 +92,12 @@ pub fn update_toolbar(state: &mut EditorState, dirty: &mut u32) {
                 Rect::from_xywh(0.0, 0.0, bounds.0 as f32, bounds.1 as f32).unwrap()
             });
             side_position(
+                state,
+                side_monitor,
                 rect,
                 state.toolbar.rect(),
                 state.action_toolbar.size,
-                (bounds.0 as f32, bounds.1 as f32),
+                (side_bounds.0 as f32, side_bounds.1 as f32),
             )
         });
     place(
@@ -312,17 +303,118 @@ fn place(
     toolbar.opacity = if hidden { 0.0 } else { 1.0 };
 }
 
-/// 【截图工具栏】【副栏避让】按 selection、main、size 和 bounds 返回原版右侧优先的安全位置
+/// 【截图工具栏】【主栏避让】按 selection 与场景标注优先选择选区下、上、右、左外侧，无外侧空间时在内部避开标注
+fn main_position(
+    state: &EditorState,
+    monitor: usize,
+    selection: Rect,
+    size: (f32, f32),
+    bounds: (i32, i32),
+) -> (f32, f32) {
+    use super::avoidance::{self, CollectOptions, Weights};
+    let screen = Rect::from_xywh(0.0, 0.0, bounds.0 as f32, bounds.1 as f32).unwrap();
+    let scene = avoidance::collect(
+        state,
+        monitor,
+        CollectOptions {
+            exclude_toolbar: true,
+            exclude_action_toolbar: true,
+            exclude_settings: true,
+            exclude_selection_size: true,
+            exclude_popovers: true,
+            exclude_translation: true,
+            include_pointer: false,
+            pointer_radius: 0.0,
+        },
+    );
+    let clamp = |x: f32, y: f32| {
+        Rect::from_xywh(
+            x.clamp(8.0, (bounds.0 as f32 - size.0 - 8.0).max(8.0)),
+            y.clamp(8.0, (bounds.1 as f32 - size.1 - 8.0).max(8.0)),
+            size.0.max(1.0),
+            size.1.max(1.0),
+        )
+    };
+    let center_x = selection.left() + selection.width() / 2.0 - size.0 / 2.0;
+    let center_y = selection.top() + selection.height() / 2.0 - size.1 / 2.0;
+    let below_y = selection.bottom() + 8.0;
+    let above_y = selection.top() - size.1 - 8.0;
+    let right_x = selection.right() + 8.0;
+    let left_x = selection.left() - size.0 - 8.0;
+
+    // 1. 【截图工具栏】【外侧优先】优先选区下方与上方，纵贯全屏时扩展至选区右侧与左侧外侧
+    let mut candidates = Vec::new();
+    for (x, y) in [
+        (center_x, below_y),
+        (center_x, above_y),
+        (selection.left(), below_y),
+        (selection.right() - size.0, below_y),
+        (selection.left(), above_y),
+        (selection.right() - size.0, above_y),
+        (right_x, center_y),
+        (right_x, selection.top()),
+        (right_x, selection.bottom() - size.1),
+        (left_x, center_y),
+        (left_x, selection.top()),
+        (left_x, selection.bottom() - size.1),
+    ] {
+        if let Some(raw) = Rect::from_xywh(x, y, size.0.max(1.0), size.1.max(1.0)) {
+            let clamped = avoidance::clamp_rect(raw, screen, 8.0);
+            if clamped.intersect(&selection).is_none() {
+                candidates.push(clamped);
+            }
+        }
+    }
+    // 2. 【截图工具栏】【内部回退】无外侧空间时依次评估顶部与底部等内缘位置，尽量避开标注与文字编辑框
+    for (x, y) in [
+        (center_x, 8.0),
+        (center_x, bounds.1 as f32 - size.1 - 8.0),
+        (8.0, 8.0),
+        (bounds.0 as f32 - size.0 - 8.0, 8.0),
+        (8.0, bounds.1 as f32 - size.1 - 8.0),
+        (
+            bounds.0 as f32 - size.0 - 8.0,
+            bounds.1 as f32 - size.1 - 8.0,
+        ),
+    ] {
+        if let Some(rect) = clamp(x, y) {
+            candidates.push(rect);
+        }
+    }
+    let chosen = avoidance::best_candidate(candidates, &scene, Weights::default());
+    chosen.map_or((8.0, 8.0), |rect| (rect.left(), rect.top()))
+}
+
+/// 【截图工具栏】【副栏避让】按 selection、main、size 和 bounds 返回右/左/主栏旁/上下外侧优先且避开标注的位置
 fn side_position(
+    state: &EditorState,
+    monitor: usize,
     selection: Rect,
     main: Option<Rect>,
     size: (f32, f32),
     bounds: (f32, f32),
 ) -> (f32, f32) {
+    use super::avoidance::{self, CollectOptions, Weights};
+    let screen = Rect::from_xywh(0.0, 0.0, bounds.0, bounds.1).unwrap();
+    let scene = avoidance::collect(
+        state,
+        monitor,
+        CollectOptions {
+            exclude_toolbar: false,
+            exclude_action_toolbar: true,
+            exclude_settings: true,
+            exclude_selection_size: true,
+            exclude_popovers: true,
+            exclude_translation: true,
+            include_pointer: false,
+            pointer_radius: 0.0,
+        },
+    );
     let clamp = |x: f32, y: f32| {
-        (
-            x.clamp(8.0, (bounds.0 - size.0 - 8.0).max(8.0)),
-            y.clamp(8.0, (bounds.1 - size.1 - 8.0).max(8.0)),
+        avoidance::clamp_rect(
+            Rect::from_xywh(x, y, size.0.max(1.0), size.1.max(1.0)).unwrap(),
+            screen,
+            8.0,
         )
     };
     let center_y = selection.top() + selection.height() / 2.0 - size.1 / 2.0;
@@ -336,13 +428,16 @@ fn side_position(
             clamp(main.left() - size.0 - 8.0, main.top()),
         ]);
     }
-    candidates
-        .iter()
-        .copied()
-        .find(|&(x, y)| {
-            let rect = Rect::from_xywh(x - 4.0, y - 4.0, size.0 + 8.0, size.1 + 8.0).unwrap();
-            !crate::utils::rects_overlap(&rect, &selection)
-                && main.is_none_or(|main| !crate::utils::rects_overlap(&rect, &main))
-        })
-        .unwrap_or(candidates[0])
+    candidates.extend([
+        clamp(selection.right() - size.0, selection.bottom() + 8.0),
+        clamp(selection.left(), selection.bottom() + 8.0),
+        clamp(selection.right() - size.0, selection.top() - size.1 - 8.0),
+        clamp(selection.left(), selection.top() - size.1 - 8.0),
+        clamp(bounds.0 - size.0 - 8.0, 8.0),
+        clamp(bounds.0 - size.0 - 8.0, bounds.1 - size.1 - 8.0),
+        clamp(8.0, 8.0),
+        clamp(8.0, bounds.1 - size.1 - 8.0),
+    ]);
+    let chosen = avoidance::best_candidate(candidates, &scene, Weights::default());
+    chosen.map_or((8.0, 8.0), |rect| (rect.left(), rect.top()))
 }

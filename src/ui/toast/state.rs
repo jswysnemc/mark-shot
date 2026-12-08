@@ -222,21 +222,83 @@ impl Toast {
             ),
             _ => (place.size.0 / 2.0, place.size.1 / 2.0),
         };
-        let x = (cx - w / 2.0)
-            .max(margin)
-            .min((place.size.0 - w - margin).max(margin));
-        let y = (cy - height / 2.0)
-            .max(margin)
-            .min((place.size.1 - height - margin).max(margin));
-        self.rect = Rect::from_xywh(x.round(), y.round(), w, height);
+        let clamp = |px: f32, py: f32| {
+            let x = px.max(margin).min((place.size.0 - w - margin).max(margin));
+            let y = py
+                .max(margin)
+                .min((place.size.1 - height - margin).max(margin));
+            Rect::from_xywh(x.round(), y.round(), w, height)
+        };
+        let overlap = |a: Rect, b: Rect| {
+            a.intersect(&b).map_or(0.0, |rect| {
+                f64::from(rect.width()) * f64::from(rect.height())
+            })
+        };
+        let primary = clamp(cx - w / 2.0, cy - height / 2.0);
+        if place.avoid.is_empty() {
+            self.rect = primary;
+            return;
+        }
+        // 1. 【覆盖层轻提示】【障碍避让】选区中心存在标注或指针时优先移至选区外侧上/下方与安全边角
+        let mut candidates = Vec::new();
+        if let Some(focus) = place.focus {
+            if let Some(rect) = clamp(
+                focus.left() + (focus.width() - w) / 2.0,
+                focus.top() - height - 10.0,
+            ) {
+                candidates.push(rect);
+            }
+            if let Some(rect) = clamp(
+                focus.left() + (focus.width() - w) / 2.0,
+                focus.bottom() + 10.0,
+            ) {
+                candidates.push(rect);
+            }
+        }
+        if let Some(rect) = primary {
+            candidates.push(rect);
+        }
+        for (px, py) in [
+            ((place.size.0 - w) / 2.0, margin),
+            ((place.size.0 - w) / 2.0, place.size.1 - height - margin),
+            (margin, margin),
+            (place.size.0 - w - margin, margin),
+        ] {
+            if let Some(rect) = clamp(px, py) {
+                candidates.push(rect);
+            }
+        }
+        let mut best = primary;
+        let mut minimum = f64::INFINITY;
+        for candidate in candidates {
+            let avoid_hit = place
+                .avoid
+                .iter()
+                .map(|obstacle| overlap(candidate, *obstacle) * 40.0)
+                .sum::<f64>();
+            let focus_hit = place
+                .focus
+                .map_or(0.0, |focus| overlap(candidate, focus) * 10.0);
+            let cost = avoid_hit + focus_hit;
+            if cost == 0.0 {
+                self.rect = Some(candidate);
+                return;
+            }
+            if cost < minimum {
+                minimum = cost;
+                best = Some(candidate);
+            }
+        }
+        self.rect = best;
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct ToastPlace {
     pub monitor_idx: usize,
     pub size: (f32, f32),
     pub focus: Option<Rect>,
+    pub avoid: Vec<Rect>,
 }
 
 /// Longest step a single tick may advance by, so a stalled frame doesn't

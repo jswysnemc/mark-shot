@@ -122,11 +122,27 @@ pub(crate) fn tick(state: &mut EditorState, now: Instant, dirty: &mut u32) {
     let font = crate::theme::font::label();
     let width = crate::renderer::measure_line_width(&text, font, &mut state.text.font_system);
     let monitor = &state.placements[target.monitor_idx];
-    let Some(rect) = crate::ui::tooltip::place(
+    let scene = super::avoidance::collect(
+        state,
+        target.monitor_idx,
+        super::avoidance::CollectOptions {
+            exclude_toolbar: !target.secondary,
+            exclude_action_toolbar: target.secondary,
+            ..super::avoidance::CollectOptions::ui_and_annotations()
+        },
+    );
+    let obstacles = scene
+        .ui_panels
+        .into_iter()
+        .chain(scene.annotations)
+        .collect::<Vec<_>>();
+    let Some(rect) = crate::ui::tooltip::place_avoiding(
         target,
         width,
         font,
         (monitor.size.0 as f32, monitor.size.1 as f32),
+        scene.selection,
+        &obstacles,
     ) else {
         close(state, dirty);
         return;

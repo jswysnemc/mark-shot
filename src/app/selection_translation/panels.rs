@@ -184,30 +184,20 @@ pub(in crate::app) fn update(state: &mut EditorState, dirty: &mut u32) {
             .canvas_local_rect(session.region.bounds, monitor)
             .and_then(|rect| rect.intersect(&placement.rect()?));
         if let Some(region) = region {
-            let obstacles = [&state.toolbar, &state.action_toolbar]
-                .iter()
-                .filter(|p| p.monitor_idx == monitor)
-                .filter_map(|p| p.rect())
-                .chain(
-                    state
-                        .settings_panel
-                        .rect()
-                        .filter(|_| state.settings_panel.monitor_idx == monitor),
-                )
-                .chain(
-                    state
-                        .selection_size
-                        .panel
-                        .as_ref()
-                        .filter(|panel| panel.monitor == monitor)
-                        .and_then(|panel| panel.rect),
-                )
-                .collect::<Vec<_>>();
-            bar.rect = placement::result(
+            let scene = crate::app::panels::avoidance::collect(
+                state,
+                monitor,
+                crate::app::panels::avoidance::CollectOptions {
+                    exclude_translation: true,
+                    ..crate::app::panels::avoidance::CollectOptions::ui_and_annotations()
+                },
+            );
+            bar.rect = placement::result_avoiding(
                 region,
                 (bar.rect.width(), bar.rect.height()),
                 placement.rect().unwrap(),
-                &obstacles,
+                &scene.ui_panels,
+                &scene.annotations,
             );
             bar.monitor = monitor;
             if let Some(previous) = &state.selection_translation.bar {
@@ -247,12 +237,14 @@ pub(in crate::app) fn update(state: &mut EditorState, dirty: &mut u32) {
         && (state.selection_translation.recognizing || state.selection_translation.task.is_some());
     state.selection_translation.status_pill = if in_progress {
         let monitor = state.input.pointer.monitor_idx;
-        let placement = &state.placements[monitor];
-        let zone = state
-            .selection
-            .zone
-            .and_then(|z| state.canvas_local_rect(z, monitor))
-            .and_then(|r| r.intersect(&placement.rect()?));
+        let bounds = state.placements[monitor].rect();
+        let zone = bounds.and_then(|bounds| {
+            state
+                .selection
+                .zone
+                .and_then(|z| state.canvas_local_rect(z, monitor))
+                .and_then(|r| r.intersect(&bounds))
+        });
         zone.map(|region| {
             let recognizing = state.selection_translation.recognizing;
             let pending = state.selection_translation.pending.clone();
@@ -261,30 +253,35 @@ pub(in crate::app) fn update(state: &mut EditorState, dirty: &mut u32) {
                 .ui_fonts
                 .get_or_insert_with(crate::fonts::ocr_ui::new);
             let mut pill = StatusPill::new(recognizing, pending.as_deref(), fonts);
-            let obstacles = [&state.toolbar, &state.action_toolbar]
-                .iter()
-                .filter(|p| p.monitor_idx == monitor)
-                .filter_map(|p| p.rect())
-                .chain(
-                    state
-                        .settings_panel
-                        .rect()
-                        .filter(|_| state.settings_panel.monitor_idx == monitor),
-                )
-                .chain(
-                    state
-                        .selection_translation
-                        .bar
-                        .as_ref()
-                        .filter(|b| b.monitor == monitor)
-                        .map(|b| b.rect),
-                )
-                .collect::<Vec<_>>();
-            pill.rect = placement::result(
+            let scene = crate::app::panels::avoidance::collect(
+                state,
+                monitor,
+                crate::app::panels::avoidance::CollectOptions {
+                    exclude_translation: true,
+                    include_pointer: true,
+                    pointer_radius: 18.0,
+                    ..crate::app::panels::avoidance::CollectOptions::ui_and_annotations()
+                },
+            );
+            let mut hard = scene.ui_panels;
+            if let Some(bar) = state
+                .selection_translation
+                .bar
+                .as_ref()
+                .filter(|b| b.monitor == monitor)
+            {
+                hard.push(bar.rect);
+            }
+            let mut soft = scene.annotations;
+            if let Some(pointer) = scene.pointer {
+                soft.push(pointer);
+            }
+            pill.rect = placement::result_avoiding(
                 region,
                 (pill.rect.width(), pill.rect.height()),
-                placement.rect().unwrap(),
-                &obstacles,
+                bounds.unwrap(),
+                &hard,
+                &soft,
             );
             pill.monitor = monitor;
             pill

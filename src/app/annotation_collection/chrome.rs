@@ -17,9 +17,11 @@ pub(crate) fn delete_rect(state: &EditorState, monitor: usize) -> Option<Rect> {
     let placement = state.placements.get(monitor)?;
     let local = state.canvas_local_rect(bounds, monitor)?;
     local.intersect(&placement.rect()?)?;
-    Some(chrome::delete_rect(
+    Some(crate::app::annotation_selection::delete_rect_avoiding(
+        state,
+        monitor,
         local,
-        (local.right(), local.top()),
+        chrome::corners(local),
         false,
         (placement.size.0 as f32, placement.size.1 as f32),
     ))

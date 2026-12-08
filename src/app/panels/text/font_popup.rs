@@ -80,9 +80,43 @@ pub fn update(state: &mut EditorState, dirty: &mut u32) {
         .as_ref()
         .map_or(10, |catalog| catalog.families.len());
     let layout = FontLayout::new(rows, bounds);
+    let monitor_idx = state.settings_panel.monitor_idx;
+    let screen = tiny_skia::Rect::from_xywh(0.0, 0.0, bounds.0, bounds.1).unwrap_or(properties);
+    let scene = crate::app::panels::avoidance::collect(
+        state,
+        monitor_idx,
+        crate::app::panels::avoidance::CollectOptions {
+            exclude_toolbar: false,
+            exclude_action_toolbar: false,
+            exclude_settings: false,
+            exclude_selection_size: true,
+            exclude_popovers: true,
+            exclude_translation: true,
+            include_pointer: false,
+            pointer_radius: 0.0,
+        },
+    );
+    let align_x = (button.left() + button.width() / 2.0 - layout.size.0 / 2.0).floor();
+    let candidates = crate::app::panels::avoidance::anchored_sides(
+        properties,
+        align_x,
+        layout.size,
+        7.0,
+        screen,
+        8.0,
+        scene.selection,
+        true,
+    );
+    let fallback = layout.position(properties, button, bounds);
+    let position = crate::app::panels::avoidance::best_candidate(
+        candidates,
+        &scene,
+        crate::app::panels::avoidance::Weights::default(),
+    )
+    .map_or(fallback, |rect| (rect.left(), rect.top()));
     state.font_panel.layout = layout;
-    state.font_panel.render_pos = layout.position(properties, button, bounds);
-    state.font_panel.monitor_idx = state.settings_panel.monitor_idx;
+    state.font_panel.render_pos = position;
+    state.font_panel.monitor_idx = monitor_idx;
     let changed = state.font_panel.dirty;
     sync_panel_rect(
         &mut state.font_panel,

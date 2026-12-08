@@ -66,17 +66,74 @@ fn rect(state: &EditorState, monitor: usize) -> Option<Rect> {
     };
     let visual = Rect::from_points(&corners.map(|(x, y)| tiny_skia::Point::from_xy(x, y)))?;
     let local = state.canvas_local_rect(visual, monitor)?;
-    let corner = corners[1];
-    let corner = state
-        .canvas_transform()
-        .to_screen((f64::from(corner.0), f64::from(corner.1)));
     let offset = placement.offset();
-    Some(chrome::delete_rect(
+    let screen_corners = corners.map(|point| {
+        let mapped = state
+            .canvas_transform()
+            .to_screen((f64::from(point.0), f64::from(point.1)));
+        (mapped.0 as f32 - offset.0, mapped.1 as f32 - offset.1)
+    });
+    Some(delete_rect_avoiding(
+        state,
+        monitor,
         local,
-        (corner.0 as f32 - offset.0, corner.1 as f32 - offset.1),
+        screen_corners,
         radial,
         (placement.size.0 as f32, placement.size.1 as f32),
     ))
+}
+
+/// 【标注选框】【边缘避让删除】默认沿右上外角放置，仅当屏幕边界夹紧后遮挡自身标注或工具栏时翻转其余外角
+pub(crate) fn delete_rect_avoiding(
+    state: &EditorState,
+    monitor: usize,
+    local: Rect,
+    corners: [chrome::Point; 4],
+    radial: bool,
+    size: (f32, f32),
+) -> Rect {
+    use crate::ui::panel::UiPanel;
+    let primary = chrome::delete_rect(local, corners[1], radial, size);
+    let ui_obstacles: Vec<Rect> = [
+        (state.toolbar.monitor_idx, state.toolbar.rect()),
+        (
+            state.action_toolbar.monitor_idx,
+            state.action_toolbar.rect(),
+        ),
+        (
+            state.settings_panel.monitor_idx,
+            state.settings_panel.rect(),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(owner, rect)| (owner == monitor).then_some(rect).flatten())
+    .collect();
+    let score = |candidate: Rect| -> f64 {
+        let self_overlap = crate::app::panels::avoidance::overlap_area(candidate, local) * 100.0;
+        let ui_overlap = ui_obstacles
+            .iter()
+            .map(|rect| crate::app::panels::avoidance::overlap_area(candidate, *rect) * 80.0)
+            .sum::<f64>();
+        self_overlap + ui_overlap
+    };
+    let primary_score = score(primary);
+    if primary_score == 0.0 {
+        return primary;
+    }
+    let mut best = primary;
+    let mut minimum = primary_score;
+    for corner in [corners[2], corners[0], corners[3]] {
+        let candidate = chrome::delete_rect(local, corner, true, size);
+        let cost = score(candidate);
+        if cost == 0.0 {
+            return candidate;
+        }
+        if cost < minimum {
+            minimum = cost;
+            best = candidate;
+        }
+    }
+    best
 }
 
 /// 【标注选框】【位置同步】按 state 的活动输出登记旧新按钮范围，dirty 返回局部重绘，静止按钮不增加绘制

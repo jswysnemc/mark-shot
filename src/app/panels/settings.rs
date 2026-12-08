@@ -394,7 +394,50 @@ pub fn update_settings_panel(editor_state: &mut EditorState, dirty_mask: &mut u3
         && (editor_state.selected_tool != Tool::Recording || editor_state.selection.zone.is_some());
 
     if should_be_visible {
-        let (pos, monitor_idx) = compute_settings_placement(editor_state);
+        let monitor = editor_state.toolbar.monitor_idx;
+        let bounds = editor_state.placements[monitor].size;
+        let locked_under_pointer = old_rect
+            .filter(|_| old_monitor == monitor && editor_state.settings_panel.visible)
+            .filter(|old| {
+                let interacting = editor_state.input.text_property_press.is_some()
+                    || editor_state.settings_panel.is_editing()
+                    || editor_state.settings_panel.arrow_held.is_some()
+                    || editor_state.color_popover.open
+                    || editor_state.font_panel.open
+                    || editor_state.marker_popover.open
+                    || editor_state.ruler_popover.open
+                    || editor_state.number_popover.open
+                    || editor_state.arrow_popover.open
+                    || editor_state.line_popover.open
+                    || editor_state.filter_popover.open
+                    || editor_state.model_popover.open
+                    || (editor_state.input.pointer.monitor_idx == monitor
+                        && crate::ui::selection_size::state::contains(
+                            *old,
+                            editor_state.input.pointer.local,
+                        ));
+                let anchored_to_toolbar = editor_state
+                    .toolbar
+                    .rect()
+                    .filter(|_| editor_state.toolbar.monitor_idx == monitor)
+                    .is_none_or(|tb| {
+                        old.intersect(&tb).is_none()
+                            && old
+                                .outset(16.0, 16.0)
+                                .is_some_and(|near| near.intersect(&tb).is_some())
+                    });
+                interacting && anchored_to_toolbar
+            })
+            .map(|old| {
+                let (w, h) = editor_state.settings_panel.size;
+                (
+                    old.left().clamp(8.0, (bounds.0 as f32 - w - 8.0).max(8.0)),
+                    old.top().clamp(8.0, (bounds.1 as f32 - h - 8.0).max(8.0)),
+                )
+            });
+        let (pos, monitor_idx) = locked_under_pointer
+            .map(|pos| (pos, monitor))
+            .unwrap_or_else(|| compute_settings_placement(editor_state));
         editor_state.settings_panel.position = pos;
         editor_state.settings_panel.render_pos = pos;
         editor_state.settings_panel.monitor_idx = monitor_idx;
@@ -456,78 +499,51 @@ pub fn update_settings_panel(editor_state: &mut EditorState, dirty_mask: &mut u3
     }
 }
 
-/// 【属性面板】【弹层位置】根据 editor_state 与 width、height、offset 计算弹层位置；返回显示器本地坐标和显示器索引
+/// 【属性面板】【弹层位置】根据 editor_state 与 width、height、offset 评估属性栏四侧并避开选区、标注与工具栏；返回显示器本地坐标和显示器索引
 pub fn compute_popover_placement(
     editor_state: &EditorState,
     (width, height): (f32, f32),
     offset: f32,
 ) -> ((f32, f32), usize) {
+    use super::avoidance::{self, CollectOptions, Weights};
     let sp = &editor_state.settings_panel;
-    let tb = &editor_state.toolbar;
     let monitor_idx = sp.monitor_idx;
-
-    let monitor_width = editor_state.placements[monitor_idx].size.0 as f32;
-    let monitor_height = editor_state.placements[monitor_idx].size.1 as f32;
-
-    let sp_bottom = sp.render_pos.1 + sp.size.1;
-    let tb_bottom = tb.render_pos.1 + tb.size.1;
-    let combined_bottom = sp_bottom.max(tb_bottom);
-
-    let mut side_y = combined_bottom - height;
-
-    if side_y < offset {
-        side_y = offset;
-    }
-    if side_y + height > monitor_height - offset {
-        side_y = monitor_height - height - offset;
-    }
-
-    let x_left = sp.render_pos.0 - width - offset;
-    let x_right = sp.render_pos.0 + sp.size.0 + offset;
-
-    let space_left = x_left >= offset;
-    let space_right = x_right + width <= monitor_width - offset;
-
-    if space_left {
-        return ((x_left, side_y), monitor_idx);
-    } else if space_right {
-        return ((x_right, side_y), monitor_idx);
-    }
-
-    let mut final_x = sp.render_pos.0;
-
-    if final_x < offset {
-        final_x = offset;
-    }
-    if final_x + width > monitor_width - offset {
-        final_x = monitor_width - width - offset;
-    }
-
-    let y_below = sp.render_pos.1 + sp.size.1 + offset;
-    let y_above = sp.render_pos.1 - offset - height;
-
-    let space_below = y_below + height <= monitor_height;
-    let space_above = y_above >= 0.0;
-
-    let sp_is_below_tb = sp.render_pos.1 >= tb.render_pos.1;
-
-    let final_y = if sp_is_below_tb {
-        if space_below {
-            y_below
-        } else if space_above {
-            y_above
-        } else {
-            monitor_height - height - offset
-        }
-    } else {
-        if space_above {
-            y_above
-        } else if space_below {
-            y_below
-        } else {
-            offset
-        }
-    };
-
-    ((final_x, final_y), monitor_idx)
+    let bounds = editor_state.placements[monitor_idx].size;
+    let screen = tiny_skia::Rect::from_xywh(0.0, 0.0, bounds.0 as f32, bounds.1 as f32).unwrap();
+    let anchor = sp.rect().unwrap_or_else(|| {
+        tiny_skia::Rect::from_xywh(
+            sp.render_pos.0,
+            sp.render_pos.1,
+            sp.size.0.max(1.0),
+            sp.size.1.max(1.0),
+        )
+        .unwrap()
+    });
+    let scene = avoidance::collect(
+        editor_state,
+        monitor_idx,
+        CollectOptions {
+            exclude_toolbar: false,
+            exclude_action_toolbar: false,
+            exclude_settings: false,
+            exclude_selection_size: true,
+            exclude_popovers: true,
+            exclude_translation: true,
+            include_pointer: false,
+            pointer_radius: 0.0,
+        },
+    );
+    let candidates = avoidance::anchored_sides(
+        anchor,
+        anchor.left(),
+        (width, height),
+        offset,
+        screen,
+        offset.max(8.0),
+        scene.selection,
+        true,
+    );
+    let chosen = avoidance::best_candidate(candidates, &scene, Weights::default());
+    let position = chosen.map_or((offset, offset), |rect| (rect.left(), rect.top()));
+    (position, monitor_idx)
 }
