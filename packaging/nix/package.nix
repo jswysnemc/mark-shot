@@ -51,6 +51,8 @@ rustPlatform.buildRustPackage {
       --replace-fail /bin/sleep ${lib.getExe' coreutils "sleep"}
     substituteInPlace src/backend/window_detection/kde/tests.rs \
       src/backend/wayland/capture/kde/connection_tests.rs \
+      src/backend/wayland/overlay/gnome_pointer.rs \
+      tests/portal_runtime_lifetime.rs \
       --replace-fail '"--session"' '"--config-file=${dbus}/share/dbus-1/session.conf"'
     # 2. 【Nix打包】【字体匹配】固定外部匹配器路径，后台直接启动真实程序时同样能读取系统字体
     substituteInPlace src/fonts/text_faces.rs \
