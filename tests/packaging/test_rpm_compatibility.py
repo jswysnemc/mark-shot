@@ -26,6 +26,16 @@ class RpmCompatibility(unittest.TestCase):
             "libssl.so.3(OPENSSL_3.5.0)(64bit)\nlibcrypto.so.3()(64bit)\nlibm.so.6(GLIBC_2.42)(64bit)\nlibc.so.6(GLIBC_2.2.5)(64bit)"
         )
 
+    def test_rpm_spec_packages_installed_gnome_shell_extension(self):
+        """【RPM兼容性测试】【文件清单】无参数，校验 RPM spec 的 %files 包含 install_linux.py 安装的 GNOME 扩展目录，无返回值"""
+        spec = (
+            Path(__file__).resolve().parents[2] / "packaging/rpm/mark-shot.spec.in"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "%{_datadir}/gnome-shell/extensions/mark-shot-pin@jswysnemc/",
+            spec,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
