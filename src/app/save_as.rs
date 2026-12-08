@@ -67,6 +67,12 @@ pub(super) fn open(
 ) -> AppResult<Option<std::path::PathBuf>> {
     let prepared = snapshot(state).and_then(|snapshot| {
         let path = crate::utils::screenshot_path::planned(state.output.as_deref())?;
+        // 1. 【截图另存为】【目录记忆】显式 --output 优先，未指定时才使用上次另存为目录
+        let path = if state.output.is_some() {
+            path
+        } else {
+            save_as::last_dir::initial(path)
+        };
         Ok((snapshot, path))
     });
     let (snapshot, initial_path) = match prepared {

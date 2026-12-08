@@ -19,7 +19,8 @@ pub fn open(png: &[u8], ocr: bool) -> AppResult {
 
 /// 【贴图】【另存为】以原始 png 打开统一对话框；返回保存、取消或失败结果，不写入重复历史
 pub fn save(png: Vec<u8>, density: f32) -> AppResult {
-    let path = crate::utils::screenshot_path::planned(None)?;
+    let path =
+        crate::features::save_as::last_dir::initial(crate::utils::screenshot_path::planned(None)?);
     let mut snapshot = crate::features::save_as::Snapshot::new(png, density, String::new())?;
     snapshot.record_history = false;
     match crate::features::save_as::run(snapshot, &path)? {

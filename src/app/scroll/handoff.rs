@@ -51,6 +51,11 @@ pub(super) fn save(
     let scale = crate::backend::pin::display_scale(run.scale, None);
     let snapshot = Snapshot::new(png, scale, String::new())?;
     let path = crate::utils::screenshot_path::planned(dir)?;
+    let path = if dir.is_some() {
+        path
+    } else {
+        save_as::last_dir::initial(path)
+    };
     let paused = run.session.paused;
     run.session.set_paused(true);
     overlay.suspend()?;

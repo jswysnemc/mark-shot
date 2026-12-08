@@ -77,3 +77,30 @@ fn linked_targets_are_rejected_without_modifying_external_file() {
     assert!(writer::write_png(&png(), &link).is_err());
     assert_eq!(std::fs::read(&external).unwrap(), b"protected");
 }
+
+/// 【截图另存为测试】【目录记忆】成功保存后记录父目录，读取时返回同一目录
+#[test]
+fn last_dir_round_trips_parent_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join("state/save-as-dir");
+    let target = root.path().join("project/shot.png");
+    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+    super::last_dir::store_to(&state, &target).unwrap();
+    assert_eq!(
+        super::last_dir::load_from(&state).as_deref(),
+        target.parent()
+    );
+}
+
+/// 【截图另存为测试】【目录失效】记忆目录被删除后返回空值且不重建，由调用方回退默认目录
+#[test]
+fn last_dir_ignores_deleted_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join("save-as-dir");
+    let directory = root.path().join("gone");
+    std::fs::create_dir_all(&directory).unwrap();
+    super::last_dir::store_to(&state, &directory.join("a.png")).unwrap();
+    std::fs::remove_dir(&directory).unwrap();
+    assert_eq!(super::last_dir::load_from(&state), None);
+    assert!(!directory.exists());
+}

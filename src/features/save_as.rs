@@ -1,5 +1,6 @@
 //! 【截图另存为】【入口】通过桌面文件选择器门户与安全落盘器保存冻结的最终图像
 
+pub mod last_dir;
 pub(crate) mod portal;
 #[cfg(target_os = "linux")]
 mod runtime;
@@ -22,7 +23,10 @@ pub fn save_bytes(png: &[u8], initial_path: &Path) -> crate::AppResult<Outcome> 
         return Ok(Outcome::Cancelled);
     };
     match writer::write_png(png, &target) {
-        Ok(()) => Ok(Outcome::Saved(target)),
+        Ok(()) => {
+            last_dir::remember(&target);
+            Ok(Outcome::Saved(target))
+        }
         Err(err) => {
             log::error!(
                 "【截图另存为】【门户保存】写入文件失败 path={}: {err}",

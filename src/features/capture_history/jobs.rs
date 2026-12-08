@@ -254,7 +254,7 @@ fn execute(store: &Store, task: Task, cancelled: &AtomicBool) -> Response {
                 .filter(|path| path.is_dir())
                 .or_else(dirs::home_dir)
                 .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-            let initial_path = directory.join(&name);
+            let initial_path = crate::features::save_as::last_dir::initial(directory.join(&name));
             match crate::features::save_as::save_bytes(&png, &initial_path) {
                 Ok(Outcome::Saved(_)) => Ok(()),
                 Ok(Outcome::Cancelled) => return Response::Cancelled,
