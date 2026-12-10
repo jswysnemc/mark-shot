@@ -17,6 +17,7 @@ pub(super) struct Bindings {
     pub active_window: String,
     pub record: String,
     pub stop: String,
+    pub clipboard_pin: String,
 }
 
 /// 【全局快捷键】【取消边界】按 bindings 注册全局热键，reporter 交付结果，cancelled 控制释放，无返回值
@@ -47,7 +48,9 @@ pub(super) async fn run(
                 let record =
                     (!bindings.record.trim().is_empty()).then_some(bindings.record.as_str());
                 let stop = (!bindings.stop.trim().is_empty()).then_some(bindings.stop.as_str());
-                portal::run(&bindings.capture, window, record, stop, &reporter).await
+                let pin = (!bindings.clipboard_pin.trim().is_empty())
+                    .then_some(bindings.clipboard_pin.as_str());
+                portal::run(&bindings.capture, window, record, stop, pin, &reporter).await
             }
         }
     };

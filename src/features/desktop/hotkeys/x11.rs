@@ -156,6 +156,7 @@ pub(super) async fn run(
     let mut main_grab = bind(&display, chord).map_err(|error| error.to_string())?;
     let mut record = bind_optional(&display, "录屏入口", &bindings.record);
     let mut stop = bind_optional(&display, "停止录制", &bindings.stop);
+    let mut clipboard_pin = bind_optional(&display, "剪贴板贴图", &bindings.clipboard_pin);
     let descriptor = display
         .connection
         .as_fd()
@@ -168,6 +169,7 @@ pub(super) async fn run(
     for (active, text) in [
         (record.is_some(), bindings.record.as_str()),
         (stop.is_some(), bindings.stop.as_str()),
+        (clipboard_pin.is_some(), bindings.clipboard_pin.as_str()),
     ] {
         if active {
             status.push_str(" / ");
@@ -197,6 +199,11 @@ pub(super) async fn run(
                         .is_some_and(|(_, grabbed)| grabbed.matches(event.detail, state))
                     {
                         Some(Action::StopRecording)
+                    } else if clipboard_pin
+                        .as_ref()
+                        .is_some_and(|(_, grabbed)| grabbed.matches(event.detail, state))
+                    {
+                        Some(Action::Pin)
                     } else {
                         None
                     };
@@ -235,6 +242,18 @@ pub(super) async fn run(
                                 None
                             }
                         });
+                    clipboard_pin =
+                        clipboard_pin
+                            .take()
+                            .and_then(|(chord, _)| match bind(&display, chord) {
+                                Ok(grabbed) => Some((chord, grabbed)),
+                                Err(error) => {
+                                    log::error!(
+                                        "【X11快捷键】【剪贴板贴图】键盘映射变化后重绑失败: {error}"
+                                    );
+                                    None
+                                }
+                            });
                 }
                 _ => {}
             }

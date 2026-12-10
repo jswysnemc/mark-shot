@@ -47,12 +47,14 @@ fn has_registered_shortcuts(
     require_window: bool,
     require_record: bool,
     require_stop: bool,
+    require_pin: bool,
 ) -> bool {
     let has = |id: &str| shortcuts.iter().any(|shortcut| shortcut.id() == id);
     has("screenshot")
         && (!require_window || has("active-window"))
         && (!require_record || has("record"))
         && (!require_stop || has("stop"))
+        && (!require_pin || has("clipboard-pin"))
 }
 
 /// 【全局快捷键】【绑定完整检查】按 shortcuts 与需求判断所需快捷键是否均已有非空触发描述
@@ -61,6 +63,7 @@ fn has_all_bindings(
     require_window: bool,
     require_record: bool,
     require_stop: bool,
+    require_pin: bool,
 ) -> bool {
     let has = |id: &str| {
         shortcuts.iter().any(|shortcut| {
@@ -71,6 +74,7 @@ fn has_all_bindings(
         && (!require_window || has("active-window"))
         && (!require_record || has("record"))
         && (!require_stop || has("stop"))
+        && (!require_pin || has("clipboard-pin"))
 }
 
 /// 【全局快捷键】【重绑判断】按门户版本、已有登记与需求判断本次会话是否需要重新绑定，返回是否绑定
@@ -80,11 +84,18 @@ fn should_rebind(
     require_window: bool,
     require_record: bool,
     require_stop: bool,
+    require_pin: bool,
 ) -> bool {
     // 【会话激活】ListShortcuts 只回报持久化配置，桌面要靠本次会话的 BindShortcuts 才会激活动作并抓取按键；
     // 门户 v2 对已登记的标识不再弹窗，因此每次都重新绑定；v1（Plasma 6.3 等）每次绑定都会打开系统设置，只在登记缺失时补绑
     version >= 2
-        || !has_registered_shortcuts(shortcuts, require_window, require_record, require_stop)
+        || !has_registered_shortcuts(
+            shortcuts,
+            require_window,
+            require_record,
+            require_stop,
+            require_pin,
+        )
 }
 
 /// 【全局快捷键】【动作路由】按 id 返回截图、录屏或停止动作，忽略其他门户快捷键，不创建界面
@@ -94,6 +105,7 @@ fn action(id: &str) -> Option<Action> {
         "active-window" => Some(Action::CaptureWindow),
         "record" => Some(Action::RecordSelect),
         "stop" => Some(Action::StopRecording),
+        "clipboard-pin" => Some(Action::Pin),
         _ => None,
     }
 }
@@ -126,12 +138,13 @@ fn trigger(shortcut: &str) -> Result<String, String> {
     Ok(parts.join("+"))
 }
 
-/// 【全局快捷键】【门户会话】按截图、活动窗口、录屏入口与停止键请求一次授权，reporter 交付绑定及触发，返回门户错误
+/// 【全局快捷键】【门户会话】按截图、活动窗口、录屏入口、停止键与剪贴板贴图键请求一次授权，reporter 交付绑定及触发，返回门户错误
 pub(super) async fn run(
     shortcut: &str,
     window_shortcut: Option<&str>,
     record_shortcut: Option<&str>,
     stop_shortcut: Option<&str>,
+    pin_shortcut: Option<&str>,
     reporter: &Reporter,
 ) -> Result<(), String> {
     super::identity::ensure().map_err(|error| error.to_string())?;
@@ -149,6 +162,7 @@ pub(super) async fn run(
         let require_window = window_shortcut.is_some();
         let require_record = record_shortcut.is_some();
         let require_stop = stop_shortcut.is_some();
+        let require_pin = pin_shortcut.is_some();
         // 1. 【全局快捷键】【已有绑定】先用 ListShortcuts 读取持久化登记，只是配置快照，不代表本次会话已抓取按键
         let existing = match portal.list_shortcuts(&session, Default::default()).await {
             Ok(request) => match request.response() {
@@ -170,6 +184,7 @@ pub(super) async fn run(
             require_window,
             require_record,
             require_stop,
+            require_pin,
         );
         let bound_shortcuts = if !rebind {
             existing
@@ -178,6 +193,7 @@ pub(super) async fn run(
             let preferred_window = window_shortcut.map(trigger).transpose()?;
             let preferred_record = record_shortcut.map(trigger).transpose()?;
             let preferred_stop = stop_shortcut.map(trigger).transpose()?;
+            let preferred_pin = pin_shortcut.map(trigger).transpose()?;
             let mut requested = vec![NewShortcut::new("screenshot", "Mark Shot — Screenshot")
                 .preferred_trigger(preferred.as_str())];
             if let Some(preferred) = &preferred_window {
@@ -198,6 +214,12 @@ pub(super) async fn run(
                         .preferred_trigger(preferred.as_str()),
                 );
             }
+            if let Some(preferred) = &preferred_pin {
+                requested.push(
+                    NewShortcut::new("clipboard-pin", "Mark Shot — Pin clipboard")
+                        .preferred_trigger(preferred.as_str()),
+                );
+            }
             let response = portal
                 .bind_shortcuts(&session, &requested, None, Default::default())
                 .await?
@@ -208,6 +230,7 @@ pub(super) async fn run(
                 require_window,
                 require_record,
                 require_stop,
+                require_pin,
             ) {
                 response.shortcuts().to_vec()
             } else {
@@ -231,6 +254,7 @@ pub(super) async fn run(
         for (required, id, label) in [
             (require_record, "record", "录屏入口"),
             (require_stop, "stop", "停止录制"),
+            (require_pin, "clipboard-pin", "剪贴板贴图"),
         ] {
             if required
                 && !bound_shortcuts
@@ -250,6 +274,7 @@ pub(super) async fn run(
                             (*action != Action::CaptureWindow || window_shortcut.is_some())
                                 && (*action != Action::RecordSelect || record_shortcut.is_some())
                                 && (*action != Action::StopRecording || stop_shortcut.is_some())
+                                && (*action != Action::Pin || pin_shortcut.is_some())
                         }) {
                         let token = event.options().get("activation_token")
                             .and_then(|value| <&str>::try_from(value).ok()).map(str::to_owned);

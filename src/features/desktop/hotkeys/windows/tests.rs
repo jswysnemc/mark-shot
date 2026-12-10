@@ -52,6 +52,7 @@ fn occupied_print_screen_still_registers_and_releases() {
                 capture: "PrintScreen".into(),
                 record: String::new(),
                 stop: String::new(),
+                clipboard_pin: String::new(),
             },
             reporter,
             cancelled,

@@ -34,6 +34,13 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         page: Page::Keys,
         section: "desktop",
+        key: "clipboard_pin_shortcut",
+        labels: ("剪贴板贴图快捷键", "Clipboard pin shortcut"),
+        kind: Kind::Shortcut,
+    },
+    Entry {
+        page: Page::Keys,
+        section: "desktop",
         key: "active_window_shortcut",
         labels: (
             "活动窗口截图快捷键（KDE）",

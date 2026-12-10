@@ -23,6 +23,8 @@ autostart = false
 screenshot_shortcut = "PrintScreen"
 # 【全局快捷键】【活动窗口】KDE 由系统门户确认实际按键，留空禁用此项
 active_window_shortcut = "Alt+PrintScreen"
+# 【全局快捷键】【剪贴板贴图】任意应用中按下即把剪贴板图片、富文本或文字贴到屏幕；留空禁用此项
+clipboard_pin_shortcut = "Ctrl+Shift+V"
 
 [recording]
 # 【屏幕录制】【文件配置】mp4 | mkv | gif；GIF 在停止后从工作视频转换

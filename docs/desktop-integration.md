@@ -45,6 +45,9 @@ Both are off by default on Linux. Windows enables the tray and PrintScreen short
   Shortcuts**.
 - The editor's **Stop and save recording** shortcut `Ctrl+Shift+E` is global too: while recording,
   press it in any app to stop without opening the capture interface.
+- **Clipboard pin** `Ctrl+Shift+V` is global: press it in any app to pin the current clipboard image,
+  rich text or plain text as an always-on-top window. Clear the field under **Settings →
+  Shortcuts** to disable it.
 - **Settings → Appearance** enables the tray icon. Its menu offers capture, pin clipboard, screen
   recording, settings and quit.
 
@@ -53,6 +56,7 @@ Both are off by default on Linux. Windows enables the tray and PrintScreen short
 tray_enabled = true
 shortcuts_enabled = true
 screenshot_shortcut = "Ctrl+Shift+S"
+clipboard_pin_shortcut = "Ctrl+Shift+V"
 ```
 
 | Platform | Global shortcut | Tray |

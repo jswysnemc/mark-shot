@@ -61,7 +61,7 @@ pub(super) fn description(page: Page, chinese: bool) -> &'static str {
 /// 【设置窗口】【业务分组】按 entry 返回排序编号与双语分组标题，同组设置保持原有顺序
 pub(super) fn group(entry: &Entry) -> (u8, &'static str, &'static str) {
     match entry.page {
-        Page::Keys if entry.section == "desktop" => (0, "全局截图", "Global screenshot"),
+        Page::Keys if entry.section == "desktop" => (0, "全局快捷键", "Global shortcuts"),
         Page::Appearance if entry.section == "desktop" => (2, "启动与托盘", "Startup & tray"),
         Page::Storage if entry.section == "history" => (1, "截图历史", "History"),
         Page::Storage => (0, "文件保存", "Saved files"),

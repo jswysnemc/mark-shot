@@ -108,6 +108,7 @@ pub(super) async fn run(
     let (chord, key, modifiers) = binding(&shortcut)?;
     let record = parse_optional("录屏入口", bindings.record);
     let stop = parse_optional("停止录制", bindings.stop);
+    let clipboard_pin = parse_optional("剪贴板贴图", bindings.clipboard_pin);
     native_thread::run(cancelled, move |ready| unsafe {
         let registered = RegisterHotKey(std::ptr::null_mut(), 1, modifiers, key) != 0;
         let hook = if !registered {
@@ -122,12 +123,17 @@ pub(super) async fn run(
         } else {
             None
         };
-        // 1. 【Windows快捷键】【可选注册】录屏与停止热键各自独立尝试，冲突时不回滚已生效的截图热键
+        // 1. 【Windows快捷键】【可选注册】录屏、停止与剪贴板贴图热键各自独立尝试，冲突时不回滚已生效的截图热键
         let record_registered = register_optional(2, "录屏入口", &record);
         let stop_registered = register_optional(3, "停止录制", &stop);
+        let pin_registered = register_optional(4, "剪贴板贴图", &clipboard_pin);
         let result = if native_thread::ready(ready) {
             let mut status = shortcut.to_owned();
-            for (active, entry) in [(record_registered, &record), (stop_registered, &stop)] {
+            for (active, entry) in [
+                (record_registered, &record),
+                (stop_registered, &stop),
+                (pin_registered, &clipboard_pin),
+            ] {
                 if active && let Some((text, ..)) = entry {
                     status.push_str(" / ");
                     status.push_str(text);
@@ -149,6 +155,7 @@ pub(super) async fn run(
                         1 => reporter.action(Action::Capture),
                         2 => reporter.action(Action::RecordSelect),
                         3 => reporter.action(Action::StopRecording),
+                        4 => reporter.action(Action::Pin),
                         _ => {}
                     }
                 }
@@ -164,6 +171,9 @@ pub(super) async fn run(
         }
         if stop_registered {
             UnregisterHotKey(std::ptr::null_mut(), 3);
+        }
+        if pin_registered {
+            UnregisterHotKey(std::ptr::null_mut(), 4);
         }
         drop(hook);
         result

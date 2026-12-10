@@ -126,6 +126,10 @@ impl Entry {
                 "仅用于 KDE Wayland，截图当前活动窗口；留空禁用，实际按键由系统确认",
                 "Captures the active window on KDE Wayland; leave empty to disable. The desktop confirms the binding",
             ),
+            ("desktop", "clipboard_pin_shortcut") => (
+                "在任何应用中按下即把剪贴板中的图片、富文本或文字贴到屏幕上；留空禁用",
+                "Pins the clipboard image, rich text or text from any app; leave empty to disable",
+            ),
             ("ui", "language") => (
                 "界面语言；环境变量覆盖时以环境为准",
                 "Interface language; environment override takes priority",

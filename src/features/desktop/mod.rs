@@ -311,6 +311,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                             previous.shortcuts_enabled != next.shortcuts_enabled
                                 || previous.screenshot_shortcut != next.screenshot_shortcut
                                 || previous.active_window_shortcut != next.active_window_shortcut
+                                || previous.clipboard_pin_shortcut != next.clipboard_pin_shortcut
                                 || record_shortcut != current_record_shortcut
                                 || stop_shortcut != current_stop_shortcut
                                 || shortcut_input_now != shortcut_input
@@ -359,6 +360,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                         active_window: next.active_window_shortcut.clone(),
                         record: record_shortcut.clone(),
                         stop: stop_shortcut.clone(),
+                        clipboard_pin: next.clipboard_pin_shortcut.clone(),
                     };
                     let menu = menu_state.subscribe();
                     let task = tokio::spawn(async move {

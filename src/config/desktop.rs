@@ -10,6 +10,7 @@ pub struct Desktop {
     pub shortcuts_enabled: bool,
     pub screenshot_shortcut: String,
     pub active_window_shortcut: String,
+    pub clipboard_pin_shortcut: String,
 }
 
 impl Default for Desktop {
@@ -21,6 +22,7 @@ impl Default for Desktop {
             shortcuts_enabled: cfg!(target_os = "windows"),
             screenshot_shortcut: "PrintScreen".into(),
             active_window_shortcut: "Alt+PrintScreen".into(),
+            clipboard_pin_shortcut: "Ctrl+Shift+V".into(),
         }
     }
 }
