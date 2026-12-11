@@ -12,6 +12,9 @@ pub(super) fn section(root: &Value) -> Option<Value> {
     {
         result.insert("auto_text_selection".into(), value.into());
     }
+    if let Some(value) = values::text(source, &["external_command", "externalCommand"]) {
+        result.insert("external_command".into(), value.into());
+    }
     if let Some(value) =
         values::first(source, &["always_on_top", "alwaysOnTop"]).and_then(values::boolean)
     {
