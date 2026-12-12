@@ -13,7 +13,10 @@ use async_trait::async_trait;
 use crate::backend::{Notifier, initialize_notifier};
 
 /// duration to wait for the desktop notification daemon via DBus.
+#[cfg(not(target_os = "macos"))]
 const TIMEOUT: Duration = Duration::from_millis(500);
+#[cfg(target_os = "macos")]
+const TIMEOUT: Duration = Duration::from_secs(10);
 
 pub const NO_NOTIFY_ARG: &str = "--nonotify";
 

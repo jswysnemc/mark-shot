@@ -580,18 +580,15 @@ pub fn paste_from_clipboard() -> Option<String> {
     Some(text)
 }
 
-#[cfg(target_os = "windows")]
-/// 【Windows剪贴板】【文字输出】按text直接交付系统Unicode剪贴板，返回结果，不启动后台进程
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub fn copy_to_clipboard(text: &str) -> crate::AppResult {
     crate::backend::clipboard::copy_text(text)
 }
-#[cfg(target_os = "windows")]
-/// 【Windows剪贴板】【主选择兼容】按text交付系统剪贴板，返回结果，Windows没有独立主选择区
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub fn copy_to_primary(text: &str) -> crate::AppResult {
     copy_to_clipboard(text)
 }
-#[cfg(target_os = "windows")]
-/// 【Windows剪贴板】【文字粘贴】无参数，返回系统Unicode正文或不可用状态
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub fn paste_from_clipboard() -> Option<String> {
     crate::backend::clipboard::read_text().ok()
 }

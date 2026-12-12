@@ -2,6 +2,8 @@
 mod capture_chain;
 pub mod capture_session;
 pub mod capture_visibility;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod clipboard_helper;
 mod crosshair;
 #[cfg(target_os = "macos")]
 pub mod macos;

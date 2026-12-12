@@ -311,10 +311,12 @@ fn x11_sequence(x11: bool) -> Option<u32> {
     )
 }
 
-/// 【贴图】【Windows剪贴板】无参数，读取 CF_HDROP、PNG/DIB、HTML 或 Unicode，并记录系统剪贴板序号
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(super) fn read() -> crate::AppResult<Clipboard> {
     let files = crate::backend::clipboard::read_files().unwrap_or_default();
+    #[cfg(target_os = "macos")]
+    let sequence = crate::backend::clipboard::sequence();
+    #[cfg(target_os = "windows")]
     let sequence =
         unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() };
     // 1. 【贴图】【文件图片回退】复制文件时也读取图片预览，文件不可解码时仍能贴出原图
