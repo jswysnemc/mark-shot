@@ -59,10 +59,11 @@ pub fn toggle(state: &mut EditorState, kind: Kind, dirty: &mut u32) {
     let language = crate::ui::language::Language::current();
     let (actions, message) = match kind {
         Kind::OpenWith => {
-            let actions = desktop_apps::discover(&desktop_apps::search_dirs())
-                .into_iter()
-                .map(Action::Desktop)
-                .collect();
+            #[cfg(target_os = "macos")]
+            let apps = desktop_apps::registered();
+            #[cfg(not(target_os = "macos"))]
+            let apps = desktop_apps::discover(&desktop_apps::search_dirs());
+            let actions = apps.into_iter().map(Action::Desktop).collect();
             (
                 actions,
                 language.text("No image desktop entries found").to_owned(),

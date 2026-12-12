@@ -37,7 +37,7 @@ impl CacheFile {
 
     /// 【图像原件】【磁盘校验】按file检查实际文件系统，返回结果，拒绝仍把完整原件保留在内存的文件系统
     fn check_backing(file: &File) -> std::io::Result<()> {
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         {
             use std::os::fd::AsRawFd;
             let mut status = std::mem::MaybeUninit::<nix::libc::statfs>::uninit();
@@ -47,7 +47,13 @@ impl CacheFile {
                 return Err(std::io::Error::last_os_error());
             }
             let status = unsafe { status.assume_init() };
-            if MEMORY_FILESYSTEMS.contains(&(status.f_type as u32)) {
+            #[cfg(target_os = "linux")]
+            let memory = MEMORY_FILESYSTEMS.contains(&(status.f_type as u32));
+            #[cfg(target_os = "macos")]
+            let memory = unsafe { std::ffi::CStr::from_ptr(status.f_fstypename.as_ptr()) }
+                .to_bytes()
+                == b"tmpfs";
+            if memory {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::Unsupported,
                     "original cache requires a disk-backed filesystem",
