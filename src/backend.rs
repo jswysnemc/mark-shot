@@ -2,6 +2,7 @@
 mod capture_chain;
 pub mod capture_session;
 pub mod capture_visibility;
+mod crosshair;
 pub mod notify;
 pub mod output_selection;
 mod platform;

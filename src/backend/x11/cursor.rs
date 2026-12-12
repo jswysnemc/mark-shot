@@ -22,6 +22,11 @@ pub(super) fn set(
         CursorIcon::NeswResize => 136,
         CursorIcon::NwseResize => 134,
     };
+    let [red, green, blue] = if icon == CursorIcon::Crosshair {
+        crate::backend::crosshair::RED.map(|channel| u16::from(channel) * 257)
+    } else {
+        [0; 3]
+    };
     let font = display.connection.generate_id()?;
     let cursor = display.connection.generate_id()?;
     display.connection.open_font(font, b"cursor")?.check()?;
@@ -34,9 +39,9 @@ pub(super) fn set(
                 font,
                 glyph,
                 glyph + 1,
-                0,
-                0,
-                0,
+                red,
+                green,
+                blue,
                 65535,
                 65535,
                 65535,

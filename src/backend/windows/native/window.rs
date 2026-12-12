@@ -32,6 +32,7 @@ pub struct Window {
     context: Box<Context>,
     shown: bool,
     escape_hotkey: bool,
+    crosshair: Option<super::crosshair::Handle>,
 }
 
 pub(super) const ESCAPE_HOTKEY: i32 = 0x4d53;
@@ -142,6 +143,7 @@ impl Window {
                 context,
                 shown: false,
                 escape_hotkey: false,
+                crosshair: None,
             })
         }
     }
@@ -500,7 +502,13 @@ impl Window {
             Cursor::NeSwResize => IDC_SIZENESW,
             Cursor::Wait => IDC_WAIT,
         };
-        let handle = unsafe { LoadCursorW(std::ptr::null_mut(), resource) };
+        if matches!(cursor, Cursor::Crosshair) && self.crosshair.is_none() {
+            self.crosshair = super::crosshair::Handle::new();
+        }
+        let handle = match (&self.crosshair, cursor) {
+            (Some(handle), Cursor::Crosshair) => handle.0,
+            _ => unsafe { LoadCursorW(std::ptr::null_mut(), resource) },
+        };
         if handle.is_null() {
             return Err(super::last_error());
         }

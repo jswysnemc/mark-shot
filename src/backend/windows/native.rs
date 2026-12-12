@@ -4,6 +4,8 @@
 mod bitmap;
 #[path = "native/capture.rs"]
 mod capture;
+#[path = "native/crosshair.rs"]
+mod crosshair;
 #[path = "native/events.rs"]
 mod events;
 #[path = "native/ime.rs"]

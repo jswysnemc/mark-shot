@@ -87,7 +87,6 @@ const fn rgb(r: u8, g: u8, b: u8) -> Rgba {
 
 // 【界面】【默认主题】紧凑石墨色面板，薄荷绿色用于交互强调
 const TEXT: Rgba = rgb(229, 237, 239);
-const OVERLAY2: Rgba = rgb(147, 153, 178);
 const CRUST: Rgba = rgb(16, 22, 23);
 const BLUE: Rgba = rgb(137, 180, 250);
 

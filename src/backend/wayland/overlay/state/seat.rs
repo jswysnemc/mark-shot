@@ -16,22 +16,14 @@ impl SeatHandler for OverlayState {
     /// 【Wayland输入】【设备绑定】按 seat 的 capability 通过 qh 创建输入设备，完成后刷新连接；空闲时也能收到键盘映射，无返回值
     fn new_capability(
         &mut self,
-        _: &Connection,
+        connection: &Connection,
         qh: &QueueHandle<Self>,
         seat: wl_seat::WlSeat,
         capability: smithay_client_toolkit::seat::Capability,
     ) {
         match capability {
             Capability::Pointer => {
-                // Initialize pointer and bind the cursor shape manager
-                // to allow controlling cursors shape on our overlay
-                let Ok(pointer) = self.seat.get_pointer(qh, &seat) else {
-                    return;
-                };
-                self.cursor_shape_device = self
-                    .cursor_shape_manager
-                    .as_ref()
-                    .map(|manager| manager.get_shape_device(&pointer, qh));
+                self.cursor = super::cursor::Pointer::new(self, connection, qh, &seat);
             }
             Capability::Keyboard => {
                 // Initialize keyboard
@@ -57,6 +49,10 @@ impl SeatHandler for OverlayState {
         seat: wl_seat::WlSeat,
         capability: smithay_client_toolkit::seat::Capability,
     ) {
+        if capability == Capability::Pointer {
+            self.cursor = None;
+            self.cursor_applied_since_enter = false;
+        }
         if capability == Capability::Keyboard {
             if let Some(focus) = self.text_input.remove(&seat) {
                 self.events

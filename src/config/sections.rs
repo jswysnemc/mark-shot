@@ -244,7 +244,7 @@ section!(Magnifier {
     swatch_gap: f32 = 6.0,
     swatch_radius: f32 = 3.0,
     grid: Rgba = TEXT.with_alpha(40),
-    crosshair: Rgba = OVERLAY2.with_alpha(80),
+    crosshair: Rgba = rgb(239, 48, 48).with_alpha(102),
     outline: ThemeColor = ThemeColor::default(),
     label_background: ThemeColor = ThemeColor::default(),
     label_text: ThemeColor = ThemeColor::default(),

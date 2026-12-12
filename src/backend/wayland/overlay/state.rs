@@ -26,7 +26,6 @@ use wayland_protocols::wp::{
 };
 
 use wayland_client::{Connection, EventQueue};
-use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::WpCursorShapeDeviceV1;
 
 // new smithay
 use smithay_client_toolkit::output::OutputState;
@@ -46,8 +45,6 @@ pub struct OverlayState {
     pub xdg_shell: smithay_client_toolkit::shell::xdg::XdgShell,
     pub registry_state: smithay_client_toolkit::registry::RegistryState,
     pub output_state: smithay_client_toolkit::output::OutputState,
-    pub cursor_shape_manager:
-        Option<smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager>,
     pub seat: smithay_client_toolkit::seat::SeatState,
     pub pool: crate::backend::wayland::utils::shm_pool::SlotPool,
     // ── wayland protocol ─────────────────────────────────────────────────────────
@@ -59,7 +56,7 @@ pub struct OverlayState {
     pub layer_shell: Option<smithay_client_toolkit::shell::wlr_layer::LayerShell>,
     pub probe: Option<Probe>,
     // ── pointer ──────────────────────────────────────────────────────────────────
-    pub cursor_shape_device: Option<WpCursorShapeDeviceV1>,
+    pub cursor: Option<cursor::Pointer>,
     pub pointer_enter_serial: u32,
     pub pointer_surface_idx: Option<usize>,
     // current cursor shape, and flag is it applied for last enter
@@ -102,12 +99,6 @@ impl OverlayRunTime {
             smithay_client_toolkit::compositor::CompositorState::bind(&globals, &qh)?;
         let xdg_shell = smithay_client_toolkit::shell::xdg::XdgShell::bind(&globals, &qh)?;
         let seat = smithay_client_toolkit::seat::SeatState::new(&globals, &qh);
-        let cursor_shape_manager =
-            smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager::bind(
-                &globals, &qh,
-            )
-            .ok();
-
         let pool = crate::backend::wayland::utils::shm_pool::SlotPool::new(256 * 1024, &shm)?;
 
         // ── other wayland globals ─────────────────────────────────────────────────────────────────────────
@@ -129,7 +120,6 @@ impl OverlayRunTime {
             xdg_shell,
             registry_state,
             output_state,
-            cursor_shape_manager,
             seat,
             pool,
             frac,
@@ -172,9 +162,6 @@ impl OverlayState {
         xdg_shell: smithay_client_toolkit::shell::xdg::XdgShell,
         registry_state: smithay_client_toolkit::registry::RegistryState,
         output_state: smithay_client_toolkit::output::OutputState,
-        cursor_shape_manager: Option<
-            smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager,
-        >,
         seat: smithay_client_toolkit::seat::SeatState,
         pool: crate::backend::wayland::utils::shm_pool::SlotPool,
         frac: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
@@ -192,7 +179,6 @@ impl OverlayState {
             xdg_shell,
             registry_state,
             output_state,
-            cursor_shape_manager,
             seat,
             pool,
             frac,
@@ -201,7 +187,7 @@ impl OverlayState {
             layer_shell: None,
             probe: None,
 
-            cursor_shape_device: None,
+            cursor: None,
             current_cursor_icon: CursorIcon::default(),
             cursor_applied_since_enter: false,
             outputs: Vec::new(),
