@@ -117,7 +117,7 @@ for source in "$task_root"/crates/shot-media/native/*.c; do
   objects+=("$object")
 done
 "$compiler" -shared "${objects[@]}" "${link_flags[@]}" \
-  -o "$build_root/$library" "${media_libs[@]}" "${native_libs[@]}"
+  -o "$build_root/$library" "${media_libs[@]}" ${native_libs[@]+"${native_libs[@]}"}
 "$stripper" "$build_root/$library"
 cp "$build_root/$library" "$destination/$library"
 cp "$sources/ffmpeg-9.0/COPYING.LGPLv2.1" "$destination/licenses/FFMPEG.txt"
