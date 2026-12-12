@@ -159,7 +159,6 @@ async fn negotiate<A: Authorizer>(
     saved: Option<&str>,
     target: &Target,
     output: &Output,
-    expected_size: Option<(u32, u32)>,
 ) -> Result<Authorized<A::Session>, String> {
     let mut used_saved = saved.is_some();
     // 1. 【门户录制】【授权协商】首次尝试使用已保存令牌，若返回 InvalidArgument 则清理令牌并立即无令牌重试
@@ -178,13 +177,7 @@ async fn negotiate<A: Authorizer>(
     };
 
     // 2. 【门户录制】【来源核对】恢复来源与目标显示器不匹配时，关闭旧会话、清理旧令牌并转入交互式选择一次
-    if let Err(error) = verify_source(
-        target,
-        output,
-        authorized.position,
-        authorized.size,
-        expected_size,
-    ) {
+    if let Err(error) = verify_source(target, output, authorized.position, authorized.size) {
         authorizer.close(authorized.session).await;
         if !used_saved {
             return Err(error);
@@ -197,13 +190,9 @@ async fn negotiate<A: Authorizer>(
             .start(None)
             .await
             .map_err(AttemptError::into_message)?;
-        if let Err(retry_error) = verify_source(
-            target,
-            output,
-            authorized.position,
-            authorized.size,
-            expected_size,
-        ) {
+        if let Err(retry_error) =
+            verify_source(target, output, authorized.position, authorized.size)
+        {
             authorizer.close(authorized.session).await;
             return Err(retry_error);
         }
@@ -240,23 +229,9 @@ impl Capture {
             .build()
             .map_err(|e| e.to_string())?;
         let expected_size = if target.crop.is_some() {
-            use wayland_client::protocol::wl_output::Transform as T;
-            let mode = output
-                .info
-                .modes
-                .iter()
-                .find(|mode| mode.current)
-                .ok_or("Portal crop requires a known display mode")?;
-            let (width, height) = mode.dimensions;
-            let rotated = matches!(
-                output.info.transform,
-                T::_90 | T::_270 | T::Flipped90 | T::Flipped270
-            );
-            Some(if rotated {
-                (height as u32, width as u32)
-            } else {
-                (width as u32, height as u32)
-            })
+            let (width, height) =
+                mode_size(&output).ok_or("Portal crop requires a known display mode")?;
+            Some((width as u32, height as u32))
         } else {
             None
         };
@@ -285,13 +260,7 @@ impl Capture {
             };
             let authorized = cancellable(
                 commands,
-                negotiate(
-                    &authorizer,
-                    saved_token.as_deref(),
-                    target,
-                    &output,
-                    expected_size,
-                ),
+                negotiate(&authorizer, saved_token.as_deref(), target, &output),
             )
             .await?;
             let session = authorized.session;
@@ -363,13 +332,24 @@ async fn cancellable<T>(
     }
 }
 
-/// 【门户录制】【来源校验】按 target、output、source_position、source_size 与 expected_physical 核对授权来源，兼容未提供坐标的门户
+fn mode_size(output: &Output) -> Option<(i32, i32)> {
+    use wayland_client::protocol::wl_output::Transform as T;
+    let mode = output.info.modes.iter().find(|mode| mode.current)?;
+    let (width, height) = mode.dimensions;
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    Some(match output.info.transform {
+        T::_90 | T::_270 | T::Flipped90 | T::Flipped270 => (height, width),
+        _ => (width, height),
+    })
+}
+
 fn verify_source(
     target: &Target,
     output: &Output,
     source_position: Option<(i32, i32)>,
     source_size: Option<(i32, i32)>,
-    expected_physical: Option<(u32, u32)>,
 ) -> Result<(), String> {
     if target.display.is_empty() && target.crop.is_none() {
         return Ok(());
@@ -385,7 +365,7 @@ fn verify_source(
     }
     // 2. 【门户录制】【尺寸校验】同时兼容逻辑尺寸、分数缩放 1px 舍入与物理像素尺寸，防止跨显示器误选
     let logical = output.logical_size();
-    let physical = expected_physical.map(|(w, h)| (w as i32, h as i32));
+    let physical = mode_size(output);
     if let Some(actual_size) = source_size
         && (logical.is_some() || physical.is_some())
     {
@@ -536,58 +516,34 @@ mod tests {
             config: None,
         };
         // 1. KDE Plasma 6.3 省略 position，返回逻辑尺寸时应通过校验
-        assert!(
-            super::verify_source(
-                &target,
-                &output,
-                None,
-                Some((1707, 960)),
-                Some((2560, 1440))
-            )
-            .is_ok()
-        );
+        assert!(super::verify_source(&target, &output, None, Some((1707, 960))).is_ok());
         // 2. 分数缩放 1px 舍入差异或直接返回物理像素尺寸时均应通过
-        assert!(
-            super::verify_source(
-                &target,
-                &output,
-                None,
-                Some((1706, 960)),
-                Some((2560, 1440))
-            )
-            .is_ok()
-        );
-        assert!(
-            super::verify_source(
-                &target,
-                &output,
-                Some((0, 0)),
-                Some((2560, 1440)),
-                Some((2560, 1440))
-            )
-            .is_ok()
-        );
+        assert!(super::verify_source(&target, &output, None, Some((1706, 960))).is_ok());
+        assert!(super::verify_source(&target, &output, Some((0, 0)), Some((2560, 1440))).is_ok());
         // 3. 明确返回不同位置或不同尺寸时必须拒绝
         assert!(
-            super::verify_source(
-                &target,
-                &output,
-                Some((1707, 0)),
-                Some((1707, 960)),
-                Some((2560, 1440))
-            )
-            .is_err()
+            super::verify_source(&target, &output, Some((1707, 0)), Some((1707, 960))).is_err()
         );
-        assert!(
-            super::verify_source(
-                &target,
-                &output,
-                None,
-                Some((1920, 1080)),
-                Some((2560, 1440))
-            )
-            .is_err()
-        );
+        assert!(super::verify_source(&target, &output, None, Some((1920, 1080))).is_err());
+    }
+
+    #[test]
+    fn named_display_accepts_logical_or_rotated_mode_size() {
+        let (target, mut output) = sample_target_and_output();
+        output.info.modes[0].dimensions = (2560, 1440);
+        output.info.logical_size = Some((1707, 960));
+        let check = |output: &super::Output, position, size| {
+            super::verify_source(&target, output, Some(position), Some(size))
+        };
+        assert!(check(&output, (0, 0), (2560, 1440)).is_ok());
+        assert!(check(&output, (1707, 0), (2560, 1440)).is_err());
+        assert!(check(&output, (0, 0), (1920, 1080)).is_err());
+        output.info.transform = wayland_client::protocol::wl_output::Transform::_90;
+        output.info.logical_size = Some((960, 1707));
+        assert!(check(&output, (0, 0), (1440, 2560)).is_ok());
+        assert!(check(&output, (0, 0), (2560, 1440)).is_err());
+        output.info.modes.clear();
+        assert!(check(&output, (0, 0), (960, 1707)).is_ok());
     }
 
     struct MockAuthorizer {
@@ -685,7 +641,6 @@ mod tests {
                 Some("stale-token"),
                 &target,
                 &output,
-                None,
             ))
             .expect("retry without token should succeed");
         assert_eq!(authorized.session, 2);
@@ -724,13 +679,7 @@ mod tests {
             .build()
             .unwrap();
         let authorized = runtime
-            .block_on(super::negotiate(
-                &mock,
-                Some("old-token"),
-                &target,
-                &output,
-                None,
-            ))
+            .block_on(super::negotiate(&mock, Some("old-token"), &target, &output))
             .expect("interactive retry should succeed");
         assert_eq!(authorized.session, 2);
         assert_eq!(*mock.closed_sessions.lock().unwrap(), vec![1]);
