@@ -30,6 +30,14 @@ struct Caret {
 }
 
 impl Rect {
+    pub fn output(output: &crate::types::Output) -> AppResult<Self> {
+        let (w, h) = output.logical_size().ok_or("missing macOS display size")?;
+        Ok(Self::new(
+            output.info.location,
+            (w.try_into()?, h.try_into()?),
+        ))
+    }
+
     pub fn new((x, y): (i32, i32), (w, h): (u32, u32)) -> Self {
         Self { x, y, w, h }
     }
