@@ -39,6 +39,7 @@ pub enum SelectionHandle {
     NumberBubble,
     /// 【线条】【骨架定点】零一起终点，二及以后为控制点
     LinePoint(usize),
+    CornerRadius,
     Rotate,
     Move,
     None,

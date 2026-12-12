@@ -238,6 +238,11 @@ pub fn selected(annotation: &Annotation, point: Point, window: WindowUnits) -> S
     if !finite(point) {
         return SelectionHandle::None;
     }
+    if super::corner_radius::position(annotation, window)
+        .is_some_and(|center| distance(center, point) <= window.canvas(8.0))
+    {
+        return SelectionHandle::CornerRadius;
+    }
     let special = special_with_padding(annotation, point, window, window.canvas(super::frame::GAP));
     if special != SelectionHandle::None {
         return special;

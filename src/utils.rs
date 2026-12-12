@@ -278,7 +278,10 @@ pub fn cursor_for_handle(handle: SelectionHandle, dragging: bool) -> Option<Curs
         SelectionHandle::TopRight | SelectionHandle::BottomLeft => CursorIcon::NeswResize,
         SelectionHandle::Top | SelectionHandle::Bottom => CursorIcon::NsResize,
         SelectionHandle::Left | SelectionHandle::Right => CursorIcon::EwResize,
-        SelectionHandle::Move | SelectionHandle::Rotate | SelectionHandle::NumberBubble => {
+        SelectionHandle::Move
+        | SelectionHandle::CornerRadius
+        | SelectionHandle::Rotate
+        | SelectionHandle::NumberBubble => {
             if dragging {
                 CursorIcon::Grabbing
             } else {

@@ -4,6 +4,7 @@ use super::{
     EditorState,
     edits::{active_annotation_idx, commit_settings_change},
 };
+use crate::features::annotation_selection::corner_radius;
 use crate::tools::Tool;
 use crate::types::AnnotationShape;
 
@@ -19,20 +20,33 @@ fn rectangle_target(state: &EditorState) -> bool {
 
 /// 【框形属性】【半径读取】返回 state 当前标注或默认工具的原图像素半径
 pub fn radius(state: &EditorState) -> f32 {
-    if let Some(index) = active_annotation_idx(state) {
-        match &state.annotations[index].shape {
-            AnnotationShape::Rectangle { radius, .. } | AnnotationShape::Marker { radius, .. } => {
-                return *radius;
-            }
-            AnnotationShape::Magnifier { magnifier } => return magnifier.radius,
-            AnnotationShape::Redact { filter } => return filter.radius,
-            _ => {}
-        }
+    if let Some(value) = preview_radius(state).or_else(|| {
+        active_annotation_idx(state)
+            .and_then(|i| corner_radius::radius(&state.annotations[i].shape))
+    }) {
+        return value;
     }
     if state.selected_tool == Tool::Rectangle {
         state.tool_settings.rectangle_radius
     } else {
         state.tool_settings.corner_radius
+    }
+}
+
+/// 【框形属性】【拖动预览】按 state 返回圆角手势的草稿半径，其他手势返回空值
+pub(crate) fn preview_radius(state: &EditorState) -> Option<f32> {
+    if state.ann_drag.as_ref()?.handle != crate::types::SelectionHandle::CornerRadius {
+        return None;
+    }
+    corner_radius::radius(&state.pending.as_ref()?.shape)
+}
+
+/// 【框形属性】【半径记忆】按 rectangle 区分矩形和其他工具，将 value 写入 tools 的对应默认值，无返回值
+pub(super) fn remember_radius(tools: &mut crate::types::ToolSettings, rectangle: bool, value: f32) {
+    if rectangle {
+        tools.rectangle_radius = value;
+    } else {
+        tools.corner_radius = value;
     }
 }
 
@@ -44,21 +58,8 @@ pub fn set_radius(state: &mut EditorState, value: f32, record: bool, dirty: &mut
         state,
         radius(state) != value,
         record,
-        |tools| {
-            if rectangle {
-                tools.rectangle_radius = value;
-            } else {
-                tools.corner_radius = value;
-            }
-        },
-        |annotation| match &mut annotation.shape {
-            AnnotationShape::Rectangle { radius, .. } | AnnotationShape::Marker { radius, .. } => {
-                *radius = value
-            }
-            AnnotationShape::Magnifier { magnifier } => magnifier.radius = value,
-            AnnotationShape::Redact { filter } => filter.radius = value,
-            _ => {}
-        },
+        |tools| remember_radius(tools, rectangle, value),
+        |annotation| corner_radius::set(&mut annotation.shape, value),
         dirty,
     );
 }

@@ -15,6 +15,7 @@ mod capture_actions;
 mod clear_annotations;
 mod color;
 mod color_sample;
+mod corner_radius;
 mod cursor_magnifier;
 mod external_actions;
 mod filter;

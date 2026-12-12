@@ -4,6 +4,7 @@ mod generic;
 mod ruler;
 
 use crate::editor::{DamageZone, EditorState};
+use crate::features::annotation_selection::corner_radius;
 use crate::tools::text::update_text_bbox_inline;
 use crate::types::{AnnDragState, Annotation, AnnotationShape, SelectionHandle};
 use crate::utils::{apply_handle_drag, hit_test_rect_handle};
@@ -129,6 +130,15 @@ pub fn commit_drag_if_changed(state: &mut EditorState) {
 
         let insert_idx = drag.orig_index.min(state.annotations.len());
         if actually_changed {
+            if drag.handle == SelectionHandle::CornerRadius
+                && let Some(value) = corner_radius::radius(&ann.shape)
+            {
+                super::shape_edits::remember_radius(
+                    &mut state.tool_settings,
+                    matches!(ann.shape, AnnotationShape::Rectangle { .. }),
+                    value,
+                );
+            }
             if drag.orig.shape.line().is_some() {
                 state.line_session.clear_click();
             }
@@ -266,7 +276,12 @@ pub fn apply_annotation_drag(state: &mut EditorState, global: (f64, f64)) {
     ));
 
     // 2. 【标注】【更新拖动】普通手势和专用工具均以开始时的几何快照计算，不累计旋转或缩放误差
-    if let (Some(before), Some(bounds)) = (filter_geometry, filter_bounds) {
+    if handle == SelectionHandle::CornerRadius {
+        let before = &state.ann_drag.as_ref().unwrap().orig;
+        if let Some(value) = corner_radius::dragged(before, start_global, global) {
+            corner_radius::set(&mut ann.shape, value);
+        }
+    } else if let (Some(before), Some(bounds)) = (filter_geometry, filter_bounds) {
         ann.shape = AnnotationShape::Redact {
             filter: crate::features::filter::drag::dragged(
                 before,

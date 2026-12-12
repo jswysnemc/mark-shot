@@ -106,6 +106,12 @@ impl ToolBehavior for PickTool {
 
                 // 2. 【标注选择】【鼠标按钮】首次正文命中后执行完整控制点判断，与原版按下入口一致
                 let handle = state.canvas_handle(ann, state.canvas_point());
+                let handle = if handle == SelectionHandle::CornerRadius {
+                    // 3. 【标注选择】【首次选中】未显示圆角把手前沿用正文移动，放大镜只移动镜框
+                    state.canvas_special_drag(ann, state.canvas_point())
+                } else {
+                    handle
+                };
                 let handle = if handle == SelectionHandle::None {
                     SelectionHandle::Move
                 } else {

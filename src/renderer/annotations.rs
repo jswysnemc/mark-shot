@@ -88,6 +88,19 @@ pub fn draw_annotation_handles_only(p: &mut Painter, ann: &Annotation) {
             draw_annotation_handles(p, &bounds);
         }
     }
+    if let Some(point) =
+        crate::features::annotation_selection::corner_radius::position(ann, p.window_units())
+    {
+        crate::ui::annotation_selection::draw::circle(
+            p,
+            point,
+            4.8,
+            1.0,
+            tiny_skia::Color::WHITE,
+            crate::features::annotation_selection::chrome::color(),
+            2.0,
+        );
+    }
 }
 
 /// 【标注渲染】【精确外框】将已经包含命中留白的 bbox 外框绘入 p，不重新扩大控制框；无返回值

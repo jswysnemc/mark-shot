@@ -30,6 +30,27 @@ pub(crate) use values::stepper_value;
 
 /// 【属性面板】【面板同步】根据 editor_state 同步属性内容与可见位置；dirty_mask 返回重绘显示器，无返回值
 pub fn update_settings_panel(editor_state: &mut EditorState, dirty_mask: &mut u32) {
+    // 1. 【属性面板】【圆角拖动】选中对象临时移出图层时仅更新半径，保留其余控件与位置
+    if let Some(value) = crate::editor::shape_edits::preview_radius(editor_state) {
+        let panel = &mut editor_state.settings_panel;
+        let range = crate::ui::settings_panel::StepperRange::CornerRadius;
+        if let Some(index) = panel.widgets.iter().position(
+            |widget| matches!(widget, SettingsWidget::Stepper { range: r, .. } if *r == range),
+        ) {
+            panel.sync_value(index, format_stepper_number(value, range));
+            if panel.dirty
+                && let Some(rect) = panel.rect()
+            {
+                crate::ui::panel::emit_panel_damage(
+                    rect,
+                    panel.monitor_idx,
+                    &mut editor_state.damage_rects,
+                    dirty_mask,
+                );
+            }
+        }
+        return;
+    }
     super::recording::sync(editor_state, dirty_mask);
     if crate::editor::annotation_collection::properties::active(editor_state) {
         let text = crate::ui::annotation_collection::layout::title(
