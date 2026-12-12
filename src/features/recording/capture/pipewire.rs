@@ -1,5 +1,6 @@
 //! 【录制流】【有界交付】视频只保留最新画面，音频最多保留半秒，控制走 PipeWire 原生唤醒
 
+mod audio_clock;
 mod buffers;
 mod worker;
 use std::{
@@ -23,6 +24,7 @@ pub(crate) struct Data {
     pub pixels: Vec<u8>,
     pub size: (u32, u32),
     pub ready: bool,
+    audio_clock: audio_clock::AudioClock,
     pub audio: VecDeque<(Instant, Vec<f32>)>,
     pub failure: Option<String>,
     pub last_audio: Option<Instant>,

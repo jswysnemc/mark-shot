@@ -2,11 +2,7 @@
 
 use super::{Command, Input, Shared};
 use pipewire::{self as pw, properties::properties, spa};
-use std::{
-    cell::Cell,
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{cell::Cell, rc::Rc, time::Instant};
 
 struct Format {
     video: spa::param::video::VideoInfoRaw,
@@ -218,9 +214,8 @@ pub(super) fn run(
                         }
                         target.last_audio = Some(Instant::now());
                         target.audio_received = true;
-                        target
-                            .audio
-                            .push_back((audio_timestamp(stream, samples.len() / 2)?, samples));
+                        let at = target.audio_clock.timestamp(stream, samples.len() / 2)?;
+                        target.audio.push_back((at, samples));
                         Ok(())
                     })()
                 };
@@ -250,6 +245,7 @@ pub(super) fn run(
                 let mut data = shared.0.lock().unwrap();
                 data.ready = false;
                 data.audio.clear();
+                data.audio_clock.reset();
                 data.last_audio = Some(Instant::now());
                 let _ = acknowledge.send(());
             }
@@ -272,40 +268,4 @@ pub(super) fn run(
         .map_err(|e| e.to_string())?;
     mainloop.run();
     Ok(())
-}
-
-/// 【录制流】【设备时间】按 stream 时钟和 frames 计算首个样本的单调时刻，扣除图延迟与内部队列，不使用回调到达时间计数
-fn audio_timestamp(stream: &pw::stream::Stream, frames: usize) -> Result<Instant, String> {
-    let mut report = std::mem::MaybeUninit::<pw::sys::pw_time>::zeroed();
-    let result = unsafe {
-        pw::sys::pw_stream_get_time_n(
-            stream.as_raw_ptr(),
-            report.as_mut_ptr(),
-            std::mem::size_of::<pw::sys::pw_time>(),
-        )
-    };
-    if result < 0 {
-        return Err("PipeWire audio clock unavailable".into());
-    }
-    let report = unsafe { report.assume_init() };
-    if report.rate.denom == 0 || report.now <= 0 {
-        return Err("Invalid PipeWire audio clock".into());
-    }
-    let now = Instant::now();
-    let monotonic = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
-    let elapsed = (i128::from(monotonic.tv_sec) * 1_000_000_000 + i128::from(monotonic.tv_nsec)
-        - i128::from(report.now))
-    .max(0);
-    let graph = i128::from(report.delay.max(0)) * i128::from(report.rate.num) * 1_000_000_000
-        / i128::from(report.rate.denom);
-    let queued = (i128::from(report.queued) + i128::from(report.buffered) + frames as i128)
-        * 1_000_000_000
-        / 48000;
-    let delay =
-        u64::try_from(elapsed + graph + queued).map_err(|_| "PipeWire audio clock overflow")?;
-    if delay > 10_000_000_000 {
-        return Err("PipeWire audio delay exceeds budget".into());
-    }
-    now.checked_sub(Duration::from_nanos(delay))
-        .ok_or_else(|| "PipeWire audio timestamp underflow".into())
 }
