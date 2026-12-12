@@ -1,8 +1,10 @@
 //! 【单实例】【会话路径】使用内核合成器身份或显示名区分 Wayland 会话，目录与锁文件只属于当前用户
 
+#[cfg(target_os = "linux")]
 use nix::sys::socket::{getsockopt, sockopt::PeerCredentials};
+#[cfg(any(target_os = "linux", test))]
+use std::ffi::OsStr;
 use std::{
-    ffi::OsStr,
     fs::{self, DirBuilder, File, OpenOptions},
     os::unix::{
         ffi::OsStrExt,
@@ -20,6 +22,7 @@ pub(super) struct SessionPath {
 
 impl SessionPath {
     /// 【单实例】【内核会话】按 connection 的对端身份与显示名创建当前运行目录内的路径，返回校验错误，不创建表面
+    #[cfg(target_os = "linux")]
     pub fn for_connection(connection: &crate::backend::session::Session) -> crate::AppResult<Self> {
         let connection = match connection {
             crate::backend::session::Session::Wayland(connection) => connection,
@@ -46,6 +49,15 @@ impl SessionPath {
         let root = std::env::var_os("XDG_RUNTIME_DIR")
             .ok_or("single-instance capture requires XDG_RUNTIME_DIR")?;
         Self::new(Path::new(&root), identity, peer.uid())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn for_connection(_: &crate::backend::session::Session) -> crate::AppResult<Self> {
+        Self::new(
+            &std::env::temp_dir(),
+            1,
+            nix::unistd::Uid::effective().as_raw(),
+        )
     }
 
     /// 【单实例】【私有路径】按 root、compositor_identity 与 uid 创建私有目录，返回短套接字及锁路径，拒绝符号链接和其他用户目录
@@ -110,6 +122,7 @@ impl SessionPath {
 }
 
 /// 【单实例】【Wayland身份】按 compositor_pid、uid 与 display 返回正数会话标识，PID 不可见时使用显示名，缺失名称按 wayland-0 处理
+#[cfg(any(target_os = "linux", test))]
 pub(super) fn wayland_identity(
     compositor_pid: i32,
     uid: u32,

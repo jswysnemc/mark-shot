@@ -10,6 +10,7 @@ mod state;
 
 pub(crate) use owner::{Entry, Owner};
 use request::{Plan, Request};
+#[cfg(target_os = "linux")]
 use rustix::event::PollFd;
 use server::Server;
 use std::{
@@ -111,11 +112,13 @@ impl Controller {
 
 impl PollGuard<'_> {
     /// 【单实例】【描述符序号】无参数，返回接入、释放或方向切换后的变更序号，未变化时事件源可以保留登记
+    #[cfg(target_os = "linux")]
     pub fn generation(&self) -> u64 {
         self.server.generation
     }
 
     /// 【单实例】【登记副本】无参数，返回可由事件源独立持有的描述符和写方向，注销后必须释放副本
+    #[cfg(target_os = "linux")]
     pub fn duplicate_fds(&self) -> std::io::Result<Vec<(std::os::fd::OwnedFd, bool)>> {
         self.server.duplicate_fds()
     }
@@ -129,6 +132,7 @@ impl PollGuard<'_> {
     }
 
     /// 【单实例】【附加描述符】按 fds 追加当前接入与客户端读写兴趣，无返回值，整个等待必须持有本范围
+    #[cfg(target_os = "linux")]
     pub fn poll_fds<'a>(&'a self, fds: &mut Vec<PollFd<'a>>) {
         self.server.poll_fds(fds);
     }

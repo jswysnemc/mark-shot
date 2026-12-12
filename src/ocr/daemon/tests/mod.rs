@@ -316,6 +316,12 @@ fn child_spawner(dir: &Path, scan_ms: u64, probe: &Probe) -> Spawner {
     })
 }
 
+#[cfg(target_os = "macos")]
+fn alive(pid: i32) -> bool {
+    kill(Pid::from_raw(pid), None).is_ok()
+}
+
+#[cfg(target_os = "linux")]
 fn alive(pid: i32) -> bool {
     fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
         stat.rsplit_once(')')

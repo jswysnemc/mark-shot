@@ -12,6 +12,7 @@ use log::info;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
+#[cfg(target_os = "linux")]
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -427,7 +428,10 @@ fn recognize(shared: &Shared, peer: BorrowedFd, image: OcrImage) -> Reply {
         }
     };
     // Reclaim memory freed from thread arenas by calling glibc memory trim on long-running daemons.
-    unsafe { nix::libc::malloc_trim(0) };
+    #[cfg(target_env = "gnu")]
+    unsafe {
+        nix::libc::malloc_trim(0)
+    };
     reply
 }
 
@@ -458,6 +462,7 @@ impl Drop for Busy<'_> {
 }
 
 /// Returns `true` if the client disconnected and closed the socket, rendering further scanning unnecessary.
+#[cfg(target_os = "linux")]
 fn peer_gone(fd: BorrowedFd) -> bool {
     use nix::libc::{POLLERR, POLLHUP, POLLRDHUP, poll as raw_poll, pollfd};
     let mut pfd = pollfd {
@@ -467,6 +472,19 @@ fn peer_gone(fd: BorrowedFd) -> bool {
     };
     let ready = unsafe { raw_poll(&mut pfd, 1, 0) };
     ready > 0 && pfd.revents & (POLLRDHUP | POLLHUP | POLLERR) != 0
+}
+
+#[cfg(target_os = "macos")]
+fn peer_gone(fd: BorrowedFd) -> bool {
+    use nix::sys::socket::{MsgFlags, recv};
+    matches!(
+        recv(
+            fd.as_raw_fd(),
+            &mut [0; 1],
+            MsgFlags::MSG_PEEK | MsgFlags::MSG_DONTWAIT
+        ),
+        Ok(0) | Err(Errno::ECONNRESET | Errno::ENOTCONN)
+    )
 }
 
 fn take_lock(mut file: File, wait: Duration) -> Option<Flock<File>> {
@@ -489,11 +507,45 @@ fn create_private_dir(dir: &Path) -> io::Result<()> {
 }
 
 /// Checks if the underlying binary was recompiled or modified on disk to prevent obsolete processes from handling new client requests.
+#[cfg(target_os = "linux")]
 fn binary_replaced() -> bool {
     fs::read_link("/proc/self/exe")
         .is_ok_and(|exe| exe.as_os_str().as_bytes().ends_with(b" (deleted)"))
 }
 
+#[cfg(target_os = "macos")]
+fn binary_replaced() -> bool {
+    use std::{os::unix::fs::MetadataExt, sync::OnceLock};
+    static START: OnceLock<Option<(u64, u64)>> = OnceLock::new();
+    let identity = std::env::current_exe()
+        .and_then(fs::metadata)
+        .map(|meta| (meta.dev(), meta.ino()))
+        .ok();
+    *START.get_or_init(|| identity) != identity
+}
+
+#[cfg(target_os = "macos")]
+fn rss_kb() -> u64 {
+    use nix::libc::{PROC_PIDTASKINFO, proc_pidinfo, proc_taskinfo};
+    let mut task = std::mem::MaybeUninit::<proc_taskinfo>::uninit();
+    let size = size_of::<proc_taskinfo>() as i32;
+    let count = unsafe {
+        proc_pidinfo(
+            std::process::id() as i32,
+            PROC_PIDTASKINFO,
+            0,
+            task.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if count == size {
+        unsafe { task.assume_init() }.pti_resident_size / 1024
+    } else {
+        0
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn rss_kb() -> u64 {
     fs::read_to_string("/proc/self/status")
         .ok()

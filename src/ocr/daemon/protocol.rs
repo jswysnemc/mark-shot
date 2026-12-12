@@ -8,11 +8,11 @@ use codec::{Body, Cursor};
 // The initial `Hello` and `Welcome` handshakes (carrying `proto` and `build` identifiers) must retain their layout:
 // they allow cross-version process recognition, triggering out-of-date daemons to step down.
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use std::ffi::OsStr;
 use std::fmt;
 use std::io::{self, Read, Write};
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 

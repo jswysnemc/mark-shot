@@ -51,13 +51,17 @@ fn request(image: OcrImage, source: Source, cancel: &AtomicBool) -> AppResult<Oc
         Source::Paddle(_) => {}
     }
     crate::config::pass_to(&mut command);
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
-        use std::{io, os::unix::process::CommandExt, process::Stdio};
+        use std::process::Stdio;
         command
             .stdin(Stdio::from(input))
             .stdout(Stdio::from(output.try_clone()?))
             .stderr(crate::logging::open_log_file().map_or_else(Stdio::null, Stdio::from));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::{io, os::unix::process::CommandExt};
         let parent = std::process::id() as nix::libc::pid_t;
         // 1. 【识别任务】【进程绑定】fork 后只调用系统接口；窗口退出时内核终止识别，避免留下孤立任务
         unsafe {
@@ -72,7 +76,7 @@ fn request(image: OcrImage, source: Source, cancel: &AtomicBool) -> AppResult<Oc
             });
         }
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let mut child = command.spawn()?;
     #[cfg(target_os = "windows")]
     let mut child = {

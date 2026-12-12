@@ -36,7 +36,7 @@ impl Body {
     }
 
     pub(super) fn path(&mut self, v: &Path) {
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         self.bytes(v.as_os_str().as_bytes());
         #[cfg(target_os = "windows")]
         self.str(&v.to_string_lossy());
@@ -131,7 +131,7 @@ impl<'a> Cursor<'a> {
     }
 
     pub(super) fn path(&mut self) -> Result<PathBuf, ProtoError> {
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         {
             Ok(PathBuf::from(OsStr::from_bytes(self.bytes()?)))
         }
