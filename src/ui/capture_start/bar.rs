@@ -113,7 +113,7 @@ pub(super) fn draw(
     }
     // 3. 【截图起始】【消息条】录制窗口占用、保存结果和查询失败显示在入口下方，不拦截选区
     if start.message_visible() {
-        let bar = layout::message(size);
+        let bar = layout::message(top);
         controls::frame(painter, bar, palette.base, palette.border, 6.0);
         let bounds = rect(
             bar.left() + 10.0,

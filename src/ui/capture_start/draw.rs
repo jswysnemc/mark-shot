@@ -59,7 +59,7 @@ pub(crate) fn draw(state: &mut EditorState, monitor: usize, dirty: Option<Rect>)
     let mut bar_bounds = layout::toolbar(size, start, monitor);
     if start.message_visible() {
         bar_bounds = bar_bounds
-            .join(&layout::message(size))
+            .join(&layout::message(bar_bounds))
             .unwrap_or(bar_bounds);
     }
     draw_area(&mut painter, bar_bounds, dirty, |painter| {

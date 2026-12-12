@@ -70,6 +70,12 @@ pub(super) async fn start_capture(
     editor_state.history_pin = pin;
     editor_state.file_canvas = file;
     editor_state.selection.zone = selection;
+    #[cfg(target_os = "macos")]
+    {
+        let outputs = overlay.discovered_outputs();
+        editor_state.capture_start.safe_tops =
+            targets.iter().map(|&i| outputs[i].info.safe_top).collect();
+    }
     editor_state.enable_region_rendering();
     editor_state.region_rendering.native_scene = native_scene;
     prof.mark("editor_state built");

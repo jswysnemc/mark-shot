@@ -15,6 +15,7 @@ pub struct Info {
     pub location: (i32, i32),
     pub logical_position: Option<(i32, i32)>,
     pub logical_size: Option<(i32, i32)>,
+    pub safe_top: f32,
     pub modes: Vec<Mode>,
 }
 
@@ -35,6 +36,7 @@ impl Output {
                 location: position,
                 logical_position: Some(position),
                 logical_size: Some(size),
+                safe_top: 0.0,
                 modes: vec![Mode {
                     current: true,
                     dimensions: (pixels(size.0), pixels(size.1)),
@@ -56,7 +58,7 @@ impl Output {
 unsafe extern "C" {
     fn ms_macos_displays(
         context: *mut c_void,
-        append: unsafe extern "C" fn(*mut c_void, u32, *const c_char, i32, i32, i32, i32, f32),
+        append: unsafe extern "C" fn(*mut c_void, u32, *const c_char, i32, i32, i32, i32, f32, f32),
     );
     fn ms_macos_pointer_location(x: *mut i32, y: *mut i32) -> bool;
 }
@@ -70,6 +72,7 @@ unsafe extern "C" fn append(
     width: i32,
     height: i32,
     scale: f32,
+    safe_top: f32,
 ) {
     let outputs = unsafe { &mut *context.cast::<Vec<Output>>() };
     let name = if name.is_null() {
@@ -79,7 +82,9 @@ unsafe extern "C" fn append(
             .to_string_lossy()
             .into_owned()
     };
-    outputs.push(Output::new(id, name, (x, y), (width, height), scale));
+    let mut output = Output::new(id, name, (x, y), (width, height), scale);
+    output.info.safe_top = safe_top;
+    outputs.push(output);
 }
 
 fn distinguish_names(outputs: &mut [Output]) {

@@ -131,13 +131,18 @@ fn entry_and_message_visibility_follow_the_session() {
 /// 【截图起始测试】【低分辨率】提示保留完整键位列宽且不超出紧凑范围，入口始终位于屏幕内且不相交
 #[test]
 fn compact_panels_fit_low_resolution_and_scaled_outputs() {
+    let mut start = State {
+        visible: true,
+        ..Default::default()
+    };
     for size in [(1920, 1080), (1270, 720), (853, 480), (640, 360)] {
         let hints = layout::hints(size);
         assert!(hints.width() <= size.0 as f32 / if size.0 < 1280 { 2.5 } else { 4.0 });
         assert!(hints.height() <= size.1 as f32 / 4.0);
         assert!(hints.bottom() <= size.1 as f32 && hints.right() <= size.0 as f32);
-        for active in [false, true] {
-            let controls = layout::controls(size, active);
+        for phase in ["idle", "recording"] {
+            start.status.phase = phase.into();
+            let controls = layout::toolbar_controls(size, &start, 0);
             for (control, bounds) in &controls {
                 assert!(bounds.left() >= 0.0 && bounds.right() <= size.0 as f32);
                 assert!(bounds.top() >= 0.0 && bounds.bottom() <= size.1 as f32);
@@ -145,21 +150,22 @@ fn compact_panels_fit_low_resolution_and_scaled_outputs() {
                     (bounds.left() + bounds.width() / 2.0) as f64,
                     (bounds.top() + bounds.height() / 2.0) as f64,
                 );
-                assert_eq!(layout::hit(size, active, center), Some(*control));
+                assert_eq!(layout::toolbar_hit(size, &start, 0, center), Some(*control));
             }
             for pair in controls.windows(2) {
                 assert!(pair[0].1.right() < pair[1].1.left());
             }
         }
         assert_eq!(
-            layout::hit(
+            layout::toolbar_hit(
                 size,
-                false,
+                &start,
+                0,
                 (hints.left() as f64 + 2.0, hints.top() as f64 + 2.0)
             ),
             None
         );
-        let active = layout::controls(size, true);
+        let active = layout::toolbar_controls(size, &start, 0);
         assert_eq!(
             active
                 .iter()
@@ -180,9 +186,14 @@ fn compact_panels_fit_low_resolution_and_scaled_outputs() {
 /// 【截图起始测试】【状态区域】活动布局把状态文字放在截图入口与暂停之间，留出可见宽度
 #[test]
 fn status_area_sits_between_entries_and_controls() {
+    let mut start = State {
+        visible: true,
+        ..Default::default()
+    };
+    start.status.phase = "recording".into();
     for size in [(1920, 1080), (1270, 720), (640, 360)] {
-        let items = layout::controls(size, true);
-        let status = layout::status(size);
+        let items = layout::toolbar_controls(size, &start, 0);
+        let status = layout::toolbar_status(size, &start, 0);
         assert!(status.left() >= items[1].1.right());
         assert!(status.right() <= items[2].1.left());
         assert!(status.width() >= 60.0);

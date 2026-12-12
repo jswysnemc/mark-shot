@@ -16,7 +16,7 @@ fn editor() -> EditorState {
     pixels.fill(Color::from_rgba8(30, 180, 90, 255));
     state.captures[0].pixmap = pixels.into();
     capture_start::initialize(&mut state, &Default::default());
-    let control = layout::controls(state.placements[0].size, false)
+    let control = layout::toolbar_controls(state.placements[0].size, &state.capture_start, 0)
         .into_iter()
         .find(|(kind, _)| *kind == Control::MultiRegion)
         .unwrap()
