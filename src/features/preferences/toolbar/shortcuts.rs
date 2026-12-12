@@ -43,20 +43,10 @@ pub(super) fn input(state: &mut Preferences, input: &KeyInput) -> bool {
         state.toolbar.recording = None;
         return true;
     }
-    let value = {
-        let Some(chord) = shortcuts::chord(input) else {
-            return true;
-        };
-        let mut bindings: Vec<serde_json::Value> = match &state.values["keys"][key] {
-            serde_json::Value::Array(values) => values.clone(),
-            serde_json::Value::String(text) if !text.is_empty() => vec![text.clone().into()],
-            _ => shortcuts::defaults(key),
-        };
-        if !bindings.iter().any(|value| value.as_str() == Some(&chord)) {
-            bindings.push(chord.into());
-        }
-        bindings.into()
+    let Some(chord) = shortcuts::chord(input) else {
+        return true;
     };
+    let value = shortcuts::append(&state.values, key, chord);
     if state.save_field("keys", key, value) {
         state.toolbar.recording = None;
     }

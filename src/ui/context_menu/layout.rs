@@ -54,16 +54,21 @@ impl Layout {
             .enumerate()
             .map(|(index, row)| {
                 let (label, width) = shape(fonts, &family, line_height, row.label);
-                let (shortcut, key_width) = shape(
-                    fonts,
-                    &family,
-                    line_height,
-                    if submenu_rows.contains(&index) {
-                        ""
-                    } else {
-                        row.shortcut
-                    },
-                );
+                let binding = if submenu_rows.contains(&index) {
+                    ""
+                } else {
+                    row.shortcut
+                };
+                let (shortcut, key_width) = shape(fonts, &family, line_height, binding);
+                #[cfg(target_os = "macos")]
+                let (shortcut, key_width) = if binding.is_empty() {
+                    (shortcut, key_width)
+                } else {
+                    shortcut_width = shortcut_width.max(key_width);
+                    let label = crate::keys::shortcut(binding);
+                    crate::fonts::ui_fallback::ensure_text(fonts, &label);
+                    shape(fonts, &family, line_height, &label)
+                };
                 label_width = label_width.max(width);
                 shortcut_width = shortcut_width.max(key_width);
                 Text {

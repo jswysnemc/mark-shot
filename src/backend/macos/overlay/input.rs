@@ -220,7 +220,7 @@ impl Overlay {
                 ));
             }
             let event = events::next(deadline, self.theme.as_ref());
-            self.collect(event);
+            self.collect(event.normalized());
         }
     }
 }

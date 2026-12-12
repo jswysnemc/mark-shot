@@ -65,6 +65,10 @@ fn caption(state: &Preferences, bar: &Bar, hover: Option<Hit>) -> String {
         );
     }
     match (chinese, state.toolbar.profile == bar.profile) {
+        (true, true) if cfg!(target_os = "macos") => "拖动排序 · ⌥← / ⌥→ 移动 · ⌦ 移除",
+        (false, true) if cfg!(target_os = "macos") => {
+            "Drag to reorder · ⌥← / ⌥→ to move · ⌦ to remove"
+        }
         (true, true) => "拖动排序 · Alt+方向键移动 · Delete 移除",
         (true, false) => "点击此栏，选择要添加的工具",
         (false, true) => "Drag to reorder · Alt+arrows · Delete to remove",

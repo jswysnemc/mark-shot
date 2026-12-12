@@ -206,6 +206,14 @@ impl Surface {
 
     fn event(&mut self, event: Event) -> AppResult {
         if event.window == self.window.id
+            && self.content.recording_global_shortcut()
+            && let Kind::Input(input @ WindowEvent::Key(_)) = event.kind
+        {
+            self.send(input);
+            return Ok(());
+        }
+        let event = event.normalized();
+        if event.window == self.window.id
             && let Kind::Input(WindowEvent::Key(input)) = &event.kind
             && let Some(key) = input.key
             && crate::theme::is_toggle(Chord {

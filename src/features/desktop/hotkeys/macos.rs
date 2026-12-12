@@ -66,7 +66,7 @@ impl From<Chord> for Binding {
 }
 
 fn register(bindings: &Bindings, install: impl FnOnce(&mut [Binding]) -> i32) -> Registration {
-    let labels = [
+    let bindings = [
         &bindings.capture,
         &bindings.active_window,
         &bindings.record,
@@ -74,10 +74,14 @@ fn register(bindings: &Bindings, install: impl FnOnce(&mut [Binding]) -> i32) ->
     ];
     let mut keys = [Binding::default(); ACTIONS.len()];
     let mut failures = Vec::new();
-    for (key, text) in keys.iter_mut().zip(labels) {
+    let mut labels = [const { String::new() }; ACTIONS.len()];
+    for ((key, label), text) in keys.iter_mut().zip(&mut labels).zip(bindings) {
         if !text.trim().is_empty() {
             match crate::keys::parse(text) {
-                Ok(chord) => *key = chord.into(),
+                Ok(chord) => {
+                    *key = chord.into();
+                    *label = crate::keys::physical_label(chord);
+                }
                 Err(error) => failures.push(format!("{text} ({error})")),
             }
         }
@@ -95,8 +99,8 @@ fn register(bindings: &Bindings, install: impl FnOnce(&mut [Binding]) -> i32) ->
             continue;
         }
         match key.result {
-            0 => registered.push(label.as_str()),
-            CONFLICT => conflicts.push(label.as_str()),
+            0 => registered.push(label),
+            CONFLICT => conflicts.push(label),
             code => failures.push(format!("{label} (OSStatus {code})")),
         }
     }

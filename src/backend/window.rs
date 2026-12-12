@@ -145,6 +145,11 @@ pub enum WindowPopupAction {
 }
 
 pub trait WindowContent {
+    #[cfg(target_os = "macos")]
+    fn recording_global_shortcut(&self) -> bool {
+        false
+    }
+
     /// 【原生窗口】【关闭确认】无参数，默认允许关闭；有编辑草稿的内容可提交失败后保留窗口
     fn close_requested(&mut self) -> bool {
         true

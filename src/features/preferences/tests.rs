@@ -118,7 +118,14 @@ fn global_shortcut_records_one_chord_without_replacing_editor_bindings() {
         state.values["desktop"]["screenshot_shortcut"],
         "Ctrl+PrintScreen"
     );
-    assert_eq!(state.value(entry("keys.copy")), "Ctrl+C");
+    assert_eq!(
+        state.value(entry("keys.copy")),
+        if cfg!(target_os = "macos") {
+            "⌘C"
+        } else {
+            "Ctrl+C"
+        }
+    );
 }
 
 #[cfg(target_os = "macos")]
@@ -547,4 +554,38 @@ fn all_settings_input_fields_expose_ime_targets_and_accept_committed_chinese_tex
                 .any(|&idx| menu.options[idx].value == "text")
         );
     }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_shortcuts_distinguish_global_and_editor_bindings() {
+    let mut state = Preferences::new(false).unwrap();
+    let capture = entry("desktop.screenshot_shortcut");
+    assert_eq!(state.value(capture), "⌃⇧4");
+    state.activate(super::window::Control::Row(capture));
+    assert!(state.recording_global_shortcut());
+    state.event(WindowEvent::Key(crate::backend::window::KeyInput {
+        key: Some(crate::keys::Key::Char('w')),
+        mods: crate::keys::Mods {
+            logo: true,
+            ..Default::default()
+        },
+        text: String::new(),
+    }));
+    assert!(!state.recording_global_shortcut());
+    assert_eq!(state.values["desktop"]["screenshot_shortcut"], "Super+W");
+    assert_eq!(state.value(capture), "⌘W");
+    assert_eq!(state.value(entry("keys.redo")), "⇧⌘Z / ⌘Y");
+    assert_eq!(super::shortcuts::text(&state.values, "settings"), "⌘,");
+    let redo = entry("keys.redo");
+    state.activate(super::window::Control::Row(redo));
+    state.event(WindowEvent::Key(crate::backend::window::KeyInput {
+        key: Some(crate::keys::Key::F(12)),
+        mods: Default::default(),
+        text: String::new(),
+    }));
+    assert_eq!(
+        state.values["keys"]["redo"],
+        serde_json::json!(["Ctrl+Shift+Z", "Ctrl+Y", "F12"])
+    );
 }

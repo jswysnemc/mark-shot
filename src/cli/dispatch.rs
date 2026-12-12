@@ -19,7 +19,7 @@ fn execute(values: impl IntoIterator<Item = OsString>) -> AppResult {
     let options = arguments::parse(values, Instant::now())?;
     match options.command {
         Command::Help => {
-            print!("{}", super::help::HELP);
+            super::help::print();
             return Ok(());
         }
         Command::Version => {

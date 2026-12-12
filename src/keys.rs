@@ -1,5 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 mod labels;
+#[cfg(target_os = "macos")]
+pub(crate) use labels::physical_label;
+pub(crate) use labels::shortcut;
 use std::sync::{Arc, OnceLock, RwLock};
 
 use log::info;

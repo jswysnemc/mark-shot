@@ -43,6 +43,8 @@ static NSEvent *key(MSWindow *window, unsigned short code, NSString *characters,
 }
 
 static void checkKeys(MSWindow *window) {
+    assert([window performKeyEquivalent:key(window, 43, @",", NSEventModifierFlagCommand)]);
+    assert(last.kind == MSKey && last.code == ',' && (last.flags & NSEventModifierFlagCommand));
     [window sendEvent:key(window, 126, @"\uf700", NSEventModifierFlagFunction | NSEventModifierFlagNumericPad)];
     assert(last.kind == MSKey && last.code == NSUpArrowFunctionKey);
     [window sendEvent:key(window, 117, @"\uf728", NSEventModifierFlagFunction)];

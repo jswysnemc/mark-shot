@@ -10,6 +10,14 @@ use crate::{
 };
 
 impl WindowContent for Preferences {
+    #[cfg(target_os = "macos")]
+    fn recording_global_shortcut(&self) -> bool {
+        self.editing.as_ref().is_some_and(|(index, _)| {
+            let entry = &ENTRIES[*index];
+            entry.section == "desktop" && matches!(entry.kind, Kind::Shortcut)
+        })
+    }
+
     /// 【设置窗口】【圆角外观】无参数，返回启用圆角外侧透明裁切
     fn rounded_corners(&self) -> bool {
         true

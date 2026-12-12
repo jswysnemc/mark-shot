@@ -37,8 +37,8 @@ fn defaults_dispatch_distinct_keys_and_report_per_key_conflicts() {
     for chinese in [false, true] {
         let message = result.label(chinese);
         assert!(message.contains(if chinese { "冲突" } else { "conflict" }));
-        assert!(message.contains("Ctrl+Shift+3") && message.contains("Ctrl+Shift+E"));
-        assert!(!message.contains("Ctrl+Shift+4"));
+        assert!(message.contains("⌃⇧3") && message.contains("⌃⇧E"));
+        assert!(!message.contains("⌃⇧4"));
     }
 }
 

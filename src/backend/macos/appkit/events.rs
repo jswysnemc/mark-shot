@@ -117,7 +117,10 @@ impl Raw {
                 })
             }
             5 => {
-                let key = key(self.code);
+                let key = match (key(self.code), mods.logo || mods.ctrl) {
+                    (Some(Key::Char('，')), true) => Some(Key::Char(',')),
+                    (key, _) => key,
+                };
                 let printable = pressed
                     && !mods.ctrl
                     && !mods.logo
@@ -180,6 +183,17 @@ unsafe extern "C" fn ms_ui_receive(raw: &Raw) {
     }
 }
 
+impl Event {
+    pub fn normalized(mut self) -> Self {
+        if let Kind::Input(WindowEvent::Key(input) | WindowEvent::KeyRelease(input)) =
+            &mut self.kind
+        {
+            normalize(input);
+        }
+        self
+    }
+}
+
 fn normalize(input: &mut KeyInput) {
     if input.mods.logo
         && !input.mods.ctrl
@@ -199,13 +213,9 @@ fn normalize(input: &mut KeyInput) {
 
 pub(crate) fn next(deadline: Option<Instant>, watch: Option<&Watch>) -> Event {
     loop {
-        if let Some(mut event) = EVENTS.with_borrow_mut(VecDeque::pop_front) {
-            match &mut event.kind {
-                Kind::Input(WindowEvent::Key(input) | WindowEvent::KeyRelease(input)) => {
-                    normalize(input);
-                }
-                Kind::Theme if !crate::theme::refresh_system() => continue,
-                _ => {}
+        if let Some(event) = EVENTS.with_borrow_mut(VecDeque::pop_front) {
+            if matches!(event.kind, Kind::Theme) && !crate::theme::refresh_system() {
+                continue;
             }
             return event;
         }
@@ -274,6 +284,62 @@ pub(crate) fn popup(event: WindowEvent) -> Option<PopupEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn command_comma_resolves_settings_with_ime_punctuation() {
+        for ch in [',', '，'] {
+            let raw = Raw {
+                kind: 5,
+                code: ch as u32,
+                flags: 1 | (1 << 20),
+                ..Default::default()
+            };
+            unsafe { ms_ui_receive(&raw) };
+            let event = next(Some(Instant::now()), None).normalized();
+            let Kind::Input(WindowEvent::Key(input)) = event.kind else {
+                panic!()
+            };
+            assert!(input.text.is_empty());
+            assert_eq!(
+                crate::keys::map().lookup(Chord {
+                    key: input.key.unwrap(),
+                    mods: input.mods,
+                }),
+                Some(crate::keys::Action::Settings)
+            );
+        }
+    }
+
+    #[test]
+    fn unmodified_fullwidth_comma_stays_text() {
+        let raw = Raw {
+            kind: 5,
+            code: '，' as u32,
+            flags: 1,
+            ..Default::default()
+        };
+        let Some(Kind::Input(WindowEvent::Key(input))) = raw.decode("，".into()) else {
+            panic!()
+        };
+        assert_eq!(input.key, Some(Key::Char('，')));
+        assert_eq!(input.text, "，");
+    }
+
+    #[test]
+    fn shortcut_recorder_receives_physical_command() {
+        let raw = Raw {
+            kind: 5,
+            code: 'w' as u32,
+            flags: 1 | (1 << 20),
+            ..Default::default()
+        };
+        unsafe { ms_ui_receive(&raw) };
+        let event = next(Some(Instant::now()), None);
+        let Kind::Input(WindowEvent::Key(input)) = event.kind else {
+            panic!()
+        };
+        assert!(input.mods.logo && !input.mods.ctrl);
+    }
 
     #[test]
     fn trackpad_is_not_discretized_as_a_wheel() {

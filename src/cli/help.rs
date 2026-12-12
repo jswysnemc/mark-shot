@@ -1,4 +1,10 @@
-pub(super) const HELP: &str = "\
+pub(super) fn print() {
+    let history = if cfg!(target_os = "macos") {
+        "⌘H"
+    } else {
+        "Ctrl+H"
+    };
+    print!("\
 Mark Shot - native Rust screenshot editor for Linux (X11 and Wayland), Windows and macOS
 
 Usage: mark-shot [OPTIONS] [IMAGE]
@@ -50,7 +56,7 @@ QR codes and barcodes:
 Screenshot history:
   --settings                    Open preferences and configure capture tools
   --history                     Browse, search and manage completed captures
-                                Ctrl+H opens history from the editor
+                                {history} opens history from the editor
 
 Configuration and diagnostics:
   --background                  Run configured tray and global shortcuts until quit
@@ -68,4 +74,5 @@ Configuration and diagnostics:
 
 OCR runs locally with PP-OCRv5. Models are downloaded only after an explicit click.
 Recording export tools are included in the complete build package. QR/barcode scanning is built in.
-";
+");
+}

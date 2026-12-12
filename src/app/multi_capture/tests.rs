@@ -263,3 +263,11 @@ fn shortcut_restores_the_existing_single_region_on_exit() {
     assert_eq!((pixels.width(), pixels.height()), (96, 64));
     assert_eq!(pixels.pixel(35, 25).unwrap().alpha(), 255);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_multi_capture_shows_undo_in_both_languages() {
+    for cn in [false, true] {
+        assert!(super::bar::Bar::labels(cn).0.contains("⌘Z"));
+    }
+}

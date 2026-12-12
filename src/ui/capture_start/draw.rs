@@ -40,7 +40,7 @@ pub(crate) fn draw(state: &mut EditorState, monitor: usize, dirty: Option<Rect>)
         .filter(|_| state.capture_start.hint_hovered != Some(monitor))
         .and_then(|groups| layout::hint_grid(size, (groups.0.len(), groups.1.len())));
     // 2. 【截图起始】【缺失字形】只准备本帧实际绘制的文字，避免手工维护字符表
-    if cn {
+    if cn || cfg!(target_os = "macos") {
         let mut glyphs = bar::glyphs(&state.capture_start, cn);
         if let Some(groups) = &groups {
             for hint in groups.0.iter().chain(&groups.1) {
