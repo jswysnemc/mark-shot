@@ -26,6 +26,15 @@ pub(crate) fn open_regular(path: &Path, write: bool) -> io::Result<File> {
         use std::os::windows::fs::OpenOptionsExt;
         options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
     }
+    #[cfg(target_os = "macos")]
+    if write {
+        match options.create_new(true).open(path) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                options.create_new(false).create(false);
+            }
+            result => return result,
+        }
+    }
     options.open(path)
 }
 
