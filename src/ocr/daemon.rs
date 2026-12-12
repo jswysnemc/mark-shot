@@ -195,17 +195,16 @@ pub fn model_name(files: &ModelFiles) -> String {
 
 pub fn engine_factory(device: Device, paths: Paths) -> server::Factory {
     Arc::new(move |files: &ModelFiles| match device {
-        Device::Cpu => cpu_engine(files),
         Device::Gpu if GPU_BUILD => gpu_engine(&paths, files),
-        Device::Auto if GPU_BUILD => match measurement().map(|record| record.verdict) {
-            Some(Verdict::Gpu) => gpu_engine(&paths, files),
-            Some(Verdict::Cpu) => Err(server::BuildError::NoGpu),
-            None => match calibrate::run(files, &save_measurement).verdict {
+        Device::Gpu => Err(server::BuildError::NoGpu),
+        Device::Auto if GPU_BUILD => {
+            let record = measurement().unwrap_or_else(|| calibrate::run(files, &save_measurement));
+            match record.verdict {
                 Verdict::Gpu => gpu_engine(&paths, files),
-                Verdict::Cpu => Err(server::BuildError::NoGpu),
-            },
-        },
-        Device::Auto | Device::Gpu => Err(server::BuildError::NoGpu),
+                Verdict::Cpu => cpu_engine(files),
+            }
+        }
+        Device::Auto | Device::Cpu => cpu_engine(files),
     })
 }
 

@@ -1,8 +1,5 @@
 // Manages OCR models: downloadable assets, local disk cache, and active selection.
 //
-// Model files are stored in `~/.local/share/mark-shot/models`, and active choice
-// in `~/.local/state/mark-shot/ocr-model`.
-//
 // Uses a shared text detector across all languages, while each language has its own
 // recognizer and dictionary file.
 
@@ -459,7 +456,8 @@ fn models_dir() -> Option<PathBuf> {
 }
 
 fn choice_path() -> Option<PathBuf> {
-    Some(dirs::state_dir()?.join("mark-shot").join("ocr-model"))
+    let root = dirs::state_dir().or_else(dirs::data_local_dir)?;
+    Some(root.join("mark-shot").join("ocr-model"))
 }
 
 fn read_choice() -> Option<String> {
@@ -483,4 +481,57 @@ fn recommended_for_locale() -> usize {
         _ => "latin",
     };
     MODELS.iter().position(|m| m.id == id).unwrap_or(0)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selected_model_survives_reload() {
+        const CHILD: &str = "MARK_SHOT_TEST_MODEL_HOME";
+        let Some(home) = std::env::var_os(CHILD).map(PathBuf::from) else {
+            let home = tempfile::tempdir().unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .env(CHILD, home.path())
+                .env("HOME", home.path())
+                .env("XDG_DATA_HOME", home.path().join("data"))
+                .env("XDG_STATE_HOME", home.path().join("state"))
+                .args([
+                    "--exact",
+                    "ocr::models::tests::selected_model_survives_reload",
+                ])
+                .status()
+                .unwrap();
+            assert!(status.success());
+            #[cfg(target_os = "macos")]
+            let root = home.path().join("Library/Application Support");
+            #[cfg(target_os = "linux")]
+            let root = home.path().join("state");
+            assert_eq!(
+                std::fs::read_to_string(root.join("mark-shot/ocr-model")).unwrap(),
+                MODELS[1].id
+            );
+            return;
+        };
+        let dir = models_dir().unwrap();
+        assert!(dir.starts_with(home));
+        std::fs::create_dir_all(&dir).unwrap();
+        for asset in [
+            DETECTOR,
+            MODELS[0].recognizer,
+            MODELS[0].dict,
+            MODELS[1].recognizer,
+            MODELS[1].dict,
+        ] {
+            std::fs::File::create_new(dir.join(asset.file))
+                .unwrap()
+                .set_len(asset.size)
+                .unwrap();
+        }
+        let mut models = OcrModels::load();
+        assert_eq!(models.active(), Some(0));
+        models.set_active(Some(1));
+        assert_eq!(OcrModels::load().active(), Some(1));
+    }
 }
