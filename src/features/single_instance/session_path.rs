@@ -5,10 +5,10 @@ use nix::sys::socket::{getsockopt, sockopt::PeerCredentials};
 #[cfg(any(target_os = "linux", test))]
 use std::ffi::OsStr;
 use std::{
-    fs::{self, DirBuilder, File, OpenOptions},
+    fs::{self, DirBuilder, File},
     os::unix::{
         ffi::OsStrExt,
-        fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt},
+        fs::{DirBuilderExt, FileTypeExt, MetadataExt},
     },
     path::{Path, PathBuf},
 };
@@ -86,14 +86,7 @@ impl SessionPath {
 
     /// 【单实例】【占用文件】无额外参数，打开私有普通锁文件；返回独立句柄，拒绝链接、特殊文件及其他用户文件
     pub fn lock_file(&self) -> crate::AppResult<File> {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_CLOEXEC | nix::libc::O_NONBLOCK)
-            .open(&self.lock)?;
+        let file = crate::utils::platform::open_regular(&self.lock, true)?;
         let metadata = file.metadata()?;
         if !metadata.is_file() || metadata.uid() != self.uid || metadata.nlink() != 1 {
             return Err("single-instance lock is not a private ordinary file".into());

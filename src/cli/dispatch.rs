@@ -232,7 +232,7 @@ fn execute(values: impl IntoIterator<Item = OsString>) -> AppResult {
             Command::Editor(mut launch) => {
                 crate::config::get().startup.apply(&mut launch);
                 let connection = crate::backend::session::Session::connect_to_env()
-                    .map_err(|error| format!("cannot connect to Wayland: {error}"))?;
+                    .map_err(|error| format!("cannot start the desktop session: {error}"))?;
                 let result = super::single_instance::run(connection, launch).await;
                 if let Err(error) = &result {
                     log::error!("【MarkShot】【截图】截图会话失败: {error}");
