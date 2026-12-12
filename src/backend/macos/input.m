@@ -148,11 +148,18 @@ static void sendText(MSEvent event, NSString *text) {
     self.marked = nil;
 }
 - (void)setMarkedText:(id)string selectedRange:(NSRange)caret replacementRange:(NSRange)range {
+    if (!self.target) return;
     NSString *text = plain(string);
     self.caret = caret.location <= text.length && caret.length <= text.length - caret.location ?
         caret : NSMakeRange(text.length,0);
     [self deliver:text kind:MSPreedit replacement:range];
     self.marked = text;
+}
+- (void)clearInputTarget {
+    if (!self.target) return;
+    self.target = 0;
+    self.marked = nil;
+    [self.inputContext discardMarkedText];
 }
 - (void)unmarkText {
     if (self.hasMarkedText)
@@ -212,11 +219,7 @@ void ms_ui_input(void *ptr, uint64_t target, MSRect cursor, const char *text, si
                  size_t begin, size_t end, const MSCaret *points, size_t count) {
     @autoreleasepool {
         MSView *view = (MSView *)((__bridge MSWindow *)ptr).contentView;
-        if (view.target != target) {
-            view.target = 0;
-            view.marked = nil;
-            [view.inputContext discardMarkedText];
-        }
+        if (view.target != target) [view clearInputTarget];
         view.target = target;
         view.cursorRect = MSLocal(cursor);
         view.carets = [NSData dataWithBytes:points length:count*sizeof(MSCaret)];

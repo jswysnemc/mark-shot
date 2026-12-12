@@ -100,6 +100,7 @@ static MSWindow *windowOf(void *ptr) {
 }
 - (void)windowDidResignKey:(NSNotification *)notification {
     self.drag = 0;
+    [(MSView *)self.contentView clearInputTarget];
     MSSend((MSEvent){.window=self.token, .kind=MSFocus});
 }
 - (void)windowDidResize:(NSNotification *)notification {

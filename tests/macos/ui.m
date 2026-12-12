@@ -119,6 +119,10 @@ int main(void) {
         assert(last.kind == MSCommit && [text isEqualToString:@"汉字"] && !view.hasMarkedText);
         [view insertText:@"好" replacementRange:NSMakeRange(1,2)];
         assert(last.before == 4 && last.after == 0);
+        [view setMarkedText:@"待选" selectedRange:NSMakeRange(2,0) replacementRange:NSMakeRange(NSNotFound,0)];
+        [window windowDidResignKey:[NSNotification notificationWithName:NSWindowDidResignKeyNotification object:window]];
+        [view unmarkText];
+        assert(last.kind == MSFocus && !last.code && !view.target && !view.hasMarkedText);
         ms_ui_destroy(reference);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10000000),dispatch_get_global_queue(0,0),^{ ms_ui_wake(); });
         for (;;) {
