@@ -3,7 +3,7 @@
 use super::{Toolbar, ToolbarItem};
 use tiny_skia::Rect;
 
-const ARROW_WIDTH: f32 = 15.0;
+const ARROW_WIDTH: f32 = 14.0;
 
 pub const GRIP_THICKNESS: f32 = 10.0;
 
@@ -52,12 +52,22 @@ impl Toolbar {
             .iter()
             .filter(|item| matches!(item, ToolbarItem::Seperator))
             .count();
+        let divider = if self.compact.is_some() { 7.0 } else { 1.0 };
         let arrows: f32 = (0..self.items.len())
             .map(|index| self.arrow_width(index))
             .sum();
-        let fitted =
-            (limit - arrows - GRIP_THICKNESS - self.items.len() as f32 * gap - separators as f32)
-                / buttons as f32;
+        let fitted = (limit
+            - arrows
+            - GRIP_THICKNESS
+            - self.items.len() as f32 * gap
+            - separators as f32 * divider)
+            / buttons as f32;
+        // 2. 【简洁工具栏】【像素对齐】收窄时以整像素排列，避免小数累加使末项换行或挤动手动位置
+        let fitted = if self.compact.is_some() {
+            fitted.floor()
+        } else {
+            fitted
+        };
         let button = if fitted >= (super::metrics::icon() + 4.0).max(26.0) {
             requested.min(fitted)
         } else {
@@ -69,11 +79,24 @@ impl Toolbar {
         self.cells.clear();
         for (index, item) in self.items.iter().enumerate() {
             let length = if matches!(item, ToolbarItem::Seperator) {
-                1.0
+                divider
             } else {
                 button + self.arrow_width(index)
             };
-            if along + length > limit && along > GRIP_THICKNESS + gap {
+            // 3. 【简洁工具栏】【分区换行】空间不足时整组移到下一行，避免保存或关闭单独占一行
+            let mut required = length;
+            if self.compact.is_some() && matches!(item, ToolbarItem::Seperator) {
+                let group: f32 = (index + 1..self.items.len())
+                    .take_while(|&i| self.items[i] != ToolbarItem::Seperator)
+                    .map(|i| gap + button + self.arrow_width(i))
+                    .sum();
+                required += if length + group <= limit {
+                    group
+                } else {
+                    gap + button + self.arrow_width(index + 1)
+                };
+            }
+            if along + required > limit && along > GRIP_THICKNESS + gap {
                 longest = longest.max(along - gap);
                 along = 0.0;
                 across += button + gap;

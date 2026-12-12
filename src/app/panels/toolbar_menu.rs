@@ -3,7 +3,7 @@
 use super::avoidance;
 use crate::{
     app::input::pointer_policy,
-    editor::{EditorState, dirty::apply_damage_rects},
+    editor::{EditorState, dirty::apply_damage_rects, filter_edits},
     keys::{Chord, Key},
     renderer::Painter,
     types::MouseButton,
@@ -100,10 +100,10 @@ pub(crate) fn open(state: &mut EditorState, index: usize, dirty: &mut u32) {
         group,
         current,
         state.tool_settings.marker_shape,
+        filter_edits::current_mode(state),
         monitor,
         anchor,
     );
-    let panel = &mut menu.panel;
     let horizontal = state.toolbar.orientation == Orientation::Horizontal;
     let mut available = (screen.width() - 16.0, screen.height() - 16.0);
     if let Some(bar) = state.toolbar.rect() {
@@ -119,19 +119,18 @@ pub(crate) fn open(state: &mut EditorState, index: usize, dirty: &mut u32) {
             }
         }
     }
-    panel.resize(available);
-    if let Some(active) = panel.active {
-        panel.ensure_visible(active);
-    }
+    menu.resize(available);
+    let panel = &mut menu.panel;
     // 2. 【简洁工具栏】【避让定位】优先靠近按钮，并避开工具栏、属性面板与选区
     let scene = avoidance::collect(
         state,
         monitor,
         avoidance::CollectOptions::ui_and_annotations(),
     );
-    let candidates = avoidance::anchored_sides(
+    let align_x = anchor.x() + (anchor.width() - panel.size().0) / 2.0;
+    let mut candidates = avoidance::anchored_sides(
         anchor,
-        anchor.x() + (anchor.width() - panel.size().0) / 2.0,
+        align_x,
         panel.size(),
         10.0,
         screen,
@@ -139,6 +138,30 @@ pub(crate) fn open(state: &mut EditorState, index: usize, dirty: &mut u32) {
         scene.selection,
         horizontal,
     );
+    // 3. 【简洁工具栏】【属性避让】停靠边缘时增加跨过相邻属性栏的居中候选，避免盖住参数
+    if state.settings_panel.monitor_idx == monitor
+        && let Some(properties) = state.settings_panel.rect()
+        && let Some(bar) = state.toolbar.rect()
+        && bar
+            .outset(16.0, 16.0)
+            .is_some_and(|near| near.intersect(&properties).is_some())
+        && let Some(outer) = bar.join(&properties)
+    {
+        let (w, h) = panel.size();
+        let y = anchor.y() + (anchor.height() - h) / 2.0;
+        let positions = if horizontal {
+            [
+                (align_x, outer.bottom() + 6.0),
+                (align_x, outer.top() - h - 6.0),
+            ]
+        } else {
+            [(outer.right() + 6.0, y), (outer.left() - w - 6.0, y)]
+        };
+        candidates.extend(positions.into_iter().filter_map(|(x, y)| {
+            let rect = avoidance::clamp_rect(Rect::from_xywh(x, y, w, h)?, screen, 8.0);
+            rect.intersect(&outer).is_none().then_some(rect)
+        }));
+    }
     let Some(rect) = avoidance::best_candidate(candidates, &scene, Default::default()) else {
         return;
     };
@@ -165,7 +188,16 @@ fn choose(state: &mut EditorState, index: usize, dirty: &mut u32) {
     if !enabled {
         return;
     }
-    // 1. 【简洁工具栏】【形状默认值】仅设置下一次绘制的图形，不修改已完成标注
+    // 1. 【简洁工具栏】【滤镜切换】选中已有滤镜时保留选择工具及撤销记录，否则进入绘制模式
+    if let Entry::Filter(mode) = entry {
+        if !filter_edits::available(state) {
+            pointer_policy::execute(state, entry.button(), dirty);
+        }
+        filter_edits::set_mode(state, mode, dirty);
+        crate::app::input::refresh_panels(state, dirty);
+        return;
+    }
+    // 2. 【简洁工具栏】【形状默认值】仅设置下一次绘制的图形，不修改已完成标注
     if let Entry::Shape(shape) = entry {
         state.tool_settings.marker_shape = shape;
     }

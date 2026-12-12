@@ -87,12 +87,19 @@ pub(crate) fn label(
 ) -> Option<String> {
     let entry = catalog::entry(ToolbarItem::Button(button))?;
     let name = entry.label(language == crate::ui::language::Language::Chinese);
-    Some(
-        match button.action().and_then(|action| keymap.label(action)) {
-            Some(key) => format!("{name} ({key})"),
-            None => name.to_owned(),
-        },
-    )
+    Some(with_shortcut(button, name, keymap))
+}
+
+/// 【工具提示】【快捷键说明】为 button 的当前名称 name 添加 keymap 中的有效快捷键并返回显示文本
+fn with_shortcut(
+    button: crate::ui::toolbar::ToolbarButton,
+    name: &str,
+    keymap: &crate::keys::Keymap,
+) -> String {
+    match button.action().and_then(|action| keymap.label(action)) {
+        Some(key) => format!("{name} ({key})"),
+        None => name.to_owned(),
+    }
 }
 
 /// 【工具提示】【关闭恢复】取消 state 的显示和期限，dirty 返回需要恢复旧提示区域的显示器，无返回值
@@ -127,6 +134,13 @@ pub(crate) fn tick(state: &mut EditorState, now: Instant, dirty: &mut u32) {
         .group
         .map(|group| group.title().to_owned())
         .or_else(|| {
+            if state.toolbar.compact.is_some()
+                && target.button
+                    == crate::ui::toolbar::ToolbarButton::Tool(crate::tools::Tool::Redact)
+            {
+                let name = crate::ui::toolbar::filter_menu::label(state.toolbar.filter_mode);
+                return Some(with_shortcut(target.button, name, &crate::keys::map()));
+            }
             label(
                 target.button,
                 crate::ui::language::Language::current(),

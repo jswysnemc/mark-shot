@@ -87,12 +87,14 @@ pub fn draw_choice_popover(
                 stroke_rounded(painter, frame, POPOVER_RADIUS, palette.popup_border.color());
             }
 
-            if let Some(title) = Rect::from_xywh(
-                layout.padding,
-                layout.padding,
-                layout.size.0 - layout.padding * 2.0,
-                layout.title_height,
-            ) {
+            if layout.title_height > 0.0
+                && let Some(title) = Rect::from_xywh(
+                    layout.padding,
+                    layout.padding,
+                    layout.size.0 - layout.padding * 2.0,
+                    layout.title_height,
+                )
+            {
                 painter.text(
                     title,
                     title_text,
@@ -132,6 +134,11 @@ pub fn draw_choice_popover(
                     palette.text.color()
                 };
 
+                // 1. 【选择面板】【图文按钮】不设底部说明时，交由调用方在完整单元内绘制图标和名称
+                if layout.label_height == 0.0 {
+                    draw_item(painter, index, cell, tint);
+                    continue;
+                }
                 let inset = (layout.cell_size * 0.17).max(1.0);
                 if let Some(icon) = Rect::from_xywh(
                     cell.left() + inset,
@@ -144,7 +151,8 @@ pub fn draw_choice_popover(
             }
 
             // 3. 在底部绘制当前悬停或选中项的紧凑说明文字
-            if let Some(footer) = footer_text
+            if layout.label_height > 0.0
+                && let Some(footer) = footer_text
                 && let Some(label) = Rect::from_xywh(
                     layout.padding,
                     layout.size.1 - layout.padding - layout.label_height,

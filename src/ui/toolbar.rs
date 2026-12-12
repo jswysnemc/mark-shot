@@ -2,6 +2,7 @@ pub mod catalog;
 pub(crate) mod compact;
 pub(crate) mod docking;
 mod draw;
+pub(crate) mod filter_menu;
 pub mod icons;
 mod items;
 mod layout;

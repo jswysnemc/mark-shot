@@ -41,6 +41,7 @@ pub struct Toolbar {
     pub translating: bool,
     pub hovered: Option<usize>,
     pub to: Outputs,
+    pub(crate) filter_mode: crate::features::filter::FilterMode,
     pub marker_shape: crate::types::MarkerShape,
     pub marker_filled: bool,
 
@@ -61,6 +62,7 @@ pub struct ToolbarLook {
     hovered: Option<usize>,
     to: Outputs,
     size: (f32, f32),
+    filter_mode: crate::features::filter::FilterMode,
     marker_shape: crate::types::MarkerShape,
     marker_filled: bool,
     disabled: Vec<usize>,
@@ -201,6 +203,7 @@ impl Toolbar {
             translating: false,
             hovered: None,
             to: Outputs::default(),
+            filter_mode: Default::default(),
             marker_shape: crate::types::MarkerShape::default(),
             marker_filled: true,
 
@@ -237,6 +240,7 @@ impl Toolbar {
             hovered: self.hovered,
             to: self.to,
             size: self.size,
+            filter_mode: self.filter_mode,
             marker_shape: self.marker_shape,
             marker_filled: self.marker_filled,
             disabled: self.disabled.clone(),

@@ -2,8 +2,12 @@
 
 use super::*;
 
-/// Undo and redo can change what the panels show, so refresh is needed
+/// 【编辑历史】【界面同步】按 editor_state 恢复后的标注刷新工具和属性，dirty_mask 返回重绘范围
 pub(super) fn refresh_panels_after_history(editor_state: &mut EditorState, dirty_mask: &mut u32) {
+    // 1. 【简洁工具栏】【历史切换】先更新当前效果与可用操作，再根据主栏的新尺寸定位属性栏
+    if editor_state.toolbar.compact.is_some() {
+        panels::toolbar::update_toolbar(editor_state, dirty_mask);
+    }
     panels::settings::update_settings_panel(editor_state, dirty_mask);
     editor_state.settings_panel.dirty = true;
     let sp_mon = editor_state.settings_panel.monitor_idx;

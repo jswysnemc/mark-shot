@@ -79,16 +79,22 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
             continue;
         };
         let ToolbarItem::Button(button) = item else {
+            if toolbar.compact.is_some()
+                && (cell.x() == toolbar.margin() && toolbar.orientation == Orientation::Horizontal
+                    || cell.y() == toolbar.margin() && toolbar.orientation == Orientation::Vertical)
+            {
+                continue;
+            }
             let separator = if toolbar.orientation == Orientation::Vertical {
                 Rect::from_xywh(
                     cell.left() + (cell.width() - 16.0) / 2.0,
-                    cell.top(),
+                    cell.top() + (cell.height() - 1.0) / 2.0,
                     16.0,
                     1.0,
                 )
             } else {
                 Rect::from_xywh(
-                    cell.left(),
+                    cell.left() + (cell.width() - 1.0) / 2.0,
                     cell.top() + (cell.height() - 16.0) / 2.0,
                     1.0,
                     16.0,
@@ -188,17 +194,19 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
             } else {
                 Rect::from_xywh(arrow.left(), cy - 6.0, 1.0, 12.0)
             };
-            p.fill_rounded(
-                line.unwrap(),
-                0.5,
-                crate::theme::toolbar::Palette::current().separator,
-            );
+            if hovered || selected {
+                p.fill_rounded(line.unwrap(), 0.5, ink.with_alpha(80));
+            }
             p.icon(
                 crate::ui::icons::CHEVRON_DOWN,
-                15.0,
-                cx - 7.5,
-                cy - 7.5,
-                ink,
+                14.0,
+                cx - 7.0,
+                cy - 7.0,
+                if hovered || selected || disabled {
+                    ink
+                } else {
+                    crate::theme::toolbar::Palette::current().muted_text
+                },
             );
             icon
         } else {
@@ -224,12 +232,13 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
             );
             continue;
         }
-        p.icon(
-            icons::icon(*button),
-            size,
-            icon_rect.left(),
-            icon_rect.top(),
-            ink,
-        );
+        let svg = if toolbar.compact.is_some()
+            && *button == ToolbarButton::Tool(crate::tools::Tool::Redact)
+        {
+            super::filter_menu::icon(toolbar.filter_mode)
+        } else {
+            icons::icon(*button)
+        };
+        p.icon(svg, size, icon_rect.left(), icon_rect.top(), ink);
     }
 }

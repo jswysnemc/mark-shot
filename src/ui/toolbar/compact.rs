@@ -5,7 +5,7 @@ use crate::{tools::Tool, ui::language::Language};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Group {
-    Select,
+    Filters,
     Brush,
     Lines,
     Shapes,
@@ -19,7 +19,7 @@ impl Group {
     /// 【简洁工具栏】【按钮归类】按 button 返回工具组，独立按钮返回空值
     fn of(button: B) -> Option<Self> {
         Some(match button {
-            B::Tool(Tool::Selection | Tool::Pick) => Self::Select,
+            B::Tool(Tool::Redact) => Self::Filters,
             B::Tool(Tool::Pen | Tool::Highlighter | Tool::Laser) => Self::Brush,
             B::Tool(Tool::Arrow | Tool::Line | Tool::NumeratedArrow) => Self::Lines,
             B::Tool(Tool::Rectangle | Tool::Circle | Tool::Marker) => Self::Shapes,
@@ -32,11 +32,16 @@ impl Group {
             B::Tool(Tool::Recording)
             | B::Integration(_)
             | B::Scope
-            | B::Scroll
             | B::Clear
             | B::Layout
             | B::More => Self::More,
-            B::Tool(Tool::Redact) | B::Undo | B::Redo | B::Cancel | B::SaveAs | B::Finish(_) => {
+            B::Tool(Tool::Selection | Tool::Pick)
+            | B::Scroll
+            | B::Undo
+            | B::Redo
+            | B::Cancel
+            | B::SaveAs
+            | B::Finish(_) => {
                 return None;
             }
         })
@@ -45,7 +50,7 @@ impl Group {
     /// 【简洁工具栏】【分组标题】无参数，返回当前语言的菜单名称
     pub(crate) fn title(self) -> &'static str {
         let (cn, en) = match self {
-            Self::Select => ("选择", "Select"),
+            Self::Filters => ("马赛克与滤镜", "Mosaic and filters"),
             Self::Brush => ("画笔", "Brushes"),
             Self::Lines => ("线条与箭头", "Lines"),
             Self::Shapes => ("形状", "Shapes"),
@@ -59,6 +64,30 @@ impl Group {
         } else {
             en
         }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Section {
+    Selection,
+    Annotation,
+    History,
+    Capture,
+    Output,
+}
+
+/// 【简洁工具栏】【分区】按 button 的用途返回分区，合并同类工具后仅在分区之间保留分隔线
+fn section(button: B) -> Section {
+    match button {
+        B::Tool(Tool::Selection | Tool::Pick) => Section::Selection,
+        B::Undo | B::Redo => Section::History,
+        B::Finish(crate::types::Finish::Pin)
+        | B::Scroll
+        | B::Integration(_)
+        | B::Tool(Tool::Ocr)
+        | B::More => Section::Capture,
+        B::Finish(_) | B::SaveAs | B::Cancel => Section::Output,
+        _ => Section::Annotation,
     }
 }
 
@@ -81,13 +110,12 @@ impl Compact {
         let mut items = Vec::new();
         let mut menus: Vec<Dropdown> = Vec::new();
         let mut more = Vec::new();
-        let mut separator = false;
+        let mut previous = None;
         // 1. 【简洁工具栏】【合并按钮】同组首次出现时保留位置，低频操作单独收集
         for &item in &source {
-            let Item::Button(button) = item else {
-                separator = !items.is_empty();
-                continue;
-            };
+            let Item::Button(button) = item else { continue };
+            let current = section(button);
+            let separator = previous.is_some_and(|last| last != current);
             if let Some(group) = Group::of(button) {
                 if group == Group::More {
                     more.push(button);
@@ -105,13 +133,16 @@ impl Compact {
             }
             if separator {
                 items.push(Item::Seperator);
-                separator = false;
             }
+            previous = Some(current);
             items.push(item);
         }
-        // 2. 【简洁工具栏】【默认工具】只有单个工具时省略箭头，形状标记仍可展开具体图形
-        menus
-            .retain(|menu| menu.buttons.len() > 1 || menu.buttons.contains(&B::Tool(Tool::Marker)));
+        // 2. 【简洁工具栏】【默认工具】只有单个工具时省略箭头，形状标记和滤镜保留变体菜单
+        menus.retain(|menu| {
+            menu.group == Group::Filters
+                || menu.buttons.len() > 1
+                || menu.buttons.contains(&B::Tool(Tool::Marker))
+        });
         for menu in &menus {
             for preferred in [Tool::Arrow, Tool::Ocr] {
                 if menu.buttons.contains(&B::Tool(preferred)) {
@@ -121,16 +152,25 @@ impl Compact {
         }
         // 3. 【简洁工具栏】【更多操作】菜单放在完成按钮之前，保持复制、保存和关闭相邻
         if !more.is_empty() {
-            let index = items
+            let mut index = items
                 .iter()
                 .rposition(|item| {
-                    !matches!(
-                        item,
-                        Item::Button(B::Finish(_) | B::SaveAs | B::Cancel) | Item::Seperator
+                    matches!(item,
+                        Item::Button(button) if section(*button) != Section::Output
                     )
                 })
                 .map_or(0, |i| i + 1);
+            if index > 0
+                && let Item::Button(last) = items[index - 1]
+                && section(last) != Section::Capture
+            {
+                items.insert(index, Item::Seperator);
+                index += 1;
+            }
             items.insert(index, Item::Button(B::More));
+            if index == 0 && items.len() > 1 {
+                items.insert(1, Item::Seperator);
+            }
             menus.push(Dropdown {
                 index,
                 group: Group::More,

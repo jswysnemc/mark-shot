@@ -393,11 +393,7 @@ pub fn widgets_for_tool(tool: Tool) -> &'static [SettingsWidget] {
                 svg: crate::ui::icons::REDACT,
             },
             SettingsWidget::Separator,
-            SettingsWidget::Stepper {
-                label: "",
-                range: StepperRange::Strength,
-                unit: "",
-            },
+            FILTER_STRENGTH,
             SettingsWidget::Separator,
             CORNER_RADIUS,
         ],
@@ -405,6 +401,24 @@ pub fn widgets_for_tool(tool: Tool) -> &'static [SettingsWidget] {
         Tool::Ocr => OCR_WIDGETS,
         _ => &[],
     }
+}
+
+const FILTER_STRENGTH: SettingsWidget = SettingsWidget::Stepper {
+    label: "",
+    range: StepperRange::Strength,
+    unit: "",
+};
+
+/// 【简洁工具栏】【滤镜属性】按 ellipse 返回当前变体所需的参数控件，椭圆聚焦无圆角
+pub(crate) fn compact_filter_widgets(ellipse: bool) -> &'static [SettingsWidget] {
+    const WIDGETS: &[SettingsWidget] = &[
+        SettingsWidget::ColorSwatch(ColorTarget::Main),
+        SettingsWidget::Separator,
+        FILTER_STRENGTH,
+        SettingsWidget::Separator,
+        CORNER_RADIUS,
+    ];
+    if ellipse { &WIDGETS[..3] } else { WIDGETS }
 }
 
 const CORNER_RADIUS: SettingsWidget = SettingsWidget::Stepper {

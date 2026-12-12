@@ -17,7 +17,23 @@ pub const SETTINGS: &str = include_str!("../../../assets/icons/mark-shot/setting
 pub const SAVE_AS: &str = include_str!("../../../assets/icons/mark-shot/save-as.svg");
 pub const SCAN_CODE: &str = include_str!("../../../assets/icons/scan-code.svg");
 pub const EXTRA: &[&str] = &[
-    MORE, CLEAR, UNDO, REDO, SCOPE, LAYOUT, OPEN, EXTENSIONS, TRANSLATE, UPLOAD, SETTINGS, SAVE_AS,
+    super::filter_menu::icon(crate::features::filter::FilterMode::Grayscale),
+    super::filter_menu::icon(crate::features::filter::FilterMode::Invert),
+    super::filter_menu::icon(crate::features::filter::FilterMode::Brighten),
+    super::filter_menu::icon(crate::features::filter::FilterMode::Focus),
+    super::filter_menu::icon(crate::features::filter::FilterMode::FocusEllipse),
+    MORE,
+    CLEAR,
+    UNDO,
+    REDO,
+    SCOPE,
+    LAYOUT,
+    OPEN,
+    EXTENSIONS,
+    TRANSLATE,
+    UPLOAD,
+    SETTINGS,
+    SAVE_AS,
     SCAN_CODE,
 ];
 

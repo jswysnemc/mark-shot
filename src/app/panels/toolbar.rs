@@ -43,6 +43,13 @@ fn update_with_config(state: &mut EditorState, config: &crate::config::Config, d
     let old_main_monitor = state.toolbar.monitor_idx;
     let old_side = state.action_toolbar.rect();
     let old_side_monitor = state.action_toolbar.monitor_idx;
+    if state.toolbar.compact.is_some() {
+        let mode = crate::editor::filter_edits::current_mode(state);
+        if state.toolbar.filter_mode != mode {
+            state.toolbar.filter_mode = mode;
+            state.toolbar.dirty = true;
+        }
+    }
     if state.toolbar.marker_shape != state.tool_settings.marker_shape
         || state.toolbar.marker_filled != state.tool_settings.marker_filled
     {
@@ -215,7 +222,11 @@ pub(crate) fn configure(
         let switched = toolbar.compact.is_some() != grouped || toolbar.profile != profile;
         let changed = if grouped {
             let mut items = items;
-            items.retain(|item| history.enabled(*item));
+            items.retain(|item| {
+                history.enabled(*item)
+                    && !(state.file_canvas.is_some()
+                        && *item == ToolbarItem::Button(ToolbarButton::Scroll))
+            });
             toolbar.set_compact(items)
         } else if switched || toolbar.items != items {
             toolbar.compact = None;

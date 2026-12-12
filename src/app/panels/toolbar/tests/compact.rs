@@ -262,3 +262,155 @@ fn shape_menu_preserves_partial_rendering() {
         support::finish_frame(&mut expected);
     }
 }
+
+/// 【简洁工具栏】【独立入口】无参数，调整选区、选择标注和滚动截图无需下拉，按下并释放即可执行
+#[test]
+fn pick_and_scroll_are_single_click_actions() {
+    for button in [B::Tool(Tool::Selection), B::Tool(Tool::Pick), B::Scroll] {
+        let (mut state, _) = scene();
+        let bar = &state.toolbar;
+        let index = bar.button_index(button).unwrap();
+        assert_eq!(bar.items[index], Item::Button(button));
+        assert!(bar.dropdown(index).is_none());
+        let point = center(bar.render_pos, bar.cells[index]);
+        click(&mut state, point);
+        assert!(state.toolbar_menu.menu.is_none());
+        if let B::Tool(tool) = button {
+            assert_eq!(state.selected_tool, tool);
+        } else {
+            assert_eq!(state.mode, crate::types::Mode::Scroll);
+        }
+    }
+}
+
+/// 【简洁工具栏】【滤镜属性】按 state 断言属性栏只有参数控件，椭圆聚焦不出现圆角或多余分隔线
+fn assert_filter_controls(state: &EditorState) {
+    use crate::ui::settings_panel::{SettingsAction, SettingsWidget, StepperRange};
+    let widgets = state.settings_panel.widgets;
+    assert!(!widgets.iter().any(|widget| matches!(
+        widget,
+        SettingsWidget::Action {
+            action: SettingsAction::FilterModes,
+            ..
+        }
+    )));
+    assert!(widgets.iter().any(|widget| matches!(
+        widget,
+        SettingsWidget::Stepper {
+            range: StepperRange::Strength,
+            ..
+        }
+    )));
+    assert!(!matches!(widgets.last(), Some(SettingsWidget::Separator)));
+    assert_eq!(
+        widgets.iter().any(|widget| matches!(
+            widget,
+            SettingsWidget::Stepper {
+                range: StepperRange::CornerRadius,
+                ..
+            }
+        )),
+        state.toolbar.filter_mode != crate::features::filter::FilterMode::FocusEllipse
+    );
+}
+
+/// 【简洁工具栏】【滤镜分组】无参数，七种效果均可直接设置为绘图工具，重复打开时指向当前效果
+#[test]
+fn filter_group_selects_every_effect_without_a_secondary_selector() {
+    use crate::features::filter::FilterMode;
+    let (mut state, config) = scene();
+    for mode in FilterMode::ALL {
+        expand(&mut state, B::Tool(Tool::Redact));
+        let menu = state.toolbar_menu.menu.as_ref().unwrap();
+        assert_eq!(menu.entries, FilterMode::ALL.map(Entry::Filter));
+        assert_eq!(
+            menu.entries[menu.panel.active.unwrap()],
+            Entry::Filter(state.tool_settings.filter_mode)
+        );
+        choose(&mut state, Entry::Filter(mode));
+        assert_eq!(state.selected_tool, Tool::Redact);
+        assert_eq!(state.tool_settings.filter_mode, mode);
+        update_with_config(&mut state, &config, &mut 0);
+        crate::app::panels::settings::update_settings_panel(&mut state, &mut 0);
+        assert_eq!(state.toolbar.filter_mode, mode);
+        assert_filter_controls(&state);
+        assert!(!state.filter_popover.open && state.undo_stack.is_empty());
+    }
+}
+
+/// 【简洁工具栏】【已有滤镜】无参数，切换已选区域的效果可撤销，保留选择状态和后续绘制默认值
+#[test]
+fn selected_filter_uses_the_group_without_changing_drawing_defaults() {
+    use crate::{app::input::select_tool, editor::filter_edits, features::filter::FilterMode};
+    let (mut state, config) = scene();
+    state.tool_settings.filter_mode = FilterMode::Pixelate;
+    select_tool(&mut state, Tool::Redact, &mut 0);
+    handle_pointer_move(&mut state, 0, 156.0, 162.0, &mut 0);
+    handle_pointer_button(&mut state, MouseButton::Left, true, &mut 0);
+    handle_pointer_move(&mut state, 0, 282.0, 238.0, &mut 0);
+    handle_pointer_button(&mut state, MouseButton::Left, false, &mut 0);
+    assert_eq!(state.annotations.len(), 1);
+    select_tool(&mut state, Tool::Pick, &mut 0);
+    state.select_annotation_index(Some(0));
+    for _ in 0..2 {
+        update_with_config(&mut state, &config, &mut 0);
+        crate::app::panels::settings::update_settings_panel(&mut state, &mut 0);
+        assert_filter_controls(&state);
+        expand(&mut state, B::Tool(Tool::Redact));
+        choose(&mut state, Entry::Filter(FilterMode::Blur));
+        assert_eq!(filter_edits::current_mode(&state), FilterMode::Blur);
+        assert_eq!(state.selected_tool, Tool::Pick);
+        assert_eq!(state.tool_settings.filter_mode, FilterMode::Pixelate);
+        assert_eq!(state.undo_stack.len(), 2);
+    }
+    state.undo(&mut 0);
+    assert_eq!(filter_edits::current_mode(&state), FilterMode::Pixelate);
+    state.redo(&mut 0);
+    assert_eq!(filter_edits::current_mode(&state), FilterMode::Blur);
+}
+
+/// 【简洁工具栏】【停靠菜单】无参数，顶部停靠时滤镜菜单应避开属性栏，窄屏仍可通过键盘选中最后一项
+#[test]
+fn filter_grid_avoids_properties_and_supports_narrow_screens() {
+    use crate::features::filter::FilterMode;
+    for size in [(1080, 720), (320, 240)] {
+        let (mut state, mut config) = scene();
+        config.capture.toolbar_position = ToolbarPosition::Top;
+        state.placements[0].size = size;
+        state.selection.zone = state.placements[0].rect();
+        state.selected_tool = Tool::Redact;
+        state.tool_settings.filter_mode = FilterMode::Pixelate;
+        update_with_config(&mut state, &config, &mut 0);
+        crate::app::panels::settings::update_settings_panel(&mut state, &mut 0);
+        expand(&mut state, B::Tool(Tool::Redact));
+        let panel = &state.toolbar_menu.menu.as_ref().unwrap().panel;
+        let rect = panel.rect().unwrap();
+        assert_eq!(
+            state.placements[0].rect().unwrap().intersect(&rect),
+            Some(rect)
+        );
+        if size.0 > 640 {
+            assert!(
+                state
+                    .settings_panel
+                    .rect()
+                    .unwrap()
+                    .intersect(&rect)
+                    .is_none()
+            );
+            assert_eq!(panel.layout.rows, 1);
+        } else {
+            assert!(panel.layout.rows > 1);
+        }
+        for key in ["End", "Enter"] {
+            handle_key(
+                &mut state,
+                Some(crate::keys::parse(key).unwrap()),
+                None,
+                &mut 0,
+            );
+        }
+        assert_eq!(state.tool_settings.filter_mode, FilterMode::FocusEllipse);
+        assert!(state.finish.is_none() && state.toolbar_menu.menu.is_none());
+    }
+}

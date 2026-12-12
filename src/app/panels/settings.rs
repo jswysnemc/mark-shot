@@ -199,7 +199,20 @@ pub fn update_settings_panel(editor_state: &mut EditorState, dirty_mask: &mut u3
         }
         _ => false,
     };
-    if hide_radius
+    // 1. 【简洁工具栏】【滤镜属性】工具与选中区域共用主栏效果菜单，属性栏只保留参数
+    if editor_state.toolbar.compact.is_some()
+        && new_widgets.iter().any(|widget| {
+            matches!(
+                widget,
+                SettingsWidget::Action {
+                    action: crate::ui::settings_panel::SettingsAction::FilterModes,
+                    ..
+                }
+            )
+        })
+    {
+        new_widgets = crate::ui::settings_panel::compact_filter_widgets(hide_radius);
+    } else if hide_radius
         && matches!(
             new_widgets.last(),
             Some(SettingsWidget::Stepper {

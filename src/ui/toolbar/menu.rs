@@ -2,6 +2,7 @@
 
 use super::{ToolbarButton as B, ToolbarItem, catalog, compact::Dropdown, icons};
 use crate::{
+    features::filter::FilterMode,
     renderer::Painter,
     theme::Rgba,
     tools::Tool,
@@ -14,10 +15,11 @@ use crate::{
 };
 use tiny_skia::Rect;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Entry {
     Button(B),
     Shape(MarkerShape),
+    Filter(FilterMode),
 }
 
 impl Entry {
@@ -26,6 +28,7 @@ impl Entry {
         match self {
             Self::Button(button) => button,
             Self::Shape(_) => B::Tool(Tool::Marker),
+            Self::Filter(_) => B::Tool(Tool::Redact),
         }
     }
 
@@ -36,6 +39,7 @@ impl Entry {
                 .expect("菜单只包含已注册按钮")
                 .label(Language::current() == Language::Chinese),
             Self::Shape(shape) => shape.label(),
+            Self::Filter(mode) => super::filter_menu::label(mode),
         }
     }
 }
@@ -49,20 +53,21 @@ pub(crate) struct Menu {
 }
 
 impl Menu {
-    /// 【简洁工具栏】【网格构造】按 dropdown、当前按钮 current 和 shape 生成菜单，在 monitor 的 anchor 旁显示
+    /// 【简洁工具栏】【网格构造】按 dropdown、当前按钮 current、shape 和 filter 生成菜单，在 monitor 的 anchor 旁显示
     pub(crate) fn new(
         dropdown: &Dropdown,
         current: B,
         shape: MarkerShape,
+        filter: FilterMode,
         monitor: usize,
         anchor: Rect,
     ) -> Self {
         let mut entries = Vec::new();
         for &button in &dropdown.buttons {
-            if button == B::Tool(Tool::Marker) {
-                entries.extend(MarkerShape::ALL.map(Entry::Shape));
-            } else {
-                entries.push(Entry::Button(button));
+            match button {
+                B::Tool(Tool::Marker) => entries.extend(MarkerShape::ALL.map(Entry::Shape)),
+                B::Tool(Tool::Redact) => entries.extend(FilterMode::ALL.map(Entry::Filter)),
+                _ => entries.push(Entry::Button(button)),
             }
         }
         let options = entries
@@ -74,6 +79,7 @@ impl Menu {
         let mut panel = ChoicePopover::new(dropdown.group.title(), options);
         panel.active = entries.iter().position(|entry| match entry {
             Entry::Button(button) => *button == current,
+            Entry::Filter(mode) => *mode == filter,
             Entry::Shape(kind) => current == B::Tool(Tool::Marker) && *kind == shape,
         });
         panel.open = true;
@@ -88,6 +94,18 @@ impl Menu {
         }
     }
 
+    /// 【简洁工具栏】【菜单尺寸】按 available 重新排列候选项，确保当前选项可见，无返回值
+    pub(crate) fn resize(&mut self, available: (f32, f32)) {
+        if matches!(self.entries.first(), Some(Entry::Filter(_))) {
+            self.panel.layout = super::filter_menu::layout(available);
+        } else {
+            self.panel.resize(available);
+        }
+        if let Some(active) = self.panel.active {
+            self.panel.ensure_visible(active);
+        }
+    }
+
     /// 【简洁工具栏】【菜单绘制】在 painter 中按 dirty 裁切图标与网格，不重复叠加半透明背景
     pub(crate) fn draw(&mut self, painter: &mut Painter<'_>, dirty: Option<Rect>) {
         painter.clipped_panel(self.panel.rect(), dirty, |p| {
@@ -96,6 +114,7 @@ impl Menu {
                 let x = rect.x() + (rect.width() - size) / 2.0;
                 let y = rect.y() + (rect.height() - size) / 2.0;
                 match self.entries[index] {
+                    Entry::Filter(mode) => super::filter_menu::draw(p, mode, rect, color),
                     Entry::Shape(shape) => {
                         crate::features::marker::draw_icon(p, shape, rect, color, true)
                     }

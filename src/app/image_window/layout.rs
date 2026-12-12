@@ -17,6 +17,11 @@ pub(crate) fn toolbar_items(
     let mut separator = false;
     for item in Profile::Fullscreen.items(config).iter().copied() {
         match item {
+            ToolbarItem::Button(ToolbarButton::Scroll)
+                if config.variant == crate::config::toolbar_layout::Variant::Compact =>
+            {
+                continue;
+            }
             ToolbarItem::Button(
                 ToolbarButton::Cancel | ToolbarButton::Tool(crate::tools::Tool::Recording),
             ) => continue,
