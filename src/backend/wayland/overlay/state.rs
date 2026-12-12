@@ -55,6 +55,7 @@ pub struct OverlayState {
     pub subcompositor: Option<smithay_client_toolkit::subcompositor::SubcompositorState>,
     pub layer_shell: Option<smithay_client_toolkit::shell::wlr_layer::LayerShell>,
     pub probe: Option<Probe>,
+    pub(crate) recording_edges: Vec<crate::backend::recording_frame::wayland::Edge>,
     // ── pointer ──────────────────────────────────────────────────────────────────
     pub cursor: Option<cursor::Pointer>,
     pub pointer_enter_serial: u32,
@@ -186,6 +187,7 @@ impl OverlayState {
             subcompositor: None,
             layer_shell: None,
             probe: None,
+            recording_edges: Vec::new(),
 
             cursor: None,
             current_cursor_icon: CursorIcon::default(),

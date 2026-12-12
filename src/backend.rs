@@ -7,6 +7,7 @@ pub mod notify;
 pub mod output_selection;
 mod platform;
 pub(crate) mod pointer_coalescing;
+pub(crate) mod recording_frame;
 pub mod session;
 pub mod task_wake;
 #[cfg(target_os = "linux")]

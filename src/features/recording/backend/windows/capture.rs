@@ -20,6 +20,7 @@ pub(super) struct Capture {
     pub size: (u32, u32),
     latest: Option<Direct3D11CaptureFrame>,
     item: GraphicsCaptureItem,
+    _outline: Option<crate::backend::recording_frame::Frame>,
 }
 
 impl Capture {
@@ -66,6 +67,11 @@ impl Capture {
                 size: (size.Width as u32, size.Height as u32),
                 latest: None,
                 item,
+                _outline: crate::backend::recording_frame::Frame::start(
+                    &monitor.name,
+                    target.crop,
+                    (size.Width as u32, size.Height as u32),
+                ),
             })
         };
         create().map_err(|error| format!("WGC: {error}"))

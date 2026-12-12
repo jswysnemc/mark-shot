@@ -35,9 +35,12 @@ impl Capture {
             let output = super::choose(&outputs, target)?;
             let (width, height) = output
                 .info
-                .logical_size
-                .ok_or("X11 output has no dimensions")?;
-            let origin = output.info.logical_position.unwrap_or(output.info.location);
+                .modes
+                .iter()
+                .find(|mode| mode.current)
+                .ok_or("X11 output has no dimensions")?
+                .dimensions;
+            let origin = output.info.location;
             let screen = display.screen();
             let format = Format::new(&display, screen.root_depth, screen.root_visual)?;
             let length = format
@@ -114,9 +117,11 @@ impl Source for Capture {
             let outputs = this.display.outputs()?;
             if !outputs.iter().any(|o| {
                 o.info.id == this.output_id
-                    && o.info.logical_size == Some((i32::from(this.size.0), i32::from(this.size.1)))
-                    && o.info.logical_position.unwrap_or(o.info.location)
-                        == (i32::from(this.origin.0), i32::from(this.origin.1))
+                    && o.info.modes.iter().any(|mode| {
+                        mode.current
+                            && mode.dimensions == (i32::from(this.size.0), i32::from(this.size.1))
+                    })
+                    && o.info.location == (i32::from(this.origin.0), i32::from(this.origin.1))
             }) {
                 return Err("录制显示器已变化 / Recording display changed".into());
             }

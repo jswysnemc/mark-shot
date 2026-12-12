@@ -44,6 +44,7 @@ pub(super) fn run(
     let mut frames = 0u64;
     let mut last_pts = -1;
     let mut dimensions = None;
+    let mut outline = None;
     let mut paused = false;
     let mut software_retry = false;
     let mut pending = false;
@@ -212,12 +213,21 @@ pub(super) fn run(
             log::error!("【录制会话】【帧编码失败】{error}");
             return Err(error);
         }
+        // 3. 【录制边框】【首帧确认】使用编码成功的实际物理尺寸，暂停期间保留边线
+        if frames == 0 {
+            outline = crate::backend::recording_frame::Frame::start(
+                &target.display,
+                target.crop,
+                frame.size,
+            );
+        }
         frames += 1;
         pending = false;
         last_pts = pts;
         next = (next + interval).max(now);
         publish(status, "recording", &detail, (pts / 1000) as u64);
     }
+    drop(outline);
     if let (Some(frame), Some(encoder), Some(clock)) = (source.frame(), &mut encoder, &clock) {
         let pts = clock.pts(Instant::now()).unwrap_or(last_pts);
         if pts > last_pts {

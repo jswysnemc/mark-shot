@@ -29,6 +29,13 @@ impl LayerShellHandler for OverlayState {
         configure: LayerSurfaceConfigure,
         _: u32,
     ) {
+        if self
+            .recording_edges
+            .iter_mut()
+            .any(|edge| edge.configure(layer))
+        {
+            return;
+        }
         let Some(probe) = self.probe.as_mut().filter(|probe| &probe.layer == layer) else {
             let (w, h) = configure.new_size;
             self.configure_surface(layer.wl_surface(), (w > 0 && h > 0).then_some((w, h)));
