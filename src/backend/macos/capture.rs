@@ -22,6 +22,13 @@ unsafe extern "C" {
         error: *mut c_char,
     ) -> *mut c_void;
     fn ms_macos_release_filters(filters: *mut c_void);
+    fn ms_macos_try_display(
+        display: u32,
+        scale: f32,
+        cursor: bool,
+        allocate: unsafe extern "C" fn(*mut c_void, u32, u32, f32) -> *mut u8,
+        context: *mut c_void,
+    ) -> bool;
     fn ms_macos_snapshot(
         filters: *mut c_void,
         cursor: bool,
@@ -118,42 +125,59 @@ impl Filters {
 #[async_trait]
 impl CaptureMethod for Filters {
     async fn capture_frame(&self, outputs: &[Output]) -> crate::AppResult<CaptureResult> {
-        let images = self.snapshot()?;
-        if outputs.len() != images.len() {
-            return Err("Captured display count changed".into());
-        }
-        let mut frames = Vec::with_capacity(outputs.len());
-        for (output, ((image, scale), monitor)) in images.into_iter().zip(outputs).enumerate() {
-            let (width, height) = (image.width(), image.height());
-            if scale != monitor.scale()
-                || !monitor
-                    .info
-                    .modes
-                    .iter()
-                    .any(|mode| mode.current && mode.dimensions == (width as i32, height as i32))
-            {
-                return Err("显示器分辨率已改变 / Display resolution changed".into());
-            }
-            frames.push(MonitorFrame {
-                output,
-                pixels: image.take(),
-                pw_width: width,
-                pw_height: height,
-                pw_stride: width * 4,
-                info: StreamInfo {
-                    node_id: monitor.info.id,
-                    size: monitor.logical_size(),
-                    position: monitor.info.logical_position,
-                },
-            });
-        }
-        Ok(CaptureResult { frames })
+        frames(outputs, self.snapshot()?)
     }
+}
+
+fn frames(outputs: &[Output], images: Vec<(Pixmap, f32)>) -> crate::AppResult<CaptureResult> {
+    if outputs.len() != images.len() {
+        return Err("Captured display count changed".into());
+    }
+    let mut frames = Vec::with_capacity(outputs.len());
+    for (output, ((image, scale), monitor)) in images.into_iter().zip(outputs).enumerate() {
+        let (width, height) = (image.width(), image.height());
+        if scale != monitor.scale()
+            || !monitor
+                .info
+                .modes
+                .iter()
+                .any(|mode| mode.current && mode.dimensions == (width as i32, height as i32))
+        {
+            return Err("显示器分辨率已改变 / Display resolution changed".into());
+        }
+        frames.push(MonitorFrame {
+            output,
+            pixels: image.take(),
+            pw_width: width,
+            pw_height: height,
+            pw_stride: width * 4,
+            info: StreamInfo {
+                node_id: monitor.info.id,
+                size: monitor.logical_size(),
+                position: monitor.info.logical_position,
+            },
+        });
+    }
+    Ok(CaptureResult { frames })
 }
 
 #[async_trait]
 impl CaptureMethod for Method {
     async fn capture_frame(&self, outputs: &[Output]) -> crate::AppResult<CaptureResult> {
+        if let [output] = outputs {
+            let mut images: Vec<(Pixmap, f32)> = Vec::new();
+            if unsafe {
+                ms_macos_try_display(
+                    output.info.id,
+                    output.scale(),
+                    self.include_cursor,
+                    allocate,
+                    (&raw mut images).cast(),
+                )
+            } {
+                return frames(outputs, images);
+            }
+        }
         Filters::displays(outputs, self.include_cursor, false)?
             .capture_frame(outputs)
             .await

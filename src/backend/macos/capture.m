@@ -1,3 +1,4 @@
+#import <AppKit/AppKit.h>
 #import "capture.h"
 #import <unistd.h>
 
@@ -170,4 +171,44 @@ bool ms_macos_snapshot(void *raw, bool cursor, MSAllocate allocate, void *contex
         }
         return true;
     }
+}
+
+bool ms_macos_try_display(uint32_t display, float scale, bool cursor,
+                          MSAllocate allocate, void *context) {
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunguarded-availability-new"
+    if ([SCScreenshotManager respondsToSelector:
+            @selector(captureScreenshotWithRect:configuration:completionHandler:)]) {
+        @autoreleasepool {
+            if (!NSThread.isMainThread || NSApp.windows.count || NSScreen.screens.count != 1 ||
+                display != CGMainDisplayID() || !CGPreflightScreenCaptureAccess()) return false;
+            CGRect bounds = CGDisplayBounds(display);
+            if (CGRectIsEmpty(bounds)) return false;
+            SCScreenshotConfiguration *config = [SCScreenshotConfiguration new];
+            config.showsCursor = cursor;
+            config.dynamicRange = SCScreenshotDynamicRangeSDR;
+            config.width = llround(bounds.size.width * scale);
+            config.height = llround(bounds.size.height * scale);
+            dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+            __block SCScreenshotOutput *result;
+            [SCScreenshotManager captureScreenshotWithRect:bounds configuration:config
+                completionHandler:^(SCScreenshotOutput *output, NSError *failure) {
+                    if (!failure) result = output;
+                    dispatch_semaphore_signal(ready);
+                }];
+            if (dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)))
+                return false;
+            CGImageRef image = result.sdrImage;
+            if (!image || CGImageGetWidth(image) != (size_t)config.width ||
+                CGImageGetHeight(image) != (size_t)config.height ||
+                !CGRectEqualToRect(bounds, CGDisplayBounds(display))) return false;
+            return draw_image(image, scale, allocate, context);
+        }
+    }
+#pragma clang diagnostic pop
+#else
+    (void)display; (void)scale; (void)cursor; (void)allocate; (void)context;
+#endif
+    return false;
 }
