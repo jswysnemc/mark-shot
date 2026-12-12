@@ -250,8 +250,7 @@ pub trait ScreenOverlay {
         timeout: Option<Duration>,
     ) -> Result<OverlayEvent, Box<dyn std::error::Error>>;
     fn discovered_outputs(&self) -> &[Output];
-    /// 【覆盖层】【输出同步】在交互式门户授权结束后刷新合成器输出几何，默认平台保持无操作，返回协议错误
-    fn sync_outputs(&mut self) -> crate::AppResult {
+    fn sync_outputs(&mut self, _selected: &[Output]) -> crate::AppResult {
         Ok(())
     }
     fn hidpi(&self) -> bool;

@@ -51,7 +51,7 @@ pub async fn full(conn: crate::backend::session::Session, launch: Launch) -> Res
     )?;
     let shots = capture.capture_frame(&outputs).await?;
     drop(visibility);
-    overlay.sync_outputs()?;
+    overlay.sync_outputs(&outputs)?;
     let latest = overlay.discovered_outputs();
     let mut outputs = outputs;
     for output in &mut outputs {

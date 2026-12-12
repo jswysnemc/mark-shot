@@ -50,6 +50,19 @@ pub struct Overlay {
     active: usize,
 }
 
+fn validate_layout(selected: &[Output], current: &[Output]) -> AppResult {
+    for output in selected {
+        let screen = current
+            .iter()
+            .find(|screen| screen.info.id == output.info.id)
+            .ok_or("显示器已断开 / Display removed")?;
+        if screen.logical_size() != output.logical_size() || screen.scale() != output.scale() {
+            return Err("显示器分辨率已改变 / Display resolution changed".into());
+        }
+    }
+    Ok(())
+}
+
 impl Overlay {
     pub fn new() -> AppResult<Self> {
         Ok(Self {
@@ -200,6 +213,13 @@ impl ScreenOverlay for Overlay {
 
     fn discovered_outputs(&self) -> &[Output] {
         &self.outputs
+    }
+
+    fn sync_outputs(&mut self, selected: &[Output]) -> AppResult {
+        let current = display::outputs()?;
+        validate_layout(selected, &current)?;
+        self.outputs = current;
+        Ok(())
     }
 
     fn surface_output(&self, index: usize) -> Option<&Output> {
@@ -362,5 +382,23 @@ impl Drop for Overlay {
             self.surfaces.clear();
             appkit::restore_focus();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refreshed_layout_must_match_the_selected_display_and_pixel_grid() {
+        let screen =
+            |id, name: &str, x, scale| Output::new(id, name.into(), (x, 0), (1440, 900), scale);
+        let selected = [screen(3, "Desk", 0, 2.0)];
+        let moved = [screen(8, "New", 0, 1.0), screen(3, "Desk", -1440, 2.0)];
+        assert!(validate_layout(&selected, &moved).is_ok());
+        assert!(validate_layout(&selected, &[screen(4, "Desk", 0, 2.0)]).is_err());
+        assert!(validate_layout(&selected, &[screen(3, "Desk", 0, 1.0)]).is_err());
+        let resized = Output::new(3, "Desk".into(), (0, 0), (1280, 800), 2.0);
+        assert!(validate_layout(&selected, &[resized]).is_err());
     }
 }

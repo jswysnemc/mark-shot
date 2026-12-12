@@ -174,7 +174,7 @@ async fn live(
     let screenshots = screenshots?;
     prof.mark("capture");
     // 3. 【截图】【布局对齐】门户授权窗口期间若热插拔布局刚完成稳定，同步最新输出位置与尺寸后再建表面
-    overlay.sync_outputs()?;
+    overlay.sync_outputs(&outputs)?;
     let latest = overlay.discovered_outputs();
     for (target, output) in targets.iter_mut().zip(&mut outputs) {
         if let Some((index, updated)) = latest.iter().enumerate().find(|(_, item)| {
