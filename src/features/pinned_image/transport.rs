@@ -2,7 +2,6 @@
 
 use crate::{
     AppResult,
-    backend::pin::{PIN_ARG, POSITION_ARG, SCALE_ARG, ZOOM_ARG},
     features::{
         capture_history::identity,
         image_translation::seed::{self, Seed},
@@ -76,4 +75,75 @@ pub(crate) fn spawn_linked(
         payload.as_deref().unwrap_or(png),
         env.as_slice(),
     )
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use crate::features::pinned_image::native_window as runtime;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub use runtime::run;
+pub const PIN_ARG: &str = "--pin";
+pub const SCALE_ARG: &str = "--scale";
+pub const POSITION_ARG: &str = "--position";
+pub const ZOOM_ARG: &str = "--zoom";
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub fn cli(mut args: impl Iterator<Item = String>) -> AppResult {
+    use std::io::Read;
+    let mut scale = 1.0;
+    let mut path = None;
+    let mut position = None;
+    let mut zoom = None;
+    let mut translation_seed = false;
+    while let Some(argument) = args.next() {
+        if argument == crate::features::image_translation::seed::ARG {
+            translation_seed = true;
+        } else if argument == SCALE_ARG {
+            scale = args
+                .next()
+                .ok_or("--scale requires a number")?
+                .parse::<f32>()?;
+            if !scale.is_finite() || scale <= 0.0 {
+                return Err("--scale requires a finite positive number".into());
+            }
+        } else if argument == POSITION_ARG {
+            let value = args.next().ok_or("--position requires x,y")?;
+            let (x, y) = value.split_once(',').ok_or("--position requires x,y")?;
+            position = Some((x.parse::<i32>()?, y.parse::<i32>()?));
+        } else if argument == ZOOM_ARG {
+            let value = args
+                .next()
+                .ok_or("--zoom requires a number")?
+                .parse::<f32>()?;
+            if !value.is_finite() || value <= 0.0 {
+                return Err("--zoom requires a finite positive number".into());
+            }
+            zoom = Some(value.clamp(0.1, 6.0));
+        } else if argument.starts_with('-') {
+            return Err("unknown pin argument".into());
+        } else if path.replace(argument).is_some() {
+            return Err("pin accepts one file".into());
+        }
+    }
+    let bytes = if let Some(path) = path {
+        std::fs::read(path)?
+    } else {
+        let mut bytes = Vec::new();
+        std::io::stdin()
+            .lock()
+            .take(crate::features::image_translation::seed::LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() > crate::features::image_translation::seed::LIMIT {
+            return Err("pin image exceeds the byte limit".into());
+        }
+        bytes
+    };
+    if translation_seed {
+        let (seed, png) = crate::features::image_translation::seed::decode(&bytes)?;
+        runtime::run_at_seed(png, scale, position, zoom, Some(seed))
+    } else {
+        if bytes.len() > 64 * 1024 * 1024 {
+            return Err("pin image exceeds the byte limit".into());
+        }
+        runtime::run_at(&bytes, scale, position, zoom)
+    }
 }
