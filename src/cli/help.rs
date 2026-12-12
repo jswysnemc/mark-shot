@@ -1,5 +1,5 @@
 pub(super) const HELP: &str = "\
-Mark Shot - native Rust screenshot editor for Linux X11, Wayland and Windows
+Mark Shot - native Rust screenshot editor for Linux (X11 and Wayland), Windows and macOS
 
 Usage: mark-shot [OPTIONS] [IMAGE]
 
@@ -8,7 +8,7 @@ Capture and editing:
   -m, --monitor                 Capture the monitor under the pointer (default)
   --fullscreen, --full-screen   Open the editor with the complete capture selected
   -f, --full                    Capture immediately without the editor
-  -w, --window                  Capture the active window (X11, KDE; niri requires copying)
+  -w, --window                  Capture the active window (X11, KDE, Windows, macOS, or niri via clipboard)
   -r, --select-region           Drag a region and finish immediately
   --ocr                         Select a region for builtin OCR; first use offers models
   -S, --scroll                  Select a region and stitch a scrolling screenshot
@@ -54,9 +54,9 @@ Screenshot history:
 Configuration and diagnostics:
   --background                  Run configured tray and global shortcuts until quit
   --check-update                Check GitHub Releases for a newer stable version
-  --update                      Download, verify SHA-256 and install the latest release
+  --update                      Install a verified update or show manual upgrade instructions
   --skip-update VERSION         Skip update reminders for a specific version
-  --config FILE                 Override ~/.config/mark-shot/config.toml
+  --config FILE                 Use this file instead of the default configuration
   --print-default-config        Print the complete default configuration
   --debug / --no-debug          Enable or disable diagnostic logging
   --debug-log FILE              Write diagnostics to a chosen file
