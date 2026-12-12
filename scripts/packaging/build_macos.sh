@@ -26,7 +26,7 @@ out=target/macos
 mkdir -p "$out"
 work="$(mktemp -d "$out/build.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-app="$work/image/Mark Shot.app"
+app="$work/Mark Shot.app"
 contents="$app/Contents"
 resources="$contents/Resources"
 plist="$contents/Info.plist"
@@ -57,8 +57,11 @@ iconutil -c icns "$icons" -o "$resources/MarkShot.icns"
 codesign --force --sign - "$contents/MacOS/media/$library"
 (cd "$resources/media" && shasum -a 256 "../../MacOS/media/$library" MEDIA-SOURCES.tar.xz > SHA256SUMS)
 codesign --force --sign - "$app"
-ln -s /Applications "$work/image/Applications"
-hdiutil create -quiet -volname "Mark Shot" -srcfolder "$work/image" -format UDZO "$work/$dmg"
+
+sips -s format png -Z 500 packaging/macos/installer.svg --out "$work/installer.png" >/dev/null
+sips -s format png packaging/macos/installer.svg --out "$work/installer@2x.png" >/dev/null
+settings="$PWD/packaging/macos/installer.json"
+(cd "$work" && uvx --python 3.12 dmgbuild@2.0.0 -s "$settings" "Mark Shot" "$dmg")
 (cd "$work" && shasum -a 256 "$dmg" > "$dmg.sha256")
 bash tests/macos/package.sh "$work/$dmg" "$version"
 rm -rf "$out/Mark Shot.app"

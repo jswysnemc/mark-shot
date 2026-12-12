@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="390" viewBox="0 0 500 195">
+  <path d="M212 88H288m-9-9 9 9-9 9" fill="none" stroke="#0d9488" stroke-width="2.5"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="250" y="182" text-anchor="middle" font-family="PingFang SC, sans-serif"
+        font-size="16" fill="#475569">将 Mark Shot 拖到「应用程序」</text>
+</svg>

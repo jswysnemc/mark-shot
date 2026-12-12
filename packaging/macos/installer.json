@@ -1,0 +1,16 @@
+{
+  "title": "Mark Shot",
+  "format": "UDZO",
+  "filesystem": "APFS",
+  "window": {
+    "position": {"x": 200, "y": 160},
+    "size": {"width": 500, "height": 280}
+  },
+  "icon-size": 88,
+  "text-size": 13,
+  "background": "installer.png",
+  "contents": [
+    {"path": "Mark Shot.app", "x": 135, "y": 88},
+    {"path": "/Applications", "type": "link", "x": 365, "y": 88}
+  ]
+}
