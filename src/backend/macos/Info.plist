@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.jswysnemc.MarkShot</string>
+    <key>CFBundleName</key>
+    <string>Mark Shot</string>
+    <key>CFBundleExecutable</key>
+    <string>mark-shot</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>15.0</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Mark Shot records microphone audio when you select it for a screen recording.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Mark Shot captures system audio when you select it for a screen recording.</string>
+</dict>
+</plist>

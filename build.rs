@@ -18,6 +18,11 @@ fn main() -> std::io::Result<()> {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
         return Ok(());
     }
+    let plist = Path::new("src/backend/macos/Info.plist").canonicalize()?;
+    println!(
+        "cargo::rustc-link-arg-bin=mark-shot=-Wl,-sectcreate,__TEXT,__info_plist,{}",
+        plist.display()
+    );
     println!("cargo::rerun-if-changed=src");
     let mut sources = Vec::new();
     collect(Path::new("src"), &mut sources)?;
@@ -39,6 +44,8 @@ fn main() -> std::io::Result<()> {
         "UserNotifications",
         "ScreenCaptureKit",
         "AVFoundation",
+        "AVFAudio",
+        "AudioToolbox",
         "CoreMedia",
         "CoreVideo",
         "VideoToolbox",
