@@ -112,7 +112,12 @@ clipboard_image_scale = "auto"   # auto、system 或 1.0
 border_enabled = true
 border_color = "#5EEAD4"
 border_width = 2.0
+external_command = ""   # 例如 "loupe {image}"
 ```
+
+`external_command` 把贴图交给其他程序显示，留空仍使用内置贴图窗口。图片会写入临时 PNG，`{image}`
+与 `{imagePath}` 会被替换为该路径；两者都不存在时自动追加路径，因此直接写 `loupe` 也可以。该值在
+贴图时读取，修改后无需重启 Mark Shot。
 
 `clipboard_image_scale` 控制剪贴板图片贴到屏幕时的显示尺寸。`auto` 优先使用 Mark Shot 复制截图时
 写入 PNG 的设备像素比；没有该标记的图片（包括复制的图片文件）回退到系统缩放，文本/HTML 合成内容保持
