@@ -6,7 +6,7 @@ mod dispatch;
 mod headless;
 mod help;
 mod pin_clipboard;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod single_instance;
 #[cfg(target_os = "windows")]
 #[path = "single_instance_windows.rs"]

@@ -14,7 +14,7 @@ pub(crate) fn open_regular(path: &Path, write: bool) -> io::Result<File> {
         .write(write)
         .create(write)
         .truncate(false);
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options
@@ -35,7 +35,7 @@ pub(crate) fn regular(file: &File) -> io::Result<bool> {
     if !metadata.is_file() {
         return Ok(false);
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         Ok(metadata.nlink() == 1)
@@ -51,5 +51,20 @@ pub(crate) fn regular(file: &File) -> io::Result<bool> {
             return Err(io::Error::last_os_error());
         }
         Ok(info.nNumberOfLinks == 1 && info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0)
+    }
+}
+
+#[cfg(unix)]
+pub(crate) fn credentials(stream: &impl std::os::fd::AsFd) -> io::Result<(u32, i32)> {
+    use nix::sys::socket::{getsockopt, sockopt};
+    #[cfg(target_os = "linux")]
+    {
+        let peer = getsockopt(stream, sockopt::PeerCredentials)?;
+        Ok((peer.uid(), peer.pid()))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let peer = getsockopt(stream, sockopt::LocalPeerCred)?;
+        Ok((peer.uid(), getsockopt(stream, sockopt::LocalPeerPid)?))
     }
 }

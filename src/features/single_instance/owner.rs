@@ -9,7 +9,6 @@ use super::{
 use nix::{
     errno::Errno,
     fcntl::{Flock, FlockArg},
-    sys::socket::{getsockopt, sockopt::PeerCredentials},
 };
 use std::{
     fs::File,
@@ -121,8 +120,8 @@ async fn exchange(
     uid: u32,
     deadline: Instant,
 ) -> crate::AppResult {
-    let credentials = getsockopt(&stream, PeerCredentials)?;
-    if credentials.uid() != uid || credentials.pid() <= 0 {
+    let (peer, pid) = crate::utils::platform::credentials(&stream)?;
+    if peer != uid || pid <= 0 {
         return Err("single-instance service does not belong to this user".into());
     }
     let work = async {

@@ -1,11 +1,12 @@
 //! 【单实例】【连接收发】单个客户端只接收一条有限 JSON 请求，非阻塞回复后立即释放
 
 use super::request::{MAX_PACKET, Request, response};
-use nix::sys::socket::{getsockopt, sockopt::PeerCredentials};
+#[cfg(target_os = "linux")]
 use rustix::event::{PollFd, PollFlags};
+#[cfg(target_os = "linux")]
+use std::os::fd::{AsFd, OwnedFd};
 use std::{
     io::{self, Read, Write},
-    os::fd::{AsFd, OwnedFd},
     os::unix::net::UnixStream,
     task::{Context, Poll},
     time::{Duration, Instant},
@@ -27,14 +28,15 @@ impl Peer {
     }
 
     /// 【单实例】【独立登记】无参数，返回保持同一连接有效的复制描述符，事件源必须注销后再关闭复制句柄
+    #[cfg(target_os = "linux")]
     pub fn duplicate_fd(&self) -> io::Result<OwnedFd> {
         self.stream.get_ref().as_fd().try_clone_to_owned()
     }
 
     /// 【单实例】【客户端认证】按 stream、uid 和 now 创建有限连接，返回内核身份或注册错误，不创建工作线程
     pub fn new(stream: UnixStream, uid: u32, now: Instant) -> crate::AppResult<Self> {
-        let credentials = getsockopt(&stream, PeerCredentials)?;
-        if credentials.uid() != uid || credentials.pid() <= 0 {
+        let (peer, pid) = crate::utils::platform::credentials(&stream)?;
+        if peer != uid || pid <= 0 {
             return Err("single-instance client does not belong to this user".into());
         }
         stream.set_nonblocking(true)?;
@@ -49,6 +51,7 @@ impl Peer {
     }
 
     /// 【单实例】【原生等待】无额外参数，返回当前需要读或写的描述符，连接仍由 self 持有
+    #[cfg(target_os = "linux")]
     pub fn poll_fd(&self) -> PollFd<'_> {
         PollFd::new(
             self.stream.get_ref(),
