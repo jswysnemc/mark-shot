@@ -171,6 +171,12 @@ pub(super) fn run_overlay(
             pointer_wait = None;
         }
 
+        // 1. 【录屏工具】【交接检查】关闭截图层之前验证媒体库，加载失败仍可调整选区或切换工具
+        if !editor_state.cancel && editor_state.recording_tool.request.is_some() {
+            panels::recording::preflight(editor_state, &mut dirty_mask, || {
+                shot_media::Media::load().map(drop)
+            });
+        }
         if editor_state.finish.is_some() || editor_state.cancel {
             if !editor_state.cancel {
                 super::selection_history::record(editor_state);

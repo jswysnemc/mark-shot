@@ -219,3 +219,36 @@ pub(crate) fn draw(state: &mut EditorState, monitor: usize) {
         (placement.size.0 as u32, placement.size.1 as u32),
     );
 }
+
+/// 【录屏工具】【交接检查】用 load 检查本次录制所需媒体库，失败时撤销 state 的退出请求，dirty 返回提示损坏范围
+pub(crate) fn preflight(
+    state: &mut EditorState,
+    dirty: &mut u32,
+    load: impl FnOnce() -> Result<(), String>,
+) {
+    let Some(config) = state.recording_tool.request.as_ref() else {
+        return;
+    };
+    // 1. 【录屏工具】【平台差异】Windows 直接保存 MP4 使用系统编码器，其他格式需要媒体库转换
+    if cfg!(windows) && config.format == "mp4" {
+        return;
+    }
+    if let Err(error) = load() {
+        state.recording_tool.request = None;
+        state.finish = None;
+        log::error!("【录屏工具】【媒体库加载失败】{error}");
+        let message = if crate::ui::language::Language::current()
+            == crate::ui::language::Language::Chinese
+        {
+            "无法加载录制组件，请检查 Mark Shot 媒体库是否已安装且版本匹配"
+        } else {
+            "Cannot load the recorder. Check that the matching Mark Shot media library is installed."
+        };
+        state.toasts.show_text(
+            crate::ui::toast::ToastKind::RecordingFeedback,
+            message.into(),
+            &mut state.text.font_system,
+        );
+        crate::editor::dirty::mark_all_dirty(dirty, state.placements.len());
+    }
+}

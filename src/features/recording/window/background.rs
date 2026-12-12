@@ -50,39 +50,27 @@ pub(super) fn wait(host: &Shared) -> Status {
     host.borrow().snapshot()
 }
 
+/// 【录制后台】【失败提示】按 detail 分行显示失败原因和可选恢复目录，窗口不可用时发送桌面通知，无返回值
+pub(super) fn failed(detail: &str) {
+    let cn = crate::ui::language::Language::current() == crate::ui::language::Language::Chinese;
+    let title = if cn {
+        "录制失败"
+    } else {
+        "Recording failed"
+    };
+    let (reason, recovery) = detail.split_once('\n').unwrap_or((detail, ""));
+    log::error!("【屏幕录制】【录制失败】{detail}");
+    if super::notice::run(title.into(), reason.into(), recovery.into(), true).is_err() {
+        crate::backend::notify::send_blocking(crate::backend::notify::Notice::RecordingFailed(
+            detail.to_owned(),
+        ));
+        std::thread::sleep(LINGER);
+    }
+}
+
 /// 【录制后台】【完成通知】按 status 显示原生结果浮窗，窗口不可用时退回桌面通知，无返回值
 pub(super) fn finished(status: &Status) {
     let cn = crate::ui::language::Language::current() == crate::ui::language::Language::Chinese;
-    if status.phase == "failed" {
-        let detail = if status.detail.trim().is_empty() {
-            if cn {
-                "录制未能完成".into()
-            } else {
-                "Recording failed".into()
-            }
-        } else {
-            status.detail.clone()
-        };
-        log::info!("【屏幕录制】【录制失败】{detail}");
-        let shown = super::notice::run(
-            if cn {
-                "录制失败".into()
-            } else {
-                "Recording failed".into()
-            },
-            detail.clone(),
-            String::new(),
-            true,
-        )
-        .is_ok();
-        if !shown {
-            crate::backend::notify::send_blocking(crate::backend::notify::Notice::RecordingFailed(
-                detail,
-            ));
-            std::thread::sleep(LINGER);
-        }
-        return;
-    }
     let Some(path) = status.output.as_deref().filter(|path| !path.is_empty()) else {
         return;
     };

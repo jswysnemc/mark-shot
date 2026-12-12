@@ -245,3 +245,25 @@ fn region_launch_keeps_provided_options_and_accept_starts_recording() {
     assert_eq!(state.recording_tool.request, Some(config));
     assert!(state.finish.is_some());
 }
+
+/// 【录屏工具测试】【加载失败】用户点击后若缺少编码组件，保留选区与参数，并允许再次提交
+#[test]
+fn unavailable_media_keeps_the_selection_and_allows_retry() {
+    let mut state = recording();
+    region(&mut state);
+    state.recording_tool.config.format = "gif".into();
+    let zone = state.selection.zone;
+    click(&mut state, SettingsAction::StartRecording);
+    assert!(state.recording_tool.request.is_some());
+    let mut dirty = 0;
+    crate::app::panels::recording::preflight(&mut state, &mut dirty, || {
+        Err("library unavailable".into())
+    });
+    assert_ne!(dirty, 0);
+    assert_eq!(state.selection.zone, zone);
+    assert!(state.finish.is_none() && state.recording_tool.request.is_none());
+    assert_eq!(state.recording_tool.config.format, "gif");
+    click(&mut state, SettingsAction::StartRecording);
+    crate::app::panels::recording::preflight(&mut state, &mut dirty, || Ok(()));
+    assert!(state.finish.is_some() && state.recording_tool.request.is_some());
+}

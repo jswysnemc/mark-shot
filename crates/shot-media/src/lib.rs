@@ -3,6 +3,7 @@
 #[cfg(target_os = "linux")]
 mod dmabuf;
 mod ffi;
+mod location;
 mod recording;
 #[cfg(target_os = "linux")]
 pub use dmabuf::Surface;
@@ -14,7 +15,7 @@ pub use recording::{Encoder, Settings};
 
 use std::{
     ffi::{CStr, CString, c_char, c_void},
-    path::{Path, PathBuf},
+    path::Path,
     rc::Rc,
 };
 
@@ -22,27 +23,12 @@ use std::{
 pub struct Media(Rc<ffi::Api>);
 
 impl Media {
-    /// 【媒体库】【按需初始化】无参数，加载可执行文件旁的媒体库，开发环境可显式指定绝对路径
+    /// 【媒体库】【按需初始化】无参数，返回通过接口版本检查的媒体库，失败时附带实际加载路径
     pub fn load() -> Result<Self, String> {
-        let path = if let Some(path) = std::env::var_os("MARK_SHOT_MEDIA_LIBRARY") {
-            let path = PathBuf::from(path);
-            if !path.is_absolute() {
-                return Err("MARK_SHOT_MEDIA_LIBRARY must be absolute".into());
-            }
-            path
-        } else {
-            let executable = std::env::current_exe().map_err(|e| e.to_string())?;
-            executable
-                .parent()
-                .ok_or("executable directory unavailable")?
-                .join("media")
-                .join(if cfg!(windows) {
-                    "markshot-media.dll"
-                } else {
-                    "libmarkshot-media.so"
-                })
-        };
-        ffi::Api::load(&path).map(|api| Self(Rc::new(api)))
+        let path = location::resolve()?;
+        ffi::Api::load(&path)
+            .map(|api| Self(Rc::new(api)))
+            .map_err(|error| format!("{}: {error}", path.display()))
     }
 
     /// 【媒体库】【导出转换】将 source 写到 destination，gif_fps 为空表示 MKV，cancelled 可取消，返回媒体错误

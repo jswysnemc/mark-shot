@@ -33,6 +33,17 @@ fn describe(host: &Shared, config: &Recording) -> String {
 ///
 /// 独立入口取消或失败时回到准备窗口；工具入口取消后退出，失败返回错误；保存成功后退出
 pub(super) fn run(target: Target) -> crate::AppResult {
+    let from_tool = target.config.is_some();
+    let result = session(target);
+    if from_tool && let Err(error) = &result {
+        // 1. 【录制窗口】【失败提示】截图进程已退出，使用独立浮窗交付设备、编码或文件错误
+        background::failed(&error.to_string());
+    }
+    result
+}
+
+/// 【录制窗口】【会话流程】按 target 处理准备、倒计时和录制，返回最终结果，独立窗口失败后可重试
+fn session(target: Target) -> crate::AppResult {
     let mut initial = target.config.clone();
     let from_tool = initial.is_some();
     if let Some(config) = &initial {

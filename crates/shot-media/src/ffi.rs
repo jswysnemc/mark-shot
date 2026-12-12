@@ -54,8 +54,7 @@ impl Api {
     /// 【媒体库】【受控加载】按 path 加载随包媒体库并核对 ABI，返回持有库生命周期的函数表
     pub fn load(path: &std::path::Path) -> Result<Self, String> {
         unsafe {
-            let library =
-                libloading::Library::new(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let library = libloading::Library::new(path).map_err(|e| e.to_string())?;
             let version = library
                 .get::<unsafe extern "C" fn() -> u32>(b"ms_media_abi\0")
                 .map_err(|e| e.to_string())?;
