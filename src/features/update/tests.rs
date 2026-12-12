@@ -153,6 +153,12 @@ fn selects_exact_release_asset_for_each_platform() {
         exe_path: None,
     };
 
+    let mac = env("macos", "aarch64", InstallKind::MacOS, None);
+    assert!(select_asset(&release, &mac).is_none());
+    assert!(!mac.kind.supports_unattended_update());
+    let reason = super::apply::apply(&release, &mac, false).unwrap_err();
+    assert!(reason.contains("macOS") && reason.contains("aarch64"));
+
     assert_eq!(
         select_asset(
             &release,

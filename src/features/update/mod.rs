@@ -128,7 +128,12 @@ pub fn check_background(
             let notify_summary = if state.last_notified_version != version_text {
                 state.last_notified_version = version_text.clone();
                 state.save();
-                Some(summarize_notes(&release.notes, 3, 180))
+                if env.kind == install::InstallKind::MacOS && select_asset(&release, &env).is_none()
+                {
+                    Some(env.missing_macos_package(chinese))
+                } else {
+                    Some(summarize_notes(&release.notes, 3, 180))
+                }
             } else {
                 None
             };
@@ -190,6 +195,8 @@ pub fn cli_check() -> AppResult {
             );
             if let Some(asset) = select_asset(&release, &env) {
                 println!("Asset:   {}", asset.name);
+            } else if env.kind == install::InstallKind::MacOS {
+                println!("{}", env.missing_macos_package(chinese));
             } else if let Some(hint) = env.kind.external_upgrade_hint(chinese) {
                 println!("Note:    {hint}");
             }
@@ -240,6 +247,16 @@ pub fn cli_update() -> AppResult {
 pub fn open_url(url: &str) -> AppResult {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err("only http(s) URLs can be opened".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("/usr/bin/open")
+            .arg(url)
+            .output()?;
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).into_owned().into());
+        }
+        Ok(())
     }
     #[cfg(target_os = "linux")]
     {

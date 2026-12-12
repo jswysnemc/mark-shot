@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 /// 【版本更新】【安装方式】区分安装包、便携包与外部包管理器托管方式
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallKind {
+    MacOS,
     WindowsInstaller,
     WindowsPortable,
     LinuxDeb,
@@ -20,6 +21,7 @@ impl InstallKind {
     /// 【版本更新】【显示名称】按 chinese 返回面向用户的安装方式说明文本
     pub fn label(self, chinese: bool) -> &'static str {
         match (self, chinese) {
+            (Self::MacOS, _) => "macOS",
             (Self::WindowsInstaller, true) => "Windows 安装版",
             (Self::WindowsInstaller, false) => "Windows Installer",
             (Self::WindowsPortable, true) => "Windows 便携版",
@@ -43,7 +45,10 @@ impl InstallKind {
 
     /// 【版本更新】【外部托管】无参数，返回是否由 AUR/Flatpak/Nix 等外部包管理器维护
     pub fn is_externally_managed(self) -> bool {
-        matches!(self, Self::LinuxAur | Self::LinuxFlatpak | Self::LinuxNix)
+        matches!(
+            self,
+            Self::MacOS | Self::LinuxAur | Self::LinuxFlatpak | Self::LinuxNix
+        )
     }
 
     /// 【版本更新】【免提权静默更新】无参数，返回当前安装方式是否支持后台静默升级
@@ -149,6 +154,14 @@ pub struct Environment {
 }
 
 impl Environment {
+    pub fn missing_macos_package(&self, chinese: bool) -> String {
+        if chinese {
+            format!("未提供适用于 macOS {} 的安装包", self.arch)
+        } else {
+            format!("No compatible package for macOS {}", self.arch)
+        }
+    }
+
     /// 【版本更新】【环境探测】无参数，探测当前运行进程的安装来源与平台特征，返回环境快照
     pub fn detect() -> Self {
         let exe_path = std::env::current_exe().ok();
@@ -165,7 +178,17 @@ impl Environment {
                 exe_path,
             }
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            Self {
+                os,
+                arch,
+                kind: InstallKind::MacOS,
+                distro: None,
+                exe_path,
+            }
+        }
+        #[cfg(target_os = "linux")]
         {
             let distro = std::fs::read_to_string("/etc/os-release")
                 .ok()
@@ -209,7 +232,7 @@ pub(crate) fn detect_windows_kind(exe_path: Option<&Path>) -> InstallKind {
 }
 
 /// 【版本更新】【Linux 判定】按可执行路径、发行版、AppImage 与 Flatpak 标记识别安装方式，返回安装类型
-#[cfg_attr(target_os = "windows", allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn detect_linux_kind(
     exe_path: Option<&Path>,
     distro: Option<&Distro>,
