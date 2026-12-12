@@ -66,6 +66,8 @@ impl Output {
 
 #[cfg(target_os = "windows")]
 pub use super::windows_output::Output;
+#[cfg(target_os = "macos")]
+pub use crate::backend::macos::display::Output;
 
 // Pipewire and pixels
 #[derive(Debug, Clone, PartialEq, Eq)]

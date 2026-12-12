@@ -3,6 +3,8 @@ mod capture_chain;
 pub mod capture_session;
 pub mod capture_visibility;
 mod crosshair;
+#[cfg(target_os = "macos")]
+pub mod macos;
 pub mod notify;
 pub mod output_selection;
 mod platform;
@@ -296,6 +298,8 @@ pub trait Notifier {
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>>;
 }
 
+#[cfg(target_os = "macos")]
+pub use macos::{clipboard, pin};
 #[cfg(target_os = "linux")]
 pub use wayland::{clipboard, pin};
 #[cfg(target_os = "windows")]

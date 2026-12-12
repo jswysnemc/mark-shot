@@ -1917,6 +1917,7 @@ version = "0.2.9"
 dependencies = [
  "ashpd",
  "async-trait",
+ "cc",
  "chrono",
  "cosmic-text",
  "crc32fast",

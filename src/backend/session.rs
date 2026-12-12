@@ -67,7 +67,7 @@ mod tests {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 #[derive(Clone, Debug)]
 pub struct Session;
 
@@ -77,5 +77,16 @@ impl Session {
     pub fn connect_to_env() -> std::io::Result<Self> {
         super::windows::native::enable_dpi()?;
         Ok(Self)
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Session {
+    pub fn connect_to_env() -> crate::AppResult<Self> {
+        let backend = std::env::var("MARK_SHOT_BACKEND").unwrap_or_default();
+        match backend.as_str() {
+            "" | "auto" | "macos" => Ok(Self),
+            _ => Err("MARK_SHOT_BACKEND must be auto or macos".into()),
+        }
     }
 }
