@@ -1,10 +1,23 @@
 #import <AppKit/AppKit.h>
 #include "../../src/backend/macos/clipboard.m"
 
+static void verifyText(void *out, const void *bytes, size_t length) {
+    NSData *expected = (__bridge NSData *)out;
+    assert(length == expected.length && memcmp(bytes, expected.bytes, length) == 0);
+}
+
 int main(void) {
     @autoreleasepool {
         NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
         NSData *sample = [@"A👩🏽‍💻 中文" dataUsingEncoding:NSUTF8StringEncoding];
+        const void *shared = ms_clip_open(true);
+        assert(shared);
+        assert(ms_clip_write(shared, sample.bytes, sample.length, false, 1));
+        dispatch_apply(32, dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^(size_t i) {
+            if (i % 4 == 0) assert(ms_clip_write(shared, sample.bytes, sample.length, false, 1));
+            assert(ms_clip_read(shared, 0, 1024, (__bridge void *)sample, verifyText));
+        });
+        ms_clip_close(shared, true);
         assert(writeItem(board, sample, NO, 1));
         assert([sample isEqual:readItem(board, 0, 1024)]);
         assert(readItem(board, 0, 1) == nil);

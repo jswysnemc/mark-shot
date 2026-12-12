@@ -7,14 +7,35 @@ const IMAGE_LIMIT: usize = 128 * 1024 * 1024;
 const TEXT_LIMIT: usize = 16 * 1024 * 1024;
 
 unsafe extern "C" {
-    fn ms_clip_write(bytes: *const u8, length: usize, image: bool, scale: f64) -> bool;
+    fn ms_clip_open(isolated: bool) -> *const c_void;
+    fn ms_clip_close(handle: *const c_void, isolated: bool);
+    fn ms_clip_write(
+        handle: *const c_void,
+        bytes: *const u8,
+        length: usize,
+        image: bool,
+        scale: f64,
+    ) -> bool;
     fn ms_clip_read(
+        handle: *const c_void,
         kind: u32,
         limit: usize,
         out: *mut c_void,
         copy: unsafe extern "C" fn(*mut c_void, *const u8, usize),
     ) -> bool;
-    fn ms_clip_sequence() -> u32;
+    fn ms_clip_sequence(handle: *const c_void) -> u32;
+}
+
+struct Board(*const c_void);
+
+thread_local! {
+    static BOARD: Board = Board(unsafe { ms_clip_open(cfg!(test)) });
+}
+
+impl Drop for Board {
+    fn drop(&mut self) {
+        unsafe { ms_clip_close(self.0, cfg!(test)) };
+    }
 }
 
 impl crate::backend::ClipboardProvider for Provider {
@@ -25,7 +46,9 @@ impl crate::backend::ClipboardProvider for Provider {
         let info = crate::features::capture_history::png_metadata::inspect(
             &mut std::io::Cursor::new(png),
         )?;
-        if !unsafe { ms_clip_write(png.as_ptr(), png.len(), true, info.scale.into()) } {
+        if !BOARD.with(|board| unsafe {
+            ms_clip_write(board.0, png.as_ptr(), png.len(), true, info.scale.into())
+        }) {
             return Err("NSPasteboard rejected the image".into());
         }
         Ok(())
@@ -36,7 +59,8 @@ pub fn copy_text(text: &str) -> crate::AppResult {
     if text.len() > TEXT_LIMIT || text.contains('\0') {
         return Err("invalid clipboard text".into());
     }
-    if !unsafe { ms_clip_write(text.as_ptr(), text.len(), false, 1.0) } {
+    if !BOARD.with(|board| unsafe { ms_clip_write(board.0, text.as_ptr(), text.len(), false, 1.0) })
+    {
         return Err("NSPasteboard rejected the text".into());
     }
     Ok(())
@@ -49,7 +73,9 @@ fn read(kind: u32, limit: usize) -> crate::AppResult<Vec<u8>> {
         }
     }
     let mut out = Vec::<u8>::new();
-    if !unsafe { ms_clip_read(kind, limit, (&raw mut out).cast(), copy) } {
+    if !BOARD
+        .with(|board| unsafe { ms_clip_read(board.0, kind, limit, (&raw mut out).cast(), copy) })
+    {
         return Err("requested clipboard format is unavailable or exceeds limit".into());
     }
     Ok(out)
@@ -77,5 +103,29 @@ pub fn read_files() -> crate::AppResult<Vec<PathBuf>> {
 }
 
 pub fn sequence() -> u32 {
-    unsafe { ms_clip_sequence() }
+    BOARD.with(|board| unsafe { ms_clip_sequence(board.0) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_clipboard_users_keep_separate_text_and_sequences() {
+        let barrier = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for id in 0..8 {
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    let text = format!("截图 {id} 🖼️");
+                    let before = sequence();
+                    let result = copy_text(&text);
+                    barrier.wait();
+                    result.unwrap();
+                    assert_ne!(sequence(), before);
+                    assert_eq!(read_text().unwrap(), text);
+                });
+            }
+        });
+    }
 }

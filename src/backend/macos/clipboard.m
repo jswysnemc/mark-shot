@@ -55,25 +55,66 @@ static NSData *readItem(NSPasteboard *board, unsigned kind, size_t limit) {
     return data.length <= limit ? data : nil;
 }
 
-bool ms_clip_write(const void *bytes, size_t length, bool image, double scale) {
+static NSObject *clipLock(void) {
+    static NSObject *lock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ lock = [NSObject new]; });
+    return lock;
+}
+
+const void *ms_clip_open(bool isolated) {
     @autoreleasepool {
-        NSData *data = [NSData dataWithBytes:bytes length:length];
-        return writeItem(NSPasteboard.generalPasteboard, data, image, scale);
+        @synchronized (clipLock()) {
+            NSPasteboard *board = isolated ? NSPasteboard.pasteboardWithUniqueName
+                                          : NSPasteboard.generalPasteboard;
+            return CFBridgingRetain(board);
+        }
     }
 }
 
-bool ms_clip_read(unsigned kind, size_t limit, void *out,
-                  void (*copy)(void *, const void *, size_t)) {
+void ms_clip_close(const void *handle, bool isolated) {
     @autoreleasepool {
-        NSData *data = readItem(NSPasteboard.generalPasteboard, kind, limit);
+        @synchronized (clipLock()) {
+            NSPasteboard *board = CFBridgingRelease(handle);
+            if (isolated) [board releaseGlobally];
+        }
+    }
+}
+
+static bool withBoard(const void *handle, bool (^operation)(NSPasteboard *)) {
+    if (!handle) return false;
+    @autoreleasepool {
+        @synchronized (clipLock()) {
+            @try {
+                return operation((__bridge NSPasteboard *)handle);
+            } @catch (NSException *exception) {
+                return false;
+            }
+        }
+    }
+}
+
+bool ms_clip_write(const void *handle, const void *bytes, size_t length, bool image, double scale) {
+    return withBoard(handle, ^bool(NSPasteboard *board) {
+        return writeItem(board, [NSData dataWithBytes:bytes length:length], image, scale);
+    });
+}
+
+bool ms_clip_read(const void *handle, unsigned kind, size_t limit, void *out,
+                  void (*copy)(void *, const void *, size_t)) {
+    return withBoard(handle, ^bool(NSPasteboard *board) {
+        NSData *data = readItem(board, kind, limit);
         if (!data) return false;
         if (data.length) copy(out, data.bytes, data.length);
         return true;
-    }
+    });
 }
 
-unsigned ms_clip_sequence(void) {
-    @autoreleasepool {
-        return (unsigned)NSPasteboard.generalPasteboard.changeCount;
-    }
+unsigned ms_clip_sequence(const void *handle) {
+    __block unsigned count = 0;
+    withBoard(handle, ^bool(NSPasteboard *board) {
+        count = (unsigned)board.changeCount;
+        return true;
+    });
+    return count;
 }
