@@ -49,6 +49,8 @@ pub(super) fn prepare(
         placement.position = (0, 0);
         placement.size = (size.0 as i32, size.1 as i32);
         placement.native_size = overlay.image_window_pixel_size();
+        #[cfg(target_os = "macos")]
+        sync_backing_scale(placement);
         let viewport = layout::viewport(size);
         let navigation = crate::features::canvas_navigation::model::Navigation::new(
             (file.original.width(), file.original.height()),
@@ -140,6 +142,8 @@ pub(super) fn resize(
     state.ensure_navigation();
     state.placements[0].size = (size.0 as i32, size.1 as i32);
     state.placements[0].native_size = native_size;
+    #[cfg(target_os = "macos")]
+    sync_backing_scale(&mut state.placements[0]);
     let viewport = if state.image_window.enabled {
         layout::viewport(size)
     } else {
@@ -176,4 +180,11 @@ pub(super) fn resize(
     state.enable_region_rendering();
     super::input::refresh_panels(state, dirty);
     crate::editor::dirty::mark_all_dirty(dirty, state.placements.len());
+}
+
+#[cfg(target_os = "macos")]
+fn sync_backing_scale(placement: &mut Placement) {
+    if let Some((pixels, _)) = placement.native_size {
+        placement.scale = pixels as f32 / placement.size.0.max(1) as f32;
+    }
 }
