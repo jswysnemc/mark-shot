@@ -144,6 +144,11 @@ mod tests {
         })
     }
 
+    #[cfg(target_os = "macos")]
+    fn output(name: &str, position: (i32, i32), size: (i32, i32)) -> Output {
+        Output::new(1, name.into(), position, size, 2.0)
+    }
+
     /// 【显示器匹配测试】【越界归属】验证部分拖出左边缘的负坐标贴图仍匹配相交面积最大的显示器
     #[test]
     fn for_geometry_matches_partially_off_edge_and_straddling_rects() {
