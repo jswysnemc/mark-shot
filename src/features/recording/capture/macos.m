@@ -127,7 +127,7 @@ static bool begin(MSRecording *recording, char *error) {
     return true;
 }
 
-void *ms_macos_record_open(uint32_t display, uint32_t fps, bool cursor, int audio,
+void *ms_macos_record_open(uint32_t display, uint32_t fps, bool cursor, int audio, bool panel,
                            uint32_t *width, uint32_t *height, char *error) {
     @autoreleasepool {
         if (audio == 2 && !MSAuthorizeMicrophone(error)) return NULL;
@@ -138,7 +138,7 @@ void *ms_macos_record_open(uint32_t display, uint32_t fps, bool cursor, int audi
         recording.display = display;
         recording.bounds = CGDisplayBounds(display).size;
         recording.pixels = mode_pixels(display);
-        recording.filter = MSDisplayFilter(content, display, error);
+        recording.filter = MSDisplayFilter(content, display, panel, error);
         if (!recording.filter) return NULL;
         SCStreamConfiguration *config = MSPixelConfiguration(recording.filter, cursor);
         if (config.width < 2 || config.height < 2 || config.width > 32768 || config.height > 32768 ||
