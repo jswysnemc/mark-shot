@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/hicolor/scalable/apps/mark-shot.svg" alt="Mark Shot 标志" width="112" />
   <h1>Mark Shot</h1>
-  <p>面向 Linux 与 Windows 的原生截图、标注与屏幕录制工具。</p>
+  <p>面向 Linux、Windows 与 macOS 的原生截图、标注与屏幕录制工具。</p>
   <p><a href="README.md">English</a> | <strong>简体中文</strong></p>
   <p>
     <a href="https://mark-shot.github.io/zh-cn/">
@@ -14,7 +14,7 @@
       <img src="https://img.shields.io/badge/gitter-join%20chat-46bc99?labelColor=4a5054&style=flat-square&logo=gitter" alt="Gitter" />
     </a>
     <img src="https://img.shields.io/badge/language-Rust-dfb56c?labelColor=4a5054&style=flat-square&logo=rust" alt="语言：Rust" />
-    <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-28c0e7?labelColor=4a5054&style=flat-square" alt="平台：Linux、Windows" />
+    <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-28c0e7?labelColor=4a5054&style=flat-square" alt="平台：Linux、Windows、macOS" />
     <img src="https://img.shields.io/badge/display-Wayland%20%7C%20X11-9979d9?labelColor=4a5054&style=flat-square" alt="显示协议：Wayland、X11" />
     <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-92d076?labelColor=4a5054&style=flat-square" alt="许可：MIT 或 Apache-2.0" />
   </p>
@@ -38,7 +38,7 @@ Mark Shot 冻结屏幕画面，由用户框选区域并添加标注，然后复�
 | 贴图 | 把截图、图片文件或剪贴板内容置顶显示，保留剪贴板 HTML/RTF 格式：可读取的本地图片正常渲染，网络图片和无法读取的图片显示为带标签的占位框，同一段落的多张图片排成对齐的行，`align` 与居中布局保留（不含 RTF 嵌入图片和 Office 矢量对象），支持文字识别后选择文字和翻译 |
 | 文字识别 | 内置 MNN 本地 PP-OCRv5 与 DeepSeek OCR 接口，可编辑的结果窗口，公式视图与 LaTeX 复制，表格支持多行多格选择并导出为 TSV、CSV、Markdown、HTML 和 LaTeX |
 | 翻译 | 哔哩哔哩 Index-Translate、OpenAI、Anthropic、Gemini、腾讯、百度、有道，或自定义命令 |
-| 录制 | MP4、MKV 与 GIF，支持暂停和继续、系统声音或麦克风，硬件可用时使用硬件编码 |
+| 录制 | MP4、MKV 与 GIF，支持暂停和继续、系统声音或麦克风，macOS 支持[两者混录](docs/zh-CN/recording.md#设置)，硬件可用时使用硬件编码 |
 | 其他 | 二维码与条形码识别、截图历史、图片上传、托盘图标、全局快捷键、内置检查更新与升级、浅色与深色主题 |
 
 ## 平台支持
@@ -50,6 +50,7 @@ Mark Shot 冻结屏幕画面，由用户框选区域并添加标注，然后复�
 | Wayland：GNOME | 桌面门户与 PipeWire | 首次使用时门户会请求授权 |
 | X11 | XGetImage 与 RandR | 通过 EWMH 支持窗口吸附 |
 | Windows | GDI | 实验性支持 |
+| macOS 15 及以上 | ScreenCaptureKit | [构建 DMG 并授予录屏权限](docs/zh-CN/installation.md#macos) |
 
 各桌面的能力和已知限制见[平台支持](docs/zh-CN/platform-support.md)。
 
@@ -163,6 +164,9 @@ mark-shot --settings         # 打开设置
 
 可以在合成器中把 `mark-shot` 绑定到按键，也可以在设置窗口启用内置的全局快捷键和托盘图标。
 编辑器中 `Enter` 完成截图，`Ctrl+C` 复制，`Ctrl+S` 保存，`Ctrl+P` 贴图，`Esc` 取消。
+
+在 macOS 上，从“应用程序”打开 **Mark Shot** 即可截图。在编辑器中按 `⌘C` 复制、`⌘S` 保存、
+`⌘P` 贴图、`⌘,` 打开[设置](docs/zh-CN/configuration.md)。
 
 ## 文档
 

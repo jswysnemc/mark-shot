@@ -10,6 +10,9 @@ A source build needs the media library first, see
 absent, Mark Shot also falls back to a system-installed copy and surfaces any startup error directly
 in the recording UI.
 
+In the macOS editor, use `⇧⌘R` for video, `⇧⌘G` for GIF, `⇧⌘P` to pause or resume and `⇧⌘E` to stop.
+[Global shortcuts](desktop-integration.md#macos) use Control (`⌃`) and are off by default on macOS.
+
 ## Starting a recording
 
 | From | How |
@@ -82,14 +85,19 @@ encoder = "auto"        # auto | hardware | software
 fps = 30
 gif_fps = 12
 countdown = 3           # seconds
-audio = "off"           # off | system | microphone
+audio = "off"           # off | system | microphone | mixed (macOS only)
 cursor = true
 keep_controls_visible = false
 show_hidden_notice = true
 directory = ""          # empty uses the videos folder
 ```
 
-Audio is either the system sound or the default microphone; the two are not mixed. `efficient`
+On macOS, choose **Recording → Audio source → System audio + microphone** or set
+`audio = "mixed"` to record both sources. The recording toolbar calls this **System + Mic**.
+Grant [screen recording and microphone access](installation.md#macos) first. MP4 and MKV
+contain one mixed stereo AAC track. GIFs are silent.
+
+`efficient`
 (shown as "Smaller file") lowers the bitrate target, which does not necessarily lower CPU usage.
 
 ## Platform behaviour
@@ -100,6 +108,7 @@ Audio is either the system sound or the default microphone; the two are not mixe
 | Other Wayland desktops | Desktop portal with a PipeWire stream | VAAPI, NVENC, or OpenH264 |
 | X11 | MIT-SHM, or GetImage as a fallback | VAAPI, NVENC, or OpenH264 |
 | Windows | Windows Graphics Capture with Direct3D 11, GDI as a fallback | Media Foundation H.264 and AAC |
+| macOS | ScreenCaptureKit | VideoToolbox or OpenH264, AAC |
 
 ## Limits
 
@@ -117,6 +126,7 @@ Audio is either the system sound or the default microphone; the two are not mixe
   automatically falls back to CPU frames with hardware upload (or software encoding under
   `encoder = "auto"`).
 - On Windows an MP4 that was interrupted by a forced termination may not be recoverable.
-- The panel and hidden-controls hint request capture exclusion on supported Windows versions.
+- macOS excludes the control panel and the notice shown when it is hidden.
+  The panel and hidden-controls hint request capture exclusion on supported Windows versions.
   Linux screen capture includes visible windows; hide the panel or move it outside the selected
   recording region when it should not appear in the result.
