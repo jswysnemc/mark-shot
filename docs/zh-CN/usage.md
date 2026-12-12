@@ -5,6 +5,7 @@
 ## 截图流程
 
 运行 `mark-shot` 后，屏幕画面冻结，并显示选区覆盖层。
+在 macOS 上也可从“应用程序”打开 **Mark Shot**。编辑器里的默认 `Ctrl` 组合键可用 `⌘` 触发。
 
 1. **框选。** 拖动鼠标绘制区域。指针悬停时，程序会高亮其下方的窗口或界面区域；单击即可采用该区域，
    滚动滚轮可以在外层区域和内层区域之间切换。指针旁的放大镜显示像素颜色和坐标。
@@ -71,7 +72,7 @@
 未指定范围选项时，程序冻结全部显示器。在 `[capture]` 中设置 `freeze_scope = "cursor-screen"`
 后，默认只冻结指针所在的显示器。
 
-活动窗口截图支持 X11、KDE Wayland、niri 和 Windows。在 niri 上，完成动作必须包含复制，例如
+活动窗口截图支持 X11、KDE Wayland、niri、Windows 和 macOS。在 niri 上，完成动作必须包含复制，例如
 `mark-shot -w -t c`。`mark-shot --list-displays` 输出各显示器的名称。
 
 在 Linux 上，已有截图界面时再次启动 Mark Shot，新请求会转交给正在运行的实例，不会打开第二个覆盖层。

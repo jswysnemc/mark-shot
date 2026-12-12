@@ -5,6 +5,8 @@
 ## Taking a screenshot
 
 Run `mark-shot`. The screen freezes and a selection overlay appears.
+On macOS, you can also open **Mark Shot** in Applications. Use `⌘` for the default `Ctrl`
+shortcuts in the editor.
 
 1. **Select.** Drag to draw a region. Hovering highlights the window or interface region under
    the pointer; click to accept it, or turn the scroll wheel to switch between the enclosing and
@@ -82,7 +84,7 @@ one run.
 Without a scope option, all monitors are frozen. Set `freeze_scope = "cursor-screen"` in
 `[capture]` to freeze only the monitor under the pointer by default.
 
-Active window capture works on X11, KDE Wayland, niri and Windows. On niri the finish action must
+Active window capture works on X11, KDE Wayland, niri, Windows and macOS. On niri the finish action must
 include copying, for example `mark-shot -w -t c`. `mark-shot --list-displays` prints the output names.
 
 On Linux, launching Mark Shot while a capture is already open hands the new request to the

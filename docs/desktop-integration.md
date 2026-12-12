@@ -36,10 +36,10 @@ the command.
 
 ## Built-in global shortcut and tray icon
 
-Both are off by default on Linux. Windows enables the tray and PrintScreen shortcut by default. These can be changed in the settings window:
+Both are off by default on Linux and macOS. Windows enables the tray and PrintScreen shortcut by default. These can be changed in the settings window:
 
 - **Settings → Shortcuts** enables the global capture shortcut. Click the key field and press the
-  combination. The default is `PrintScreen`.
+  combination. The default is `PrintScreen` on Linux and Windows.
 - The editor's **Record video** shortcut `Ctrl+Shift+R` also works globally: press it in any app to
   open capture directly in recording region selection. Rebind or clear it under **Settings →
   Shortcuts**.
@@ -60,6 +60,7 @@ screenshot_shortcut = "Ctrl+Shift+S"
 | Linux X11 | Registered directly; a conflict is reported as a failure | StatusNotifierItem |
 | Linux Wayland | XDG GlobalShortcuts portal; the desktop may ask for confirmation and decides the final combination | StatusNotifierItem |
 | Windows | Registered directly; a conflict is reported as a failure | Notification area |
+| macOS | Registered directly | Menu bar |
 
 The settings window shows whether registration succeeded. Notes:
 
@@ -68,6 +69,16 @@ The settings window shows whether registration succeeded. Notes:
 - GNOME has no tray area by default. Install an extension that supports StatusNotifierItem, such
   as AppIndicator support.
 - If the desktop already uses `PrintScreen`, pick a free combination.
+
+### macOS
+
+In the capture editor, press `⌘,` to open Settings. Turn on **Show menu bar icon** under
+**Appearance** or **Enable global capture and recording shortcuts** under **Shortcuts**.
+The switches work independently.
+
+Global shortcuts use Control (`⌃`). The defaults are `⌃⇧4` for a screenshot, `⌃⇧3` for the active
+window, `⌃⇧R` to select a recording region and `⌃⇧E` to stop and save. In the editor,
+the corresponding recording shortcuts are `⇧⌘R` and `⇧⌘E`.
 
 ## Background service
 
@@ -80,6 +91,7 @@ Enable **Settings → Appearance → Launch at login** to start the background s
 in. This switch is off by default and updates the current user's startup entry immediately.
 Windows uses a `MarkShot` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`;
 Linux uses `~/.config/autostart/io.github.jswysnemc.MarkShot.desktop` (or `XDG_CONFIG_HOME`).
+macOS uses a LaunchAgent at `~/Library/LaunchAgents/io.github.jswysnemc.MarkShot.plist`.
 The entry preserves the current configuration path; AppImage uses its original image file.
 Disabling the switch removes the entry. Flatpak does not support this switch yet.
 

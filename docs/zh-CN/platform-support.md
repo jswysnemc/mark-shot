@@ -14,6 +14,7 @@ Mark Shot 根据当前桌面实际提供的协议选择后端，不依据发行�
 | GNOME（Wayland） | ScreenCast 门户与 PipeWire | xdg-shell | Xwayland 选择区桥接 |
 | X11 | XGetImage、RandR，指针使用 XFixes | 原生 X11 窗口 | CLIPBOARD 与 PRIMARY |
 | Windows | GDI | 原生窗口 | 系统剪贴板：PNG、DIBV5、Unicode 文本 |
+| macOS 15 及以上 | ScreenCaptureKit | AppKit | 系统剪贴板 |
 
 在 Linux 上，会话类型决定使用的协议。Wayland 会话即使设置了 `DISPLAY` 也使用 Wayland，
 因为 Xwayland 无法获取 Wayland 桌面的画面。`MARK_SHOT_BACKEND` 和 `MARK_SHOT_CAPTURE`
@@ -21,7 +22,7 @@ Mark Shot 根据当前桌面实际提供的协议选择后端，不依据发行�
 
 ## 功能对照
 
-| 功能 | wlroots、niri | KDE Wayland | GNOME Wayland | X11 | Windows |
+| 功能 | wlroots、niri | KDE Wayland | GNOME Wayland | X11 | Windows / macOS |
 | --- | --- | --- | --- | --- | --- |
 | 区域与全屏截图 | 支持 | 支持 | 支持，通过门户 | 支持 | 支持 |
 | 多显示器截图 | 支持 | 支持 | 支持 | 支持 | 支持 |
@@ -34,7 +35,7 @@ Mark Shot 根据当前桌面实际提供的协议选择后端，不依据发行�
 | 屏幕录制 | 支持 | 支持 | 通过门户 | 支持 | 支持 |
 
 文字输入法在 Wayland 上通过 text-input-v3 支持（覆盖文字标注、Layer 覆盖层及设置和弹窗中的单行输入框），在 X11 上通过 XIM 支持。
-“另存为”在 Linux 上调用 `org.freedesktop.portal.FileChooser` 门户，在 Windows 上调用原生 `IFileSaveDialog`。
+“另存为”在 Linux 上调用 `org.freedesktop.portal.FileChooser` 门户，在 Windows 上调用原生 `IFileSaveDialog`，在 macOS 上调用 `NSSavePanel`。
 
 “界面区域识别”在所有平台上都可从冻结画面查找矩形区域。Windows 同时启用区域识别与窗口识别时，
 还会使用 UI Automation 提供的控件边界与祖先路径。
@@ -87,6 +88,13 @@ Mark Shot 根据当前桌面实际提供的协议选择后端，不依据发行�
   滚轮切换外层容器和内部组件。
 - 目前的验证依赖 Wine 中的自动化运行和交叉编译检查。真实 Windows 设备、混合 DPI
   的多显示器环境以及系统输入法尚未完成全部验证，请把 Windows 版本视为实验性版本。
+
+### macOS
+
+- 截图和录屏都需要[录屏权限](installation.md#macos)。
+- `-w` 直接截取活动窗口。手动框选时，选区可吸附到可见窗口。
+- 在有刘海的显示器上，顶部模式栏会下移避开刘海，仍可选择整个屏幕。
+- 菜单栏图标、全局快捷键与登录时启动的设置见[桌面集成](desktop-integration.md#macos)。
 
 ## 报告平台问题
 

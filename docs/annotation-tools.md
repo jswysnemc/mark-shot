@@ -57,7 +57,7 @@ start with a small radius and a light drop shadow.
 during editing, disappearing automatically on commit and remaining excluded from exported images.
 `Enter` starts a new line; `Esc`, `Ctrl+Enter` or a click outside commits the text. The font panel offers
 search, a point size from 8 to 300, bold and italic. Native input methods are supported across Wayland, X11,
-and Windows. To change an existing text, select it with the pick tool and use the edit button in the property bar.
+Windows and macOS. To change an existing text, select it with the pick tool and use the edit button in the property bar.
 
 **Number.** Click for a round badge, or drag to add a pointer tail. Seven styles are available:
 digits, upper and lower case letters, upper and lower case Roman numerals, Heavenly Stems and
