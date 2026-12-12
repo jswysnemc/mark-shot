@@ -8,6 +8,7 @@ pub(crate) const DELAY: Duration = Duration::from_millis(500);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Target {
     pub button: crate::ui::toolbar::ToolbarButton,
+    pub group: Option<crate::ui::toolbar::compact::Group>,
     pub secondary: bool,
     pub monitor_idx: usize,
     pub cell: Rect,

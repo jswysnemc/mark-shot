@@ -14,8 +14,13 @@ mod tests;
 
 /// 【截图工具栏】【状态刷新】按 state 的选区、手势和显示器更新双工具栏；dirty 返回重绘显示器
 pub fn update_toolbar(state: &mut EditorState, dirty: &mut u32) {
-    let config = crate::config::preferences::current();
+    update_with_config(state, &crate::config::preferences::current(), dirty);
+}
+
+/// 【截图工具栏】【布局刷新】按 config 快照更新 state 的工具栏，dirty 返回受影响的显示器
+fn update_with_config(state: &mut EditorState, config: &crate::config::Config, dirty: &mut u32) {
     configure(state, &config.toolbar_layout, false);
+    let single = state.fullscreen_scope || state.toolbar.compact.is_some();
     let dock = super::toolbar_docking::prepare(state, config.capture.toolbar_position);
     let docked = dock != crate::config::capture::ToolbarPosition::Selection;
     let monitor = if state.toolbar.user_position.is_some() || docked {
@@ -64,7 +69,7 @@ pub fn update_toolbar(state: &mut EditorState, dirty: &mut u32) {
             dock,
             (bounds.0 as f32, bounds.1 as f32),
             state.toolbar.size,
-            (!state.fullscreen_scope).then_some(state.action_toolbar.size),
+            (!single).then_some(state.action_toolbar.size),
         )
     });
     let main_position = if state.image_window.enabled {
@@ -83,34 +88,42 @@ pub fn update_toolbar(state: &mut EditorState, dirty: &mut u32) {
                 main_position(state, monitor, rect, state.toolbar.size, bounds)
             })
     };
-    place(&mut state.toolbar, monitor, main_position, bounds, hidden);
-    let side_position = dock_positions
-        .map(|positions| positions.1)
-        .or(state.action_toolbar.user_position)
-        .unwrap_or_else(|| {
-            let rect = selection.unwrap_or_else(|| {
-                Rect::from_xywh(0.0, 0.0, bounds.0 as f32, bounds.1 as f32).unwrap()
-            });
-            side_position(
-                state,
-                side_monitor,
-                rect,
-                state.toolbar.rect(),
-                state.action_toolbar.size,
-                (side_bounds.0 as f32, side_bounds.1 as f32),
-            )
-        });
+    let hide_main = hidden || (state.toolbar.compact.is_some() && state.toolbar.items.is_empty());
+    place(
+        &mut state.toolbar,
+        monitor,
+        main_position,
+        bounds,
+        hide_main,
+    );
+    let side_position = if single {
+        state.action_toolbar.position
+    } else {
+        dock_positions
+            .map(|positions| positions.1)
+            .or(state.action_toolbar.user_position)
+            .unwrap_or_else(|| {
+                let rect = selection.unwrap_or_else(|| {
+                    Rect::from_xywh(0.0, 0.0, bounds.0 as f32, bounds.1 as f32).unwrap()
+                });
+                side_position(
+                    state,
+                    side_monitor,
+                    rect,
+                    state.toolbar.rect(),
+                    state.action_toolbar.size,
+                    (side_bounds.0 as f32, side_bounds.1 as f32),
+                )
+            })
+    };
     place(
         &mut state.action_toolbar,
         side_monitor,
         side_position,
         side_bounds,
-        hidden || state.fullscreen_scope,
+        hidden || single,
     );
-    let undo = !state.undo_stack.is_empty();
-    let redo = !state.redo_stack.is_empty();
-    let clear =
-        !state.annotations.is_empty() || state.text_session.is_some() || state.pending.is_some();
+    let history = History::new(state);
     let busy = state.ann_drag.is_some()
         || state.input.mouse_down
         || state.upload.busy()
@@ -123,20 +136,9 @@ pub fn update_toolbar(state: &mut EditorState, dirty: &mut u32) {
             toolbar.dirty = true;
         }
     }
-    disable(
-        &mut state.toolbar,
-        undo || state.pending.is_some(),
-        redo,
-        clear,
-        busy,
-    );
-    disable(
-        &mut state.action_toolbar,
-        undo || state.pending.is_some(),
-        redo,
-        clear,
-        busy,
-    );
+    disable(&mut state.toolbar, &history, busy);
+    disable(&mut state.action_toolbar, &history, busy);
+    super::toolbar_menu::sync(state, busy, dirty);
     let main_changed = main_layout || state.toolbar.dirty;
     let side_changed = side_layout || state.action_toolbar.dirty;
     sync_panel_rect(
@@ -174,8 +176,10 @@ pub(crate) fn configure(
     config: &crate::config::toolbar_layout::ToolbarLayout,
     reset: bool,
 ) {
-    use crate::config::toolbar_layout::Profile;
-    let profile = if state.fullscreen_scope {
+    use crate::config::toolbar_layout::{Profile, Variant};
+    let compact = config.variant == Variant::Compact;
+    let history = History::new(state);
+    let profile = if state.fullscreen_scope || compact {
         Profile::Fullscreen
     } else {
         Profile::Main
@@ -206,18 +210,33 @@ pub(crate) fn configure(
                 })
                 .collect::<Vec<_>>()
         };
-        if toolbar.items != items || toolbar.profile != profile || reset {
-            toolbar.items = items.clone();
+        // 1. 【简洁工具栏】【可用按钮】先按截图场景过滤，再折叠两栏，历史变化不重置拖动位置
+        let grouped = compact && profile != Profile::Actions;
+        let switched = toolbar.compact.is_some() != grouped || toolbar.profile != profile;
+        let changed = if grouped {
+            let mut items = items;
+            items.retain(|item| history.enabled(*item));
+            toolbar.set_compact(items)
+        } else if switched || toolbar.items != items {
+            toolbar.compact = None;
+            toolbar.items = items;
+            true
+        } else {
+            false
+        };
+        if changed || switched || reset {
             toolbar.profile = profile;
-            toolbar.orientation = if profile.vertical(config) {
-                crate::ui::toolbar::Orientation::Vertical
-            } else {
-                crate::ui::toolbar::Orientation::Horizontal
-            };
-            toolbar.selected = items.iter().position(|item| matches!(item, ToolbarItem::Button(ToolbarButton::Tool(tool)) if *tool == state.selected_tool));
+            if !grouped || switched || reset {
+                toolbar.orientation = if profile.vertical(config) {
+                    crate::ui::toolbar::Orientation::Vertical
+                } else {
+                    crate::ui::toolbar::Orientation::Horizontal
+                };
+                toolbar.user_position = None;
+            }
+            toolbar.selected = toolbar.button_index(ToolbarButton::Tool(state.selected_tool));
             toolbar.hovered = None;
             toolbar.disabled.clear();
-            toolbar.user_position = None;
             if reset {
                 toolbar.dock_override = None;
                 toolbar.dock_monitor = None;
@@ -225,36 +244,46 @@ pub(crate) fn configure(
             toolbar.drawn_look = None;
             toolbar.dirty = true;
         }
+        toolbar.sync_compact_tool(state.selected_tool);
     }
 }
 
-/// 【截图工具栏】【可用状态】按 undo、redo、clear 和 busy 更新 toolbar 按钮，仅未实现集成入口保持禁用
-fn disable(toolbar: &mut Toolbar, undo: bool, redo: bool, clear: bool, busy: bool) {
+struct History {
+    undo: bool,
+    redo: bool,
+    clear: bool,
+}
+
+impl History {
+    /// 【截图工具栏】【历史状态】按 state 返回当前可以执行的编辑操作
+    fn new(state: &EditorState) -> Self {
+        Self {
+            undo: !state.undo_stack.is_empty() || state.pending.is_some(),
+            redo: !state.redo_stack.is_empty(),
+            clear: !state.annotations.is_empty()
+                || state.text_session.is_some()
+                || state.pending.is_some(),
+        }
+    }
+
+    /// 【截图工具栏】【历史可用性】按 item 返回操作是否可用，其他按钮不受历史影响
+    fn enabled(&self, item: ToolbarItem) -> bool {
+        match item {
+            ToolbarItem::Button(ToolbarButton::Undo) => self.undo,
+            ToolbarItem::Button(ToolbarButton::Redo) => self.redo,
+            ToolbarItem::Button(ToolbarButton::Clear) => self.clear,
+            _ => true,
+        }
+    }
+}
+
+/// 【截图工具栏】【可用状态】按 history 和 busy 更新 toolbar 禁用索引，无返回值
+fn disable(toolbar: &mut Toolbar, history: &History, busy: bool) {
     let disabled = toolbar
         .items
         .iter()
         .enumerate()
-        .filter_map(|(index, item)| {
-            let disabled = match item {
-                ToolbarItem::Button(ToolbarButton::Integration(integration)) => {
-                    busy || !matches!(
-                        integration,
-                        crate::ui::toolbar::Integration::OpenWith
-                            | crate::ui::toolbar::Integration::Extensions
-                            | crate::ui::toolbar::Integration::Upload
-                            | crate::ui::toolbar::Integration::Translate
-                            | crate::ui::toolbar::Integration::ScanCode
-                            | crate::ui::toolbar::Integration::OcrCopy
-                            | crate::ui::toolbar::Integration::Settings
-                    )
-                }
-                ToolbarItem::Button(ToolbarButton::Undo) => !undo || busy,
-                ToolbarItem::Button(ToolbarButton::Redo) => !redo || busy,
-                ToolbarItem::Button(ToolbarButton::Clear) => !clear || busy,
-                _ => busy,
-            };
-            disabled.then_some(index)
-        })
+        .filter_map(|(index, item)| (busy || !history.enabled(*item)).then_some(index))
         .collect::<Vec<_>>();
     if toolbar.disabled != disabled {
         toolbar.disabled = disabled;

@@ -27,7 +27,12 @@ pub fn handle_axis_scroll(
         return;
     }
     crate::app::panels::tooltip::close(editor_state, dirty_mask);
-    if crate::app::panels::recording::input::scroll(editor_state, event, dirty_mask) {
+    if crate::app::panels::toolbar_menu::scroll(
+        editor_state,
+        event.legacy_y() * crate::config::get().input.scroll_sensitivity,
+        dirty_mask,
+    ) || crate::app::panels::recording::input::scroll(editor_state, event, dirty_mask)
+    {
         apply_damage_rects(editor_state, dirty_mask);
         return;
     }

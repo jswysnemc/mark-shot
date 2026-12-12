@@ -3,6 +3,8 @@
 use super::{Toolbar, ToolbarItem};
 use tiny_skia::Rect;
 
+const ARROW_WIDTH: f32 = 15.0;
+
 pub const GRIP_THICKNESS: f32 = 10.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -50,8 +52,12 @@ impl Toolbar {
             .iter()
             .filter(|item| matches!(item, ToolbarItem::Seperator))
             .count();
-        let fitted = (limit - GRIP_THICKNESS - self.items.len() as f32 * gap - separators as f32)
-            / buttons as f32;
+        let arrows: f32 = (0..self.items.len())
+            .map(|index| self.arrow_width(index))
+            .sum();
+        let fitted =
+            (limit - arrows - GRIP_THICKNESS - self.items.len() as f32 * gap - separators as f32)
+                / buttons as f32;
         let button = if fitted >= (super::metrics::icon() + 4.0).max(26.0) {
             requested.min(fitted)
         } else {
@@ -61,11 +67,11 @@ impl Toolbar {
         let mut across = 0.0_f32;
         let mut longest = along;
         self.cells.clear();
-        for item in &self.items {
+        for (index, item) in self.items.iter().enumerate() {
             let length = if matches!(item, ToolbarItem::Seperator) {
                 1.0
             } else {
-                button
+                button + self.arrow_width(index)
             };
             if along + length > limit && along > GRIP_THICKNESS + gap {
                 longest = longest.max(along - gap);
@@ -89,6 +95,52 @@ impl Toolbar {
         let changed = old != (self.size, self.cells.clone(), self.orientation);
         self.dirty |= changed;
         changed
+    }
+
+    /// 【简洁工具栏】【箭头尺寸】按 index 返回沿排列方向预留的下拉区域长度
+    fn arrow_width(&self, index: usize) -> f32 {
+        match self.dropdown(index) {
+            Some(menu) if menu.group != super::compact::Group::More => ARROW_WIDTH,
+            _ => 0.0,
+        }
+    }
+
+    /// 【简洁工具栏】【分区几何】按 index 将按钮分为工具图标与下拉区域，返回面板本地矩形
+    pub(crate) fn split_cell(&self, index: usize) -> Option<(Rect, Rect)> {
+        let cell = self.cell(index)?;
+        let width = self.arrow_width(index);
+        if width == 0.0 {
+            return None;
+        }
+        let (x, y) = (cell.left(), cell.top());
+        Some(if self.orientation == Orientation::Vertical {
+            (
+                Rect::from_xywh(x, y, cell.width(), cell.height() - width)?,
+                Rect::from_xywh(x, cell.bottom() - width, cell.width(), width)?,
+            )
+        } else {
+            (
+                Rect::from_xywh(x, y, cell.width() - width, cell.height())?,
+                Rect::from_xywh(cell.right() - width, y, width, cell.height())?,
+            )
+        })
+    }
+
+    /// 【简洁工具栏】【菜单命中】按 index 和显示器本地坐标 local 返回是否点击展开区域
+    pub(crate) fn menu_hit(&self, index: usize, local: (f64, f64)) -> bool {
+        let Some(menu) = self.dropdown(index) else {
+            return false;
+        };
+        menu.group == super::compact::Group::More
+            || self.split_cell(index).is_some_and(|(_, arrow)| {
+                contains(
+                    arrow,
+                    (
+                        local.0 as f32 - self.render_pos.0,
+                        local.1 as f32 - self.render_pos.1,
+                    ),
+                )
+            })
     }
 
     /// 【截图工具栏】【按钮区域】返回 index 对应的面板本地矩形，供绘制和输入共用

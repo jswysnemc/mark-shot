@@ -107,7 +107,8 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
         let hovered = toolbar.hovered == Some(index) && !disabled;
         let selected = toolbar.selected == Some(index)
             || (toolbar.translating
-                && *button == ToolbarButton::Integration(super::Integration::Translate));
+                && toolbar.button_index(ToolbarButton::Integration(super::Integration::Translate))
+                    == Some(index));
         let save = *button == ToolbarButton::SaveAs;
         let copy = *button == ToolbarButton::Finish(Finish::Copy);
         let cancel = *button == ToolbarButton::Cancel;
@@ -176,6 +177,33 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
         } else {
             cfg.icon.get()
         };
+        // 1. 【简洁工具栏】【分区绘制】主图标与箭头各自居中，分界线与点击范围共用几何
+        let cell = if let Some((icon, arrow)) = toolbar.split_cell(index) {
+            let (cx, cy) = (
+                arrow.x() + arrow.width() * 0.5,
+                arrow.y() + arrow.height() * 0.5,
+            );
+            let line = if toolbar.orientation == Orientation::Vertical {
+                Rect::from_xywh(cx - 6.0, arrow.top(), 12.0, 1.0)
+            } else {
+                Rect::from_xywh(arrow.left(), cy - 6.0, 1.0, 12.0)
+            };
+            p.fill_rounded(
+                line.unwrap(),
+                0.5,
+                crate::theme::toolbar::Palette::current().separator,
+            );
+            p.icon(
+                crate::ui::icons::CHEVRON_DOWN,
+                15.0,
+                cx - 7.5,
+                cy - 7.5,
+                ink,
+            );
+            icon
+        } else {
+            cell
+        };
         let size = super::metrics::icon()
             .min(cell.width() - 4.0)
             .min(cell.height() - 4.0);
@@ -186,6 +214,16 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
             size,
         )
         .unwrap();
+        if toolbar.compact.is_some() && *button == ToolbarButton::Tool(crate::tools::Tool::Marker) {
+            crate::features::marker::draw_icon(
+                p,
+                toolbar.marker_shape,
+                icon_rect,
+                ink.color(),
+                toolbar.marker_filled,
+            );
+            continue;
+        }
         p.icon(
             icons::icon(*button),
             size,

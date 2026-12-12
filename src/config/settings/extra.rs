@@ -76,6 +76,14 @@ pub(super) const ENTRIES: &[Entry] = &[
     field!(
         Toolbar,
         "toolbar_layout",
+        "variant",
+        "工具栏布局",
+        "Toolbar layout",
+        Kind::Choice(&["classic", "compact"])
+    ),
+    field!(
+        Toolbar,
+        "toolbar_layout",
         "layout",
         "主栏、侧栏与工具池",
         "Main toolbar, side toolbar and tool pool",

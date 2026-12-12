@@ -82,7 +82,7 @@ pub fn toggle(state: &mut EditorState, kind: Kind, dirty: &mut u32) {
             Err(error) => (Vec::new(), error.to_string()),
         },
     };
-    let toolbar = if state.fullscreen_scope {
+    let toolbar = if state.fullscreen_scope || state.toolbar.compact.is_some() {
         &state.toolbar
     } else {
         &state.action_toolbar

@@ -9,6 +9,7 @@ use tiny_skia::Rect;
 fn target(x: f32, y: f32, vertical: bool) -> Target {
     Target {
         button: ToolbarButton::Undo,
+        group: None,
         secondary: false,
         monitor_idx: 0,
         cell: Rect::from_xywh(x, y, 30.0, 30.0).unwrap(),

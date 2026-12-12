@@ -24,6 +24,7 @@ pub enum ToolbarButton {
     Clear,
     Scope,
     Layout,
+    More,
     Cancel,
     Integration(Integration),
 }
@@ -48,6 +49,7 @@ impl ToolbarButton {
             Self::Cancel => Some(Action::Cancel),
             Self::Clear => Some(Action::ClearAnnotations),
             Self::Scope => Some(Action::ToggleScope),
+            Self::More => None,
             Self::Layout => Some(Action::ToggleToolbarLayout),
         }
     }

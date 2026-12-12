@@ -15,7 +15,7 @@ use crate::{
             result_bar::Bar,
             status_pill::{self, StatusPill},
         },
-        toolbar::{Integration, ToolbarButton, ToolbarItem},
+        toolbar::{Integration, ToolbarButton},
     },
 };
 use tiny_skia::{Pixmap, Rect};
@@ -33,9 +33,9 @@ pub(in crate::app) fn close(state: &mut EditorState, dirty: &mut u32) {
 fn anchor(state: &EditorState) -> Option<(usize, Rect, bool)> {
     for toolbar in [&state.action_toolbar, &state.toolbar] {
         let Some(rect) = toolbar.rect() else { continue };
-        if let Some(index) = toolbar.items.iter().position(|item| {
-            *item == ToolbarItem::Button(ToolbarButton::Integration(Integration::Translate))
-        }) && let Some(cell) = toolbar.cells.get(index)
+        if let Some(index) =
+            toolbar.button_index(ToolbarButton::Integration(Integration::Translate))
+            && let Some(cell) = toolbar.cells.get(index)
         {
             return Some((
                 toolbar.monitor_idx,

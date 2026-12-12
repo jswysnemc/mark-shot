@@ -49,9 +49,23 @@ fn target(state: &EditorState) -> Option<Target> {
         return None;
     };
     // 3. 【工具提示】【屏幕锚点】将面板内部按钮矩形转换为显示器本地坐标
-    let cell = toolbar.cell(index)?;
+    let menu = toolbar.menu_hit(index, state.input.pointer.local);
+    let cell = match toolbar.split_cell(index) {
+        Some((icon, arrow)) => {
+            if menu {
+                arrow
+            } else {
+                icon
+            }
+        }
+        None => toolbar.cell(index)?,
+    };
     Some(Target {
         button,
+        group: toolbar
+            .dropdown(index)
+            .filter(|_| menu)
+            .map(|menu| menu.group),
         secondary,
         monitor_idx: toolbar.monitor_idx,
         cell: tiny_skia::Rect::from_xywh(
@@ -109,11 +123,17 @@ pub(crate) fn tick(state: &mut EditorState, now: Instant, dirty: &mut u32) {
     let Some(target) = state.toolbar_tooltip.target() else {
         return;
     };
-    let Some(text) = label(
-        target.button,
-        crate::ui::language::Language::current(),
-        &crate::keys::map(),
-    ) else {
+    let text = target
+        .group
+        .map(|group| group.title().to_owned())
+        .or_else(|| {
+            label(
+                target.button,
+                crate::ui::language::Language::current(),
+                &crate::keys::map(),
+            )
+        });
+    let Some(text) = text else {
         close(state, dirty);
         return;
     };

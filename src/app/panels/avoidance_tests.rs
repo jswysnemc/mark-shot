@@ -265,6 +265,7 @@ fn translation_bar_tooltip_and_toast_avoid_selection_annotations_and_pointer() {
 
     let sel = Rect::from_xywh(100.0, 420.0, 400.0, 260.0).unwrap();
     let target = TooltipTarget {
+        group: None,
         button: ToolbarButton::Undo,
         secondary: false,
         monitor_idx: 0,

@@ -132,10 +132,19 @@ pub(crate) fn handle_canvas_pointer_button(
     if !pressed && editor_state.toolbar_drag.take().is_some() {
         return;
     }
-    if !pressed && let Some((secondary, index, monitor)) = editor_state.input.toolbar_press.take() {
+    if !pressed
+        && let Some((secondary, index, monitor, menu)) = editor_state.input.toolbar_press.take()
+    {
         let hit = hit_test_ui(editor_state, editor_state.input.pointer.local);
         let same = match hit {
-            UiHit::ToolbarItem(current) => !secondary && current == index,
+            UiHit::ToolbarItem(current) => {
+                !secondary
+                    && current == index
+                    && menu
+                        == editor_state
+                            .toolbar
+                            .menu_hit(index, editor_state.input.pointer.local)
+            }
             UiHit::ActionToolbarItem(current) => secondary && current == index,
             _ => false,
         };
@@ -320,13 +329,19 @@ pub(crate) fn handle_canvas_pointer_button(
                 return;
             }
             UiHit::ToolbarItem(index) => {
-                editor_state.input.toolbar_press =
-                    Some((false, index, editor_state.input.pointer.monitor_idx));
+                editor_state.input.toolbar_press = Some((
+                    false,
+                    index,
+                    editor_state.input.pointer.monitor_idx,
+                    editor_state
+                        .toolbar
+                        .menu_hit(index, editor_state.input.pointer.local),
+                ));
                 return;
             }
             UiHit::ActionToolbarItem(index) => {
                 editor_state.input.toolbar_press =
-                    Some((true, index, editor_state.input.pointer.monitor_idx));
+                    Some((true, index, editor_state.input.pointer.monitor_idx, false));
                 return;
             }
 
@@ -515,6 +530,7 @@ pub fn select_tool(editor_state: &mut EditorState, tool: Tool, dirty_mask: &mut 
     if tool == Tool::Recording && !super::panels::recording::available(editor_state) {
         return;
     }
+    super::panels::toolbar_menu::close(editor_state, dirty_mask);
     super::panels::recording::close(editor_state, dirty_mask);
     if tool != Tool::Recording {
         editor_state.capture_start.recording = None;

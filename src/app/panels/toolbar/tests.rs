@@ -1,5 +1,6 @@
 //! 【工具栏回归】【编辑器同步】验证全屏合并、返回双栏与配置更新
 
+mod compact;
 mod geometry;
 
 use super::{configure, update_toolbar};

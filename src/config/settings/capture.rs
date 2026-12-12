@@ -112,6 +112,8 @@ pub(super) fn label(key: &str, value: &str, chinese: bool) -> Option<&'static st
         ("double_click_action" | "middle_click_action", "cancel") => ("放弃截图", "Cancel capture"),
         ("freeze_scope", "all-screens") => ("所有显示器", "All displays"),
         ("freeze_scope", "cursor-screen") => ("鼠标所在显示器", "Display under cursor"),
+        ("variant", "classic") => ("经典双栏", "Classic · two bars"),
+        ("variant", "compact") => ("简洁单栏", "Compact · one bar"),
         ("toolbar_position", "selection") => ("跟随选区", "Follow selection"),
         ("toolbar_position", "top") => ("屏幕顶部", "Screen top"),
         ("toolbar_position", "bottom") => ("屏幕底部", "Screen bottom"),
@@ -153,8 +155,12 @@ pub(super) fn help(key: &str, chinese: bool) -> Option<&'static str> {
             "关闭后 KDE 截图使用桌面门户，可能出现系统授权窗口",
             "When off, KDE uses the desktop portal and may request permission",
         ),
+        "variant" => (
+            "简洁模式合并两栏，点击箭头切换同类工具",
+            "Compact combines both bars. Use the arrows to switch tools.",
+        ),
         "toolbar_position" => (
-            "固定停靠不随选区移动，空间不足时两条工具栏自动错行",
+            "固定停靠不随选区移动，空间不足时自动换行",
             "Docked toolbars stay at the screen edge and wrap when space is limited",
         ),
         "icon_size" => (

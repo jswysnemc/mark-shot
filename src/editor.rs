@@ -64,7 +64,7 @@ pub struct InputState {
     pub drag_start: Option<(f64, f64)>,
     pub mouse_down: bool,
     pub left_canvas: bool,
-    pub toolbar_press: Option<(bool, usize, usize)>,
+    pub toolbar_press: Option<(bool, usize, usize, bool)>,
     pub color_button_press: Option<(crate::ui::color_popover::ColorTarget, usize, bool)>,
     pub text_property_press: Option<crate::ui::text_properties::state::Press>,
     pub text_wheels: crate::ui::text_properties::state::WheelInputs,
@@ -169,6 +169,7 @@ pub struct EditorState {
     pub damage_rects: Vec<DamageZone>,
 
     pub toolbar: Toolbar,
+    pub(crate) toolbar_menu: crate::app::panels::toolbar_menu::State,
     pub action_toolbar: Toolbar,
     pub(crate) toolbar_tooltip: crate::ui::tooltip::State,
     /// 【截图工具栏】【拖动状态】面板类型及指针相对面板左上角的位置
@@ -315,6 +316,7 @@ impl EditorState {
                 ..Magnifier::default()
             },
 
+            toolbar_menu: Default::default(),
             toolbar: Toolbar::new(),
             action_toolbar: Toolbar::actions(),
             toolbar_tooltip: Default::default(),

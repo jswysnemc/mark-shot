@@ -244,7 +244,8 @@ resize_up_fast = "Alt+Shift+Up"
 resize_down_fast = "Alt+Shift+Down"
 
 [toolbar_layout]
-# 【工具栏配置】【按钮顺序】只配置主栏与侧栏，全屏按两栏顺序合并并去重
+variant = "classic"
+# 【工具栏配置】【按钮顺序】简洁布局和全屏共用两栏的已启用按钮
 main = [
     "selection", "pick", "separator", "pen", "line", "highlighter", "separator",
     "rectangle", "circle", "marker", "arrow", "separator", "text", "number", "redact",

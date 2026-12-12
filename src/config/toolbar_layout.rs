@@ -1,4 +1,4 @@
-//! 【工具栏配置】【布局持久化】只保存主栏和侧栏，全屏按两栏顺序合并
+//! 【工具栏配置】【布局持久化】布局模式与两栏按钮独立保存
 
 use crate::ui::toolbar::{ACTION_ITEMS, ITEMS, ToolbarItem, catalog};
 use serde::{Deserialize, Serialize};
@@ -9,9 +9,18 @@ mod tests;
 
 pub const MAX_ITEMS: usize = 64;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Variant {
+    #[default]
+    Classic,
+    Compact,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolbarLayout {
+    pub variant: Variant,
     #[serde(with = "items")]
     pub main: Vec<ToolbarItem>,
     #[serde(with = "items")]
@@ -24,6 +33,7 @@ impl Default for ToolbarLayout {
     /// 【工具栏配置】【默认布局】无参数，返回横向主栏和纵向侧栏，全屏不另存配置
     fn default() -> Self {
         Self {
+            variant: Variant::Classic,
             main: ITEMS.to_vec(),
             actions: ACTION_ITEMS.to_vec(),
             main_vertical: false,

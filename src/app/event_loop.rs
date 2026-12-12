@@ -75,6 +75,9 @@ pub(super) fn run_overlay(
             OverlayEvent::EscapePressed if editor_state.multi_capture.is_some() => {
                 super::multi_capture::escape(editor_state, &mut dirty_mask);
             }
+            OverlayEvent::EscapePressed if editor_state.toolbar_menu.menu.is_some() => {
+                super::panels::toolbar_menu::close(editor_state, &mut dirty_mask);
+            }
             OverlayEvent::EscapePressed if editor_state.recording_tool.menu.is_some() => {
                 super::panels::recording::close(editor_state, &mut dirty_mask);
             }

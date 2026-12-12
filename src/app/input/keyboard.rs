@@ -61,7 +61,9 @@ pub fn handle_key(
     dirty_mask: &mut u32,
 ) {
     crate::app::panels::tooltip::close(editor_state, dirty_mask);
-    if crate::app::multi_capture::key(editor_state, chord, dirty_mask) {
+    if crate::app::panels::toolbar_menu::key(editor_state, chord, dirty_mask)
+        || crate::app::multi_capture::key(editor_state, chord, dirty_mask)
+    {
         return;
     }
     if chord.is_some_and(|chord| {

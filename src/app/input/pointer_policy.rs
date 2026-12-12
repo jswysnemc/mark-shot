@@ -146,6 +146,15 @@ pub(super) fn toolbar_click(
     let Some(ToolbarItem::Button(button)) = toolbar.items.get(index).copied() else {
         return;
     };
+    if toolbar.menu_hit(index, state.input.pointer.local) {
+        super::super::panels::toolbar_menu::open(state, index, dirty);
+        return;
+    }
+    execute(state, button, dirty);
+}
+
+/// 【截图工具栏】【统一分派】按 state 的手势状态执行 button 对应动作，dirty 返回重绘范围
+pub(crate) fn execute(state: &mut EditorState, button: ToolbarButton, dirty: &mut u32) {
     if state.input.mouse_down || state.ann_drag.is_some() {
         return;
     }

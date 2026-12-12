@@ -3,6 +3,7 @@
 use super::{Integration, ToolbarButton};
 use crate::ui::icons;
 
+pub const MORE: &str = include_str!("../../../assets/icons/mark-shot/more.svg");
 pub const CLEAR: &str = include_str!("../../../assets/icons/mark-shot/clear.svg");
 pub const UNDO: &str = include_str!("../../../assets/icons/mark-shot/undo.svg");
 pub const REDO: &str = include_str!("../../../assets/icons/mark-shot/redo.svg");
@@ -16,7 +17,7 @@ pub const SETTINGS: &str = include_str!("../../../assets/icons/mark-shot/setting
 pub const SAVE_AS: &str = include_str!("../../../assets/icons/mark-shot/save-as.svg");
 pub const SCAN_CODE: &str = include_str!("../../../assets/icons/scan-code.svg");
 pub const EXTRA: &[&str] = &[
-    CLEAR, UNDO, REDO, SCOPE, LAYOUT, OPEN, EXTENSIONS, TRANSLATE, UPLOAD, SETTINGS, SAVE_AS,
+    MORE, CLEAR, UNDO, REDO, SCOPE, LAYOUT, OPEN, EXTENSIONS, TRANSLATE, UPLOAD, SETTINGS, SAVE_AS,
     SCAN_CODE,
 ];
 
@@ -29,6 +30,7 @@ pub fn icon(button: ToolbarButton) -> &'static str {
         ToolbarButton::Scroll => icons::SCROLL,
         ToolbarButton::Undo => UNDO,
         ToolbarButton::Redo => REDO,
+        ToolbarButton::More => MORE,
         ToolbarButton::Clear => CLEAR,
         ToolbarButton::Scope => SCOPE,
         ToolbarButton::Layout => LAYOUT,

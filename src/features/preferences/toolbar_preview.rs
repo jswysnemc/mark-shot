@@ -24,8 +24,8 @@ struct Geometry {
     properties: Rect,
 }
 
-/// 【工具栏设置】【预览几何】按 bounds 和 position 缩放示意屏幕，固定位置复用正式双栏停靠计算
-fn geometry(bounds: Rect, position: Position) -> Geometry {
+/// 【工具栏设置】【预览几何】按 bounds、position 和 compact 缩放示意屏幕，固定位置复用正式双栏停靠计算
+fn geometry(bounds: Rect, position: Position, compact: bool) -> Geometry {
     let width = bounds.width().min(320.0);
     let scale = width / 1000.0;
     let screen = rect(
@@ -43,7 +43,13 @@ fn geometry(bounds: Rect, position: Position) -> Geometry {
         )
     };
     let vertical = matches!(position, Position::Left | Position::Right);
-    let main_size = if vertical {
+    let main_size = if compact {
+        if vertical {
+            (38.0, 280.0)
+        } else {
+            (400.0, 38.0)
+        }
+    } else if vertical {
         (38.0, 360.0)
     } else {
         (560.0, 38.0)
@@ -54,21 +60,25 @@ fn geometry(bounds: Rect, position: Position) -> Geometry {
         (320.0, 36.0)
     };
     let (main, side) = if position == Position::Selection {
-        ((230.0, 338.0), (810.0, 130.0))
+        (((1000.0 - main_size.0) / 2.0, 338.0), (810.0, 130.0))
     } else {
         crate::ui::toolbar::docking::positions(
             position,
             (1000.0, 450.0),
             main_size,
-            Some(side_size),
+            (!compact).then_some(side_size),
         )
     };
+    let inner = if compact { main } else { side };
     let properties = match position {
         Position::Selection => (365.0, 386.0),
         Position::Top => (335.0, 56.0),
         Position::Bottom => (335.0, 360.0),
-        Position::Left => (side.0 + side_size.0 + 12.0, 208.0),
-        Position::Right => (side.0 - 342.0, 208.0),
+        Position::Left => (
+            inner.0 + if compact { main_size.0 } else { side_size.0 } + 12.0,
+            208.0,
+        ),
+        Position::Right => (inner.0 - 342.0, 208.0),
     };
     Geometry {
         screen,
@@ -111,10 +121,16 @@ fn bar(painter: &mut Painter<'_>, bounds: Rect, color: Rgba, fill: Rgba) {
     }
 }
 
-/// 【工具栏设置】【示意绘制】按 bounds、position 和 chinese 绘制当前选区与三条栏，颜色沿用设置页主题
-pub(super) fn draw(painter: &mut Painter<'_>, bounds: Rect, position: Position, chinese: bool) {
+/// 【工具栏设置】【示意绘制】按 bounds、position、compact 和 chinese 绘制选区及可见工具栏，颜色沿用设置页主题
+pub(super) fn draw(
+    painter: &mut Painter<'_>,
+    bounds: Rect,
+    position: Position,
+    compact: bool,
+    chinese: bool,
+) {
     let palette = Palette::current();
-    let layout = geometry(bounds, position);
+    let layout = geometry(bounds, position, compact);
     let label = match (position, chinese) {
         (Position::Selection, true) => "跟随选区",
         (Position::Top, true) => "屏幕顶部",
@@ -152,7 +168,9 @@ pub(super) fn draw(painter: &mut Painter<'_>, bounds: Rect, position: Position, 
         TextStyle::new(10.0, palette.muted).center(),
     );
     bar(painter, layout.main, palette.accent, palette.pressed);
-    bar(painter, layout.side, palette.more_icon, palette.base);
+    if !compact {
+        bar(painter, layout.side, palette.more_icon, palette.base);
+    }
     bar(painter, layout.properties, palette.muted, palette.alternate);
     let labels = if chinese {
         ["主栏", "侧栏", "属性栏"]
@@ -160,13 +178,17 @@ pub(super) fn draw(painter: &mut Painter<'_>, bounds: Rect, position: Position, 
         ["Main", "Side", "Properties"]
     };
     let legend_width = layout.screen.width().min(250.0);
-    let cell = legend_width / 3.0;
+    let cell = legend_width / if compact { 2.0 } else { 3.0 };
     let left = layout.screen.left() + (layout.screen.width() - legend_width) / 2.0;
     for (index, color) in [palette.accent, palette.more_icon, palette.muted]
         .into_iter()
         .enumerate()
     {
-        let x = left + index as f32 * cell;
+        if compact && index == 1 {
+            continue;
+        }
+        let column = if compact && index == 2 { 1 } else { index };
+        let x = left + column as f32 * cell;
         let y = layout.screen.bottom() + 4.0;
         painter.fill_rounded(rect(x, y + 6.0, 7.0, 7.0), 2.0, color);
         painter.text(

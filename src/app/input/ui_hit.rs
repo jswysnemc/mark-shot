@@ -33,7 +33,7 @@ pub(in crate::app) enum UiHit {
 
 /// 【界面】【界面命中】按弹层优先级检查 editor_state 中显示器本地 local；返回命中类别
 pub(in crate::app) fn hit_test_ui(editor_state: &EditorState, local: (f64, f64)) -> UiHit {
-    if editor_state.recording_tool.menu.is_some() {
+    if editor_state.toolbar_menu.menu.is_some() || editor_state.recording_tool.menu.is_some() {
         return UiHit::SettingsBackground;
     }
     if editor_state.font_panel.open {
@@ -161,7 +161,7 @@ pub fn compute_cursor(editor_state: &EditorState) -> CursorIcon {
             CursorIcon::Crosshair
         };
     }
-    if editor_state.recording_tool.menu.is_some() {
+    if editor_state.toolbar_menu.menu.is_some() || editor_state.recording_tool.menu.is_some() {
         return CursorIcon::Pointer;
     }
     if let Some(control) = crate::app::capture_start::input::hit(editor_state) {

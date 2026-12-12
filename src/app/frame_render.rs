@@ -470,6 +470,7 @@ pub(super) fn render_monitor(
     crate::ui::image_window::draw(editor_state, i);
     crate::ui::capture_start::draw::draw(editor_state, i, dirty_rect);
     super::panels::recording::draw(editor_state, i);
+    super::panels::toolbar_menu::draw(editor_state, i, dirty_rect);
 
     damage
 }

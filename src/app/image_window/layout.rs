@@ -37,7 +37,12 @@ pub(crate) fn toolbar_items(
 pub(crate) fn toolbar_size() -> (f32, f32) {
     let config = crate::config::preferences::current();
     let mut toolbar = Toolbar::default();
-    toolbar.items = toolbar_items(&config.toolbar_layout);
+    let items = toolbar_items(&config.toolbar_layout);
+    if config.toolbar_layout.variant == crate::config::toolbar_layout::Variant::Compact {
+        toolbar.set_compact(items);
+    } else {
+        toolbar.items = items;
+    }
     toolbar.orientation = Orientation::Horizontal;
     toolbar.arrange((100_000.0, 100_000.0));
     toolbar.size

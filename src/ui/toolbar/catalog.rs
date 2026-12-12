@@ -39,6 +39,9 @@ macro_rules! entry {
     };
 }
 
+// 1. 【简洁工具栏】【菜单入口】仅在运行时生成，不加入可拖放的工具池
+pub(crate) const MORE: Entry = entry!("more", Button::More, "更多操作", "More actions");
+
 pub const ENTRIES: &[Entry] = &[
     entry!(
         "recording",
@@ -168,13 +171,7 @@ pub const ENTRIES: &[Entry] = &[
 pub fn id(item: ToolbarItem) -> &'static str {
     match item {
         ToolbarItem::Seperator => "separator",
-        ToolbarItem::Button(button) => {
-            ENTRIES
-                .iter()
-                .find(|entry| entry.button == button)
-                .expect("toolbar button is registered")
-                .id
-        }
+        ToolbarItem::Button(_) => entry(item).expect("toolbar button is registered").id,
     }
 }
 
@@ -191,6 +188,9 @@ pub fn parse(id: &str) -> Option<ToolbarItem> {
 
 /// 【工具栏配置】【目录查询】按 item 返回按钮元数据，分隔线没有快捷键
 pub fn entry(item: ToolbarItem) -> Option<&'static Entry> {
+    if item == ToolbarItem::Button(Button::More) {
+        return Some(&MORE);
+    }
     ENTRIES
         .iter()
         .find(|entry| ToolbarItem::Button(entry.button) == item)

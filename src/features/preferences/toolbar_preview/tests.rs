@@ -106,7 +106,7 @@ fn toolbar_preview_fits_without_covering_setting_controls() {
                 Position::Left,
                 Position::Right,
             ] {
-                let g = geometry(bounds, position);
+                let g = geometry(bounds, position, false);
                 for area in [g.selection, g.main, g.side, g.properties] {
                     assert!(area.left() >= g.screen.left() && area.right() <= g.screen.right());
                     assert!(area.top() >= g.screen.top() && area.bottom() <= g.screen.bottom());
@@ -123,5 +123,32 @@ fn toolbar_preview_fits_without_covering_setting_controls() {
             let scrolled = Layout::new(&state);
             assert!(scrolled.toolbar_preview.unwrap().bottom() <= scrolled.viewport.bottom());
         }
+    }
+}
+
+/// 【工具栏预览测试】【模式切换】无参数，切换简洁与经典模式后重新读取配置，保留两栏顺序和方向
+#[test]
+fn toolbar_variant_round_trip_preserves_both_bars() {
+    use crate::config::toolbar_layout::Variant;
+    let mut state = Preferences::new(false).unwrap();
+    state.page = Page::Toolbar;
+    let index = ENTRIES
+        .iter()
+        .position(|entry| entry.path() == "toolbar_layout.variant")
+        .unwrap();
+    let mut expected = crate::config::preferences::load(&state.path)
+        .unwrap()
+        .toolbar_layout;
+    assert_eq!(expected.variant, Variant::Classic);
+    for (value, variant) in [("compact", Variant::Compact), ("classic", Variant::Classic)] {
+        choose(&mut state, index, value);
+        expected.variant = variant;
+        assert_eq!(state.values["toolbar_layout"]["variant"], value);
+        assert_eq!(
+            crate::config::preferences::load(&state.path)
+                .unwrap()
+                .toolbar_layout,
+            expected
+        );
     }
 }

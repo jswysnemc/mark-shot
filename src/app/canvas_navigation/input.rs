@@ -116,7 +116,9 @@ pub(crate) fn handle_pointer_move(
         return;
     }
     crate::app::panels::tooltip::pointer_move(state, Instant::now(), dirty);
-    if crate::app::panels::recording::input::pointer(state, dirty) {
+    if crate::app::panels::toolbar_menu::pointer(state, dirty)
+        || crate::app::panels::recording::input::pointer(state, dirty)
+    {
         return;
     }
     if crate::app::capture_start::input::pointer(state, dirty) {
@@ -210,7 +212,9 @@ pub(crate) fn handle_pointer_button(
     if pressed {
         crate::app::panels::tooltip::close(state, dirty);
     }
-    if crate::app::panels::recording::input::button(state, button, pressed, dirty) {
+    if crate::app::panels::toolbar_menu::button(state, button, pressed, dirty)
+        || crate::app::panels::recording::input::button(state, button, pressed, dirty)
+    {
         return;
     }
     if crate::app::capture_start::input::button(state, button, pressed, dirty) {
