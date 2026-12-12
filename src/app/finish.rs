@@ -169,6 +169,32 @@ async fn deliver_positioned(
         Some(original.as_deref().unwrap_or(&png)),
     );
     if outputs.pin {
+        // 【贴图】【外部程序】pinned.external_command 非空时交给外部看图程序，例如 `loupe {image}`
+        let external_pin = crate::config::preferences::current()
+            .pinned
+            .external_command
+            .trim()
+            .to_owned();
+        if !external_pin.is_empty() {
+            match spawn_external_pin(&png, &external_pin) {
+                Ok(()) => {
+                    log::info!("【贴图】【外部程序】{external_pin}");
+                    if let Some(owner) = pin.replace_owner
+                        && let Err(error) = crate::backend::capture_visibility::close_process(owner)
+                    {
+                        log::error!("【贴图编辑】【关闭来源】{error}");
+                    }
+                }
+                Err(error) => {
+                    log::error!("【贴图】【外部程序】{error}");
+                    notify::send(Notice::PinFailed(error.to_string())).await;
+                }
+            }
+            if outputs.stdout {
+                to_stdout(&png, true).await;
+            }
+            return;
+        }
         let result = if let Some(image) = pin.translation {
             crate::backend::pin::spawn_translated(
                 &image.png,
@@ -243,4 +269,30 @@ pub(crate) async fn to_stdout(data: &[u8], binary: bool) {
         log::error!("can't write to stdout: {e}");
         notify::send(Notice::StdoutFailed(e.to_string())).await;
     }
+}
+
+/// 【贴图】【外部程序】把 png 写入临时文件并交给 external_command 指定的程序打开，支持 {image} 与 {imagePath} 占位符
+fn spawn_external_pin(png: &[u8], command: &str) -> std::io::Result<()> {
+    use std::process::{Command, Stdio};
+    let file = crate::features::external_actions::launch::temporary_image(
+        png,
+        &std::env::temp_dir(),
+    )?;
+    let path = file.path().to_string_lossy().to_string();
+    let quoted = crate::features::external_actions::launch::shell_quote(&path);
+    let cmd = if command.contains("{image}") || command.contains("{imagePath}") {
+        command
+            .replace("{image}", &quoted)
+            .replace("{imagePath}", &quoted)
+    } else {
+        format!("{command} {quoted}")
+    };
+    Command::new("/bin/sh")
+        .args(["-c", &cmd])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    file.keep().map_err(|error| error.error)?;
+    Ok(())
 }

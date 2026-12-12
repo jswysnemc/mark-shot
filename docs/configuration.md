@@ -116,7 +116,13 @@ clipboard_image_scale = "auto"   # auto, system or 1.0
 border_enabled = true
 border_color = "#5EEAD4"
 border_width = 2.0
+external_command = ""   # e.g. "loupe {image}"
 ```
+
+`external_command` hands the pin to another program instead of the built-in pinned window. The image is
+written to a temporary PNG, `{image}` and `{imagePath}` are replaced with its path, and the path is
+appended when neither placeholder is present, so a plain `loupe` also works. The value is read at pin
+time, so changing it does not require restarting Mark Shot.
 
 `clipboard_image_scale` controls the size of images pinned from the clipboard. `auto` uses the
 device pixel ratio Mark Shot writes into the PNG when it copies a screenshot. Images without that

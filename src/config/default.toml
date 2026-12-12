@@ -120,6 +120,9 @@ clipboard_image_scale = "auto"
 border_enabled = true
 border_color = "#5EEAD4"
 border_width = 2.0
+# 贴图改用外部程序打开，留空使用内置贴图窗口。支持 {image} / {imagePath} 占位符，
+# 不含占位符时自动追加图片路径，例如 "loupe {image}"
+external_command = ""
 
 [history]
 # Completed captures are recorded once; browsing actions do not record duplicates
