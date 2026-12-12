@@ -31,7 +31,7 @@ struct Surface {
     window: Window,
     content: Box<dyn WindowContent>,
     canvas: Option<Pixmap>,
-    focus: Focus,
+    focus: Option<Focus>,
     text: Option<Snapshot>,
     dirty: bool,
     close: bool,
@@ -75,7 +75,7 @@ impl Surface {
             window,
             content,
             canvas: None,
-            focus: focus(),
+            focus: None,
             text: None,
             menus: Vec::new(),
             dirty: true,
@@ -90,10 +90,10 @@ impl Surface {
             .content
             .text_input_target()
             .filter(|_| self.menus.is_empty());
-        if let Some(target) = target {
+        if let (Some(focus), Some(target)) = (self.focus, target) {
             if let Some(snapshot) =
                 self.content
-                    .text_input_snapshot(self.focus, target, self.text.as_ref(), cause)
+                    .text_input_snapshot(focus, target, self.text.as_ref(), cause)
             {
                 self.window.input(Some(&snapshot));
                 self.text = Some(snapshot);
@@ -108,6 +108,11 @@ impl Surface {
             self.window.input(None);
             self.dirty |= self.content.suspend_text_input();
         }
+    }
+
+    fn lose_focus(&mut self) {
+        self.focus = None;
+        self.clear_text();
     }
 
     fn paint(&mut self) -> AppResult {
@@ -277,8 +282,8 @@ impl Surface {
             return Ok(());
         }
         match &input {
-            WindowEvent::Focused(true) => self.focus = focus(),
-            WindowEvent::Focused(false) => self.clear_text(),
+            WindowEvent::Focused(true) => self.focus = Some(focus()),
+            WindowEvent::Focused(false) => self.lose_focus(),
             WindowEvent::PointerMove { position } => {
                 let cursor = match self.content.cursor(*position) {
                     WindowCursor::Default => CursorIcon::Default,
@@ -326,6 +331,7 @@ pub fn run(spec: WindowSpec, content: impl WindowContent + 'static) -> AppResult
                         if !surface.menus.is_empty() {
                             surface.finish_menu(0, None);
                         }
+                        surface.lose_focus();
                         surface.window.hide();
                     }
                     surface.dirty = true;
@@ -358,7 +364,7 @@ pub fn run(spec: WindowSpec, content: impl WindowContent + 'static) -> AppResult
                 if !active.menus.is_empty() {
                     active.finish_menu(0, None);
                 }
-                active.clear_text();
+                active.lose_focus();
                 active.window.block(true);
                 let child = Surface::new(
                     dialog.id,

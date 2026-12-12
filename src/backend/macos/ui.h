@@ -45,4 +45,5 @@ NSCursor *MSCursor(int cursor);
 @property NSRect cursorRect;
 @property(copy) NSData *carets;
 @property BOOL command;
+- (void)clearInputTarget;
 @end
