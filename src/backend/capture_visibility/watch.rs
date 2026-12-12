@@ -1,6 +1,6 @@
 //! 【截图窗口】【窗口监听】文件事件只唤醒窗口，所有图形操作仍在所属事件线程执行
 
-use notify::Watcher;
+use notify::{EventKind, Watcher, event::ModifyKind};
 use std::{
     io,
     path::{Path, PathBuf},
@@ -33,15 +33,24 @@ impl Watch {
                     // 1. 【截图窗口】【监听过滤】租约检查产生的打开和关闭事件不能反过来唤醒窗口，避免遗留文件造成空闲循环
                     matches!(
                         event.kind,
-                        notify::EventKind::Create(_)
-                            | notify::EventKind::Remove(_)
-                            | notify::EventKind::Modify(notify::event::ModifyKind::Data(_))
-                            | notify::EventKind::Modify(notify::event::ModifyKind::Name(_))
-                            | notify::EventKind::Modify(notify::event::ModifyKind::Any)
-                            | notify::EventKind::Any
+                        EventKind::Create(_)
+                            | EventKind::Remove(_)
+                            | EventKind::Modify(ModifyKind::Data(_))
+                            | EventKind::Modify(ModifyKind::Name(_))
+                            | EventKind::Modify(ModifyKind::Any)
+                            | EventKind::Any
                     ) && event.paths.iter().any(|path| {
                         path.file_name().is_some_and(|name| {
                             let name = name.to_string_lossy();
+                            #[cfg(target_os = "macos")]
+                            if name.starts_with("lease-")
+                                && matches!(
+                                    event.kind,
+                                    EventKind::Create(_) | EventKind::Modify(ModifyKind::Data(_))
+                                )
+                            {
+                                return super::active(path);
+                            }
                             name.starts_with("lease-") || name.starts_with("close-process-")
                         })
                     })
