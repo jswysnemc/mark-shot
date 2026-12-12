@@ -483,7 +483,11 @@ impl Preferences {
                 }
             }
             Control::Clear(index) => {
-                let saved = if ENTRIES[index].section == "desktop" {
+                let saved = if cfg!(target_os = "macos")
+                    && ENTRIES[index].key == "active_window_shortcut"
+                {
+                    self.save(index, "".into())
+                } else if ENTRIES[index].section == "desktop" {
                     self.save_field("desktop", "shortcuts_enabled", false.into())
                 } else {
                     self.save(index, serde_json::json!([]))
@@ -535,7 +539,10 @@ impl Preferences {
                         super::menus::setting(self, index);
                     }
                     Kind::Text | Kind::Shortcut => {
-                        if ENTRIES[index].section == "desktop" && !cfg!(test) {
+                        let global = ENTRIES[index].section == "desktop"
+                            || (cfg!(target_os = "macos")
+                                && matches!(ENTRIES[index].kind, Kind::Shortcut));
+                        if global && !cfg!(test) && self.shortcut_pause.is_none() {
                             match crate::features::desktop::recording::Pause::acquire(&self.path) {
                                 Ok(pause) => self.shortcut_pause = Some(pause),
                                 Err(error) => {

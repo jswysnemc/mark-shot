@@ -121,6 +121,17 @@ fn global_shortcut_records_one_chord_without_replacing_editor_bindings() {
     assert_eq!(state.value(entry("keys.copy")), "Ctrl+C");
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn clearing_window_capture_preserves_global_recording_and_capture() {
+    let mut state = Preferences::new(false).unwrap();
+    let index = entry("desktop.active_window_shortcut");
+    assert!(state.save_field("desktop", "shortcuts_enabled", true.into()));
+    state.activate(super::window::Control::Clear(index));
+    assert_eq!(state.values["desktop"]["active_window_shortcut"], "");
+    assert_eq!(state.values["desktop"]["shortcuts_enabled"], true);
+}
+
 /// 【设置回归】【颜色事务】无参数，通过真实对话框事件验证取消、透明色确认与恢复默认
 #[test]
 fn shared_color_dialog_preserves_alpha_and_commits_only_explicit_choices() {
