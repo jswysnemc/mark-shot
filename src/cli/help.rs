@@ -4,8 +4,9 @@ Mark Shot - native Rust screenshot editor for Linux (X11 and Wayland), Windows a
 Usage: mark-shot [OPTIONS] [IMAGE]
 
 Capture and editing:
-  --all-outputs, --all-output   Capture the complete desktop
-  -m, --monitor                 Capture the monitor under the pointer (default)
+  --capture                     Open the screenshot editor
+  --all-outputs, --all-output   Capture the complete desktop (editor default)
+  -m, --monitor                 Capture the monitor under the pointer (default for --full and --capture-to)
   --fullscreen, --full-screen   Open the editor with the complete capture selected
   -f, --full                    Capture immediately without the editor
   -w, --window                  Capture the active window (X11, KDE, Windows, macOS, or niri via clipboard)
@@ -13,7 +14,7 @@ Capture and editing:
   --ocr                         Select a region for builtin OCR; first use offers models
   -S, --scroll                  Select a region and stitch a scrolling screenshot
   -d, --delay SECONDS           Delay capture 0–60 seconds; fractional values are accepted
-  --display NAME                Select an output; repeat for multiple outputs
+  --display NAME                Select an output (repeatable for screenshots)
   --include-cursor              Include the pointer in supported capture backends
   --default-tool TOOL           Initial annotation tool after selection
   --fullscreen-default-tool TOOL  Initial fullscreen annotation tool
@@ -30,7 +31,7 @@ Headless capture:
   --list-displays               Print available output information as JSON
 
 Screen recording:
-  --record                      Open the native recording controller
+  --record [--display NAME]     Open the recording controller for one display
   --record-select               Select a recording region within one display
   --recording-status            Print the current recording state as JSON
   --pause-recording             Pause the active recording
