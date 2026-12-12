@@ -179,6 +179,11 @@ impl CaptureMethod for Method {
         if window == 0 {
             return Err("没有可采集的活动窗口 / No active window to capture".into());
         }
+        let _visibility = crate::backend::capture_visibility::Guard::begin(
+            crate::config::preferences::current()
+                .capture
+                .hide_own_windows,
+        )?;
         let (image, scale) = Filters::open(&[window], true, self.include_cursor, false)?
             .snapshot()?
             .pop()
