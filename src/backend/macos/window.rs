@@ -374,6 +374,7 @@ pub fn run(spec: WindowSpec, content: impl WindowContent + 'static) -> AppResult
         let deadline = stack
             .iter()
             .filter_map(|surface| surface.content.next_deadline())
+            .chain(visibility.deadline())
             .min();
         let event = events::next(deadline, theme.as_ref());
         match event.kind {

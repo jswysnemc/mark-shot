@@ -107,6 +107,9 @@ static MSWindow *windowOf(void *ptr) {
 - (void)windowDidChangeBackingProperties:(NSNotification *)notification {
     [self windowDidResize:notification];
 }
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+    return !self.blocked && [super performKeyEquivalent:event];
+}
 - (void)sendEvent:(NSEvent *)event {
     if (self.blocked) return;
     if (event.type == NSEventTypeLeftMouseDown) {
@@ -317,7 +320,9 @@ void ms_ui_present(void *ptr, bool activate) {
 
 void ms_ui_hide(void *ptr) {
     @autoreleasepool {
-        [windowOf(ptr) orderOut:nil];
+        MSWindow *window = windowOf(ptr);
+        if (window.parentWindow) return;
+        [window orderOut:nil];
         [CATransaction flush];
     }
 }

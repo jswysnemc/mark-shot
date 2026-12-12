@@ -54,6 +54,22 @@ static void checkKeys(MSWindow *window) {
     assert(last.kind == MSKey && last.code == 'c' && (last.flags & flags) == flags);
 }
 
+static void checkModal(void *reference, MSWindow *window) {
+    ms_ui_block(reference, true);
+    void *child = ms_ui_create(43, MSWindowRole, "child", (MSRect){25,48,90,95}, (MSRect){0,0,10,10}, reference);
+    MSWindow *dialog = (__bridge MSWindow *)child;
+    assert(dialog.parentWindow == window && !dialog.visible && dialog.canBecomeKeyWindow);
+    last = (MSEvent){0};
+    [window performKeyEquivalent:key(window, 8, @"c", NSEventModifierFlagCommand)];
+    assert(last.kind != MSKey);
+    ms_ui_hide(reference);
+    ms_ui_hide(child);
+    assert(dialog.parentWindow == window && !window.canBecomeKeyWindow);
+    ms_ui_destroy(child);
+    ms_ui_block(reference, false);
+    assert(window.canBecomeKeyWindow && !window.childWindows.count);
+}
+
 static void checkPixels(MSView *view) {
     NSBitmapImageRep *copy = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
     [view cacheDisplayInRect:view.bounds toBitmapImageRep:copy];
@@ -85,6 +101,7 @@ int main(void) {
         [view cacheDisplayInRect:view.bounds toBitmapImageRep:copy];
         assert([copy colorAtX:2 y:2].blueComponent > 0.9);
         checkGeometry(reference, window);
+        checkModal(reference, window);
         ms_ui_input(reference, 14, (MSRect){10,5,2,14}, "你👋", 7,7,7,NULL,0);
         checkKeys(window);
         assert(view.selectedRange.location == 3);
