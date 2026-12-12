@@ -1,6 +1,6 @@
 //! 【录制音频】【来源兼容】优先 PipeWire，连接不可用时切换原生 PulseAudio，禁止音频空轨静默成功
 
-use super::clock::Clock;
+use super::clock::{Clock, submit};
 use crate::features::recording::capture::pipewire::{Input, Stream};
 use shot_media::{Encoder, Media, Pulse};
 use std::time::{Duration, Instant};
@@ -85,31 +85,4 @@ impl Audio {
         }
         Ok(())
     }
-}
-
-/// 【录制音频】【边界裁剪】按 clock 去除 at、samples 中启动或恢复以前的部分，仅成功交付实际样本才返回真
-fn submit(
-    encoder: &mut Encoder,
-    clock: &Clock,
-    at: Instant,
-    samples: &[f32],
-) -> Result<bool, String> {
-    if clock.paused() {
-        return Ok(false);
-    }
-    let skip = clock
-        .active_since()
-        .checked_duration_since(at)
-        .map_or(0, |elapsed| {
-            (elapsed.as_nanos() * 48000).div_ceil(1_000_000_000)
-        });
-    if skip >= samples.len() as u128 / 2 {
-        return Ok(false);
-    }
-    let position = at + Duration::from_nanos((skip * 1_000_000_000 / 48000) as u64);
-    let Some(pts) = clock.pts(position) else {
-        return Ok(false);
-    };
-    encoder.audio(&samples[skip as usize * 2..], pts)?;
-    Ok(true)
 }

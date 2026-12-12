@@ -450,7 +450,17 @@ pub fn parse(values: impl IntoIterator<Item = OsString>, started: Instant) -> Ap
             speed,
         })
     } else if recording {
-        Command::Recording(record_target.unwrap_or_default())
+        let mut target = record_target.unwrap_or_default();
+        if displays.len() > 1 || all_outputs {
+            return Err("--record supports only one display".into());
+        }
+        if let Some(display) = displays.pop() {
+            if !target.display.is_empty() && target.display != display {
+                return Err("--display conflicts with the selected recording region".into());
+            }
+            target.display = display;
+        }
+        Command::Recording(target)
     } else if let Some(action) = controls.first() {
         Command::RecordingControl((*action).into())
     } else if list_displays {

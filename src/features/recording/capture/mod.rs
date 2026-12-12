@@ -1,30 +1,43 @@
 //! 【录制采集】【持续来源】每个会话固定一个输出，像素仅在录制工作线程消费
 
+#[cfg(target_os = "macos")]
+pub(super) mod macos;
+#[cfg(target_os = "linux")]
 pub(super) mod pipewire;
+#[cfg(target_os = "linux")]
 mod portal;
+#[cfg(target_os = "linux")]
 mod wayland;
+#[cfg(target_os = "linux")]
 mod x11;
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod x11_tests;
 
-use crate::{
-    backend::{self, session::Session},
-    features::recording::Target,
-    types::Output,
-};
+use crate::{backend, features::recording::Target, types::Output};
 use std::time::Duration;
 
 pub(super) struct Frame<'a> {
+    #[cfg(target_os = "linux")]
     pub gpu: Option<&'a shot_media::Surface>,
     pub pixels: &'a [u8],
     pub size: (u32, u32),
     pub stride: usize,
 }
 
+impl Frame<'_> {
+    pub(super) fn device(&self) -> Option<&std::path::Path> {
+        #[cfg(target_os = "linux")]
+        return self.gpu.map(shot_media::Surface::device);
+        #[cfg(target_os = "macos")]
+        None
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Step {
     Frame,
     Wait,
+    #[cfg(target_os = "linux")]
     Ended,
 }
 
@@ -48,6 +61,7 @@ pub(super) trait Source {
 }
 
 /// 【录制采集】【来源打开】按 target 与 cursor 建立固定目标的持续采集，返回来源与物理裁剪区域
+#[cfg(target_os = "linux")]
 pub(super) fn open(
     target: &Target,
     cursor: bool,
@@ -55,6 +69,7 @@ pub(super) fn open(
     media: &shot_media::Media,
     hardware: bool,
 ) -> Result<Box<dyn Source>, String> {
+    use backend::session::Session;
     let session = Session::connect_to_env().map_err(|e| e.to_string())?;
     match session {
         Session::X11(display) => Ok(Box::new(x11::Capture::new(display, target, cursor)?)),

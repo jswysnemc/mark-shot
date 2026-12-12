@@ -1,16 +1,20 @@
 //! 【录制会话】【进程内调度】采集与编码在单个工作线程串行消费，音频使用有界队列
 
+#[cfg(target_os = "linux")]
 mod audio;
-mod clock;
+pub(super) mod clock;
 #[cfg(test)]
 mod tests;
 use super::{
-    Command, Target,
-    backend::{Shared, publish},
+    Command,
+    backend::{Input, Shared, publish},
     capture,
 };
 use crate::config::recording::Recording;
+#[cfg(target_os = "linux")]
 use audio::Audio;
+#[cfg(target_os = "macos")]
+use capture::{Source, macos::Audio};
 use clock::Clock;
 use shot_media::{Encoder, Media, Settings};
 use std::{
@@ -22,12 +26,15 @@ use std::{
 /// 【录制会话】【运行入口】按 config、target、path 录制，commands 控制暂停停止，status 交付状态和实际路径
 pub(super) fn run(
     config: &Recording,
-    target: &Target,
+    target: &Input,
     path: &Path,
     commands: &Receiver<Command>,
     status: &Shared,
 ) -> Result<(), String> {
     let media = Media::load()?;
+    #[cfg(target_os = "macos")]
+    let mut source = capture::macos::Capture::open(target, config)?;
+    #[cfg(target_os = "linux")]
     let mut source = capture::open(
         target,
         config.cursor,
@@ -88,6 +95,8 @@ pub(super) fn run(
             audio.drain(encoder, clock)?;
         }
         if paused {
+            #[cfg(target_os = "macos")]
+            source.check()?;
             let pts = clock
                 .as_ref()
                 .and_then(|clock| clock.pts(Instant::now()))
@@ -102,6 +111,7 @@ pub(super) fn run(
             match source.next(Duration::from_millis(10))? {
                 capture::Step::Frame => pending = true,
                 capture::Step::Wait => {}
+                #[cfg(target_os = "linux")]
                 capture::Step::Ended => break,
             }
         }
@@ -131,7 +141,7 @@ pub(super) fn run(
         let crop = crop(target.crop, frame.size)?;
         if encoder.is_none() {
             let settings = Settings {
-                device: frame.gpu.map(|surface| surface.device().to_owned()),
+                device: frame.device().map(ToOwned::to_owned),
                 width: crop[2],
                 height: crop[3],
                 fps: config.frame_rate(),
@@ -142,7 +152,7 @@ pub(super) fn run(
                 },
                 mode: if software_retry {
                     2
-                } else if frame.gpu.is_some() {
+                } else if frame.device().is_some() {
                     1
                 } else {
                     match config.encoder.as_str() {
@@ -155,7 +165,7 @@ pub(super) fn run(
             };
             let opened = match Encoder::open(&media, path, &settings) {
                 Ok(opened) => opened,
-                Err(error) if frame.gpu.is_some() => {
+                Err(error) if frame.device().is_some() => {
                     log::error!(
                         "【录制会话】【显存回退】显存编码器初始化失败，改用 CPU 帧路径: {error}"
                     );
@@ -170,11 +180,11 @@ pub(super) fn run(
             };
             detail = format!("{} · {} · in-process", source.name(), opened.name());
             if settings.audio {
-                audio = Some(Audio::new(
-                    &media,
-                    config.audio == "microphone",
-                    config.frame_rate(),
-                )?);
+                #[cfg(target_os = "macos")]
+                let input = source.audio();
+                #[cfg(target_os = "linux")]
+                let input = Audio::new(&media, config.audio == "microphone", config.frame_rate())?;
+                audio = Some(input);
             }
             encoder = Some(opened);
             clock = Some(Clock::new(Instant::now()));
@@ -187,7 +197,7 @@ pub(super) fn run(
         if let Err(error) = write_frame(encoder.as_mut().unwrap(), &frame, crop, pts) {
             if frames == 0 {
                 // 1. 【录制会话】【显存首帧回退】DMA-BUF 导入失败时先切到 CPU 帧加硬件上传，保留硬件编码能力
-                if frame.gpu.is_some() && source.prefer_cpu() {
+                if frame.device().is_some() && source.prefer_cpu() {
                     log::error!(
                         "【录制会话】【显存导入失败】DMA-BUF 首帧编码失败，回退到 CPU 帧采集: {error}"
                     );
@@ -263,6 +273,7 @@ fn write_frame(
     crop: [u32; 4],
     pts: i64,
 ) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
     if let Some(surface) = frame.gpu {
         return encoder.dmabuf(surface, (crop[0], crop[1]), pts);
     }

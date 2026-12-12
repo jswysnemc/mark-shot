@@ -1,7 +1,7 @@
 //! 【屏幕录制】【业务入口】原生控制窗口与平台工作线程共用状态契约
 
 mod backend;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod capture;
 mod command_delivery;
 mod controller;
@@ -9,7 +9,7 @@ mod export;
 mod ipc;
 mod output;
 pub(crate) mod selection;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod session;
 pub(crate) mod status_query;
 pub(crate) mod tool_options;
