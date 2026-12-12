@@ -58,7 +58,25 @@ impl HistoryWindow {
                 None => return WindowAction::None,
             },
             Control::Save => match name {
-                Some(name) => Task::SaveAs(name),
+                Some(name) => {
+                    #[cfg(target_os = "macos")]
+                    let path = {
+                        use crate::features::save_as::{initial_history_path, portal};
+                        match portal::choose_save_path(&initial_history_path(&name)) {
+                            Ok(Some(path)) => path,
+                            Ok(None) => return WindowAction::Redraw,
+                            Err(error) => {
+                                self.status = Some(error.to_string());
+                                return WindowAction::Redraw;
+                            }
+                        }
+                    };
+                    Task::SaveAs {
+                        name,
+                        #[cfg(target_os = "macos")]
+                        path,
+                    }
+                }
                 None => return WindowAction::None,
             },
             Control::Delete => match name {

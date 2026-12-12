@@ -5,7 +5,7 @@ mod mode;
 mod roles;
 mod system;
 mod system_watch;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(crate) use system::refresh as refresh_system;
 pub(crate) use system_watch::{SystemWatch, watch as watch_system};
 pub mod toolbar;

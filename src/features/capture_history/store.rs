@@ -124,17 +124,17 @@ impl Store {
         )?;
         let original_name = super::originals::name(&name).expect("valid generated identity");
         if let Some(source) = &source {
-            let mut file = tempfile::NamedTempFile::new_in(directory.path())?;
+            let mut file = tempfile::NamedTempFile::new_in(directory.path()?)?;
             source.write(&mut file)?;
             file.as_file().sync_all()?;
-            file.persist_noclobber(directory.path().join(&original_name))
+            file.persist_noclobber(directory.path()?.join(&original_name))
                 .map_err(|error| error.error)?;
         }
         let completed = (|| -> io::Result<()> {
-            let mut file = tempfile::NamedTempFile::new_in(directory.path())?;
+            let mut file = tempfile::NamedTempFile::new_in(directory.path()?)?;
             prepared.write(&mut file)?;
             file.as_file().sync_all()?;
-            file.persist_noclobber(directory.path().join(&name))
+            file.persist_noclobber(directory.path()?.join(&name))
                 .map_err(|error| error.error)?;
             Ok(())
         })();

@@ -3,10 +3,7 @@
 use std::{
     fs::{self, File, OpenOptions},
     io,
-    os::{
-        fd::AsRawFd,
-        unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
-    },
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -44,8 +41,27 @@ impl Directory {
     }
 
     /// 【截图历史】【描述符路径】返回已打开目录的内核路径；父路径被替换时仍访问原目录
-    pub fn path(&self) -> PathBuf {
-        PathBuf::from(format!("/proc/self/fd/{}", self.file.as_raw_fd()))
+    pub fn path(&self) -> io::Result<PathBuf> {
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::fd::AsRawFd;
+            Ok(PathBuf::from(format!(
+                "/proc/self/fd/{}",
+                self.file.as_raw_fd()
+            )))
+        }
+        #[cfg(target_os = "macos")]
+        {
+            use nix::fcntl::{FcntlArg, fcntl};
+            let mut path = PathBuf::new();
+            fcntl(&self.file, FcntlArg::F_GETPATH(&mut path))?;
+            let original = self.file.metadata()?;
+            let current = fs::symlink_metadata(&path)?;
+            if (original.dev(), original.ino()) != (current.dev(), current.ino()) {
+                return Err(io::Error::other("history directory was replaced"));
+            }
+            Ok(path)
+        }
     }
 
     /// 【截图历史】【串行写锁】返回当前目录的独占锁；等待最多一秒，不接受链接或特殊文件
@@ -69,7 +85,7 @@ impl Directory {
     /// 【截图历史】【拥有文件】列出合法普通历史文件及字节数；按文件名从新到旧排序，忽略链接
     pub fn owned(&self) -> io::Result<Vec<(String, u64)>> {
         let mut result = Vec::new();
-        for item in fs::read_dir(self.path())? {
+        for item in fs::read_dir(self.path()?)? {
             let item = item?;
             let Ok(name) = item.file_name().into_string() else {
                 continue;

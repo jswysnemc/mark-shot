@@ -3,8 +3,8 @@ pub(crate) mod fixed_layout;
 pub mod font_catalog;
 #[cfg(target_os = "linux")]
 mod fontconfig;
-#[cfg(target_os = "windows")]
-#[path = "fonts/windows.rs"]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[path = "fonts/native.rs"]
 mod fontconfig;
 pub(crate) mod ocr_ui;
 #[cfg(target_os = "linux")]
@@ -49,13 +49,12 @@ pub fn bundled() -> FontSystem {
 
 /// 【字体】【后台字库】读取系统字体并返回字库，供界面初始化完成后的后台线程使用
 pub fn system() -> Database {
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     {
         static SYSTEM: std::sync::OnceLock<Database> = std::sync::OnceLock::new();
-        // 1. 【Windows字体】【会话复用】待命进程预热一次系统字库，激活后克隆描述，不保留截图图像
         SYSTEM.get_or_init(load_system).clone()
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     load_system()
 }
 

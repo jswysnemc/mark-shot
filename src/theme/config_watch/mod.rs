@@ -8,6 +8,9 @@ use linux as platform;
 mod windows;
 #[cfg(target_os = "windows")]
 use windows as platform;
+#[cfg(target_os = "macos")]
+#[path = "macos.rs"]
+mod platform;
 #[cfg(test)]
 mod tests;
 

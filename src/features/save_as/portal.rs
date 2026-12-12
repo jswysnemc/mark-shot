@@ -220,3 +220,37 @@ pub fn choose_save_path(initial_path: &Path) -> crate::AppResult<Option<PathBuf>
     }
     result
 }
+
+#[cfg(target_os = "macos")]
+pub fn choose_save_path(initial_path: &Path) -> crate::AppResult<Option<PathBuf>> {
+    use std::{
+        ffi::{CStr, CString, OsStr, c_char},
+        os::unix::ffi::OsStrExt,
+        ptr,
+    };
+    unsafe extern "C" {
+        fn ms_save_panel(dir: *const c_char, file: *const c_char, path: *mut *mut c_char) -> i32;
+    }
+    let dir = resolve_initial_folder(initial_path)
+        .map(|path| CString::new(path.as_os_str().as_bytes()))
+        .transpose()?;
+    let file = CString::new(resolve_initial_name(initial_path))?;
+    let mut selected = ptr::null_mut();
+    let result = unsafe {
+        ms_save_panel(
+            dir.as_ref().map_or(ptr::null(), |dir| dir.as_ptr()),
+            file.as_ptr(),
+            &mut selected,
+        )
+    };
+    match result {
+        0 => Ok(None),
+        1 => {
+            let bytes = unsafe { CStr::from_ptr(selected) }.to_bytes();
+            let path = PathBuf::from(OsStr::from_bytes(bytes));
+            unsafe { nix::libc::free(selected.cast()) };
+            Ok(Some(normalize_selected_path(path)))
+        }
+        _ => Err("cannot open the macOS save panel on the main thread".into()),
+    }
+}

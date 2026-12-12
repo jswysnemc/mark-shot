@@ -2,7 +2,7 @@
 
 use super::super::Store;
 use crate::utils::test_files::{link_directory, link_file};
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::{
     fs,
@@ -28,7 +28,7 @@ fn no_directory_until_successful_append_and_private_permissions() {
         .unwrap();
     assert!(!store.directory().exists());
     let entry = store.append(&png, 1.2, "transparent", 50).unwrap();
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         assert_eq!(
             fs::metadata(store.directory()).unwrap().mode() & 0o777,

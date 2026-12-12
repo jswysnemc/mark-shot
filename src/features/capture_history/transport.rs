@@ -103,10 +103,9 @@ mod tests {
 
 #[cfg(target_os = "linux")]
 pub type Snapshot = File;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub type Snapshot = tempfile::NamedTempFile;
-#[cfg(target_os = "windows")]
-/// 【Windows截图历史】【快照落地】按png创建有自动清理责任的私有临时文件，返回拥有句柄与编辑路径
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 fn materialize(png: &[u8]) -> io::Result<(Snapshot, Launch)> {
     let mut file = tempfile::NamedTempFile::new()?;
     file.write_all(png)?;
