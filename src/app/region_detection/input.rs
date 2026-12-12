@@ -156,10 +156,19 @@ pub(crate) fn scroll(state: &mut EditorState, event: ScrollEvent, dirty: &mut u3
     let Some(point) = space.point(state.input.pointer.global) else {
         return false;
     };
-    let direction = event.angle_y();
+    let mut direction = event.angle_y();
     if direction == 0.0 {
-        return true;
+        let steps = event.canvas_steps();
+        if region.scroll_steps * steps < 0.0 {
+            region.scroll_steps = 0.0;
+        }
+        region.scroll_steps += steps;
+        if region.scroll_steps.abs() < 1.0 {
+            return true;
+        }
+        direction = region.scroll_steps;
     }
+    region.scroll_steps = 0.0;
     let rect = region.cursor.step_within(
         detector,
         point,

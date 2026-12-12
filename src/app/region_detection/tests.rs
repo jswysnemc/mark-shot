@@ -252,6 +252,25 @@ fn wheel_hierarchy_and_manual_pointer_tolerance_match_image_pixels() {
     assert!(state.selection.zone.is_none());
 }
 
+#[test]
+fn trackpad_steps_between_nested_regions_without_skipping_on_small_deltas() {
+    let mut state = editor(true, true, 2.0);
+    let inner = Rect::from_xywh(100.0, 80.0, 140.0, 100.0);
+    let window = Rect::from_xywh(40.0, 40.0, 360.0, 250.0);
+    let scroll = |state: &mut EditorState, delta| {
+        crate::app::input::handle_axis_scroll(state, ScrollEvent::pixels(0.0, delta), &mut 0);
+        state.region_detection.hovered
+    };
+    pointer(&mut state, 130.0, 120.0, &mut 0);
+    assert_eq!(scroll(&mut state, 40.0), inner);
+    assert_eq!(scroll(&mut state, 40.0), window);
+    assert_eq!(scroll(&mut state, 40.0), window);
+    assert_eq!(scroll(&mut state, -80.0), inner);
+    assert_eq!(scroll(&mut state, 40.0), inner);
+    pointer(&mut state, 70.0, 60.0, &mut 0);
+    assert_eq!(scroll(&mut state, 40.0), window);
+}
+
 /// 【截图区域识别回归】【交付职责】短点击沿用区域直接交付与首次默认工具切换，右键关闭选择阶段，无参数、无返回值
 #[test]
 fn candidate_adoption_uses_existing_delivery_and_default_tool_workflows() {

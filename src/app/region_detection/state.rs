@@ -19,6 +19,7 @@ pub(crate) struct State {
     pub(super) windows: Vec<Window>,
     pub(super) detector: Option<Detector>,
     pub(super) cursor: Cursor,
+    pub(super) scroll_steps: f64,
     pub(crate) hovered: Option<Rect>,
     pub(super) pressed: Option<Press>,
     pub(super) pointer_valid: bool,
