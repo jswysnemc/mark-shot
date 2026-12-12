@@ -7,6 +7,44 @@ void ms_ui_receive(const MSEvent *event) {
     last = *event;
     text = event->bytes ? [[NSString alloc] initWithBytes:event->bytes length:event->length encoding:NSUTF8StringEncoding] : nil;
 }
+
+static NSEvent *pointer(NSWindow *window, NSEventType kind, CGFloat x, CGFloat y) {
+    return [NSEvent mouseEventWithType:kind location:NSMakePoint(x,y) modifierFlags:0 timestamp:123.4
+                        windowNumber:window.windowNumber context:nil eventNumber:9 clickCount:1 pressure:1];
+}
+
+static void checkGeometry(void *reference, MSWindow *window) {
+    MSView *view = (MSView *)window.contentView;
+    [view mouseDown:pointer(window, NSEventTypeLeftMouseDown, 30, 40)];
+    assert(last.kind == MSButton && (last.flags & 1) && last.x == 30 && last.y == 87);
+    [view rightMouseUp:pointer(window, NSEventTypeRightMouseUp, 20, 50)];
+    assert(last.kind == MSButton && !(last.flags & 1) && last.code == 1);
+    [window sendEvent:pointer(window, NSEventTypeLeftMouseDown, 8, 6)];
+    ms_ui_action(reference, -1);
+    [window sendEvent:pointer(window, NSEventTypeLeftMouseDragged, 28, -4)];
+    MSRect rect = ms_ui_frame(reference);
+    assert(rect.x == 35 && rect.y == 48 && rect.w == 190 && rect.h == 127);
+    [window sendEvent:pointer(window, NSEventTypeLeftMouseDown, 0, 127)];
+    ms_ui_action(reference, 3 | 16);
+    [window sendEvent:pointer(window, NSEventTypeLeftMouseDragged, -190, 254)];
+    rect = ms_ui_frame(reference);
+    assert(rect.x == -155 && rect.y == -79 && rect.w == 380 && rect.h == 254);
+    ms_ui_block(reference, true);
+    [window sendEvent:pointer(window, NSEventTypeLeftMouseDragged, 11, 12)];
+    assert(ms_ui_frame(reference).w == 380 && !window.canBecomeKeyWindow);
+    ms_ui_block(reference, false);
+    assert(window.canBecomeKeyWindow);
+}
+
+static void checkPixels(MSView *view) {
+    NSBitmapImageRep *copy = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
+    [view cacheDisplayInRect:view.bounds toBitmapImageRep:copy];
+    assert([copy colorAtX:2 y:2].redComponent > 0.9);
+    assert([copy colorAtX:copy.pixelsWide-2 y:2].greenComponent > 0.9);
+    assert([copy colorAtX:2 y:copy.pixelsHigh-2].blueComponent > 0.9);
+    assert([copy colorAtX:copy.pixelsWide-2 y:copy.pixelsHigh-2].alphaComponent == 0.0);
+}
+
 int main(void) {
     @autoreleasepool {
         assert(ms_ui_init());
@@ -20,6 +58,15 @@ int main(void) {
         assert(bytes);
         memcpy(bytes, (uint8_t[]){255,0,0,255,0,255,0,255,0,0,255,255,0,0,0,0},16);
         assert([view.pixels colorAtX:0 y:0].redComponent > 0.9);
+        checkPixels(view);
+        bytes = ms_ui_bitmap(reference, 2, 2, false);
+        bytes[0] = 0;
+        bytes[2] = 255;
+        ms_ui_dirty(reference, (MSRect){0,0,1,1});
+        NSBitmapImageRep *copy = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
+        [view cacheDisplayInRect:view.bounds toBitmapImageRep:copy];
+        assert([copy colorAtX:2 y:2].blueComponent > 0.9);
+        checkGeometry(reference, window);
         ms_ui_input(reference, 14, (MSRect){10,5,2,14}, "你👋", 7,7,7,NULL,0);
         assert(view.selectedRange.location == 3);
         [view setMarkedText:@"中🎨" selectedRange:NSMakeRange(1,2) replacementRange:NSMakeRange(NSNotFound,0)];
