@@ -124,6 +124,58 @@ fn toolbar_menu_changes_format_without_exporting_or_adding_history() {
     assert!(!state.recording_tool.config.cursor);
 }
 
+/// 【录屏工具测试】【菜单直达】展开菜单时一次点击即可切换参数或开始录制，关闭后取消高亮
+#[test]
+fn open_menu_allows_direct_switch_and_start() {
+    let mut state = recording();
+    region(&mut state);
+    for parameter in [Parameter::Format, Parameter::Quality] {
+        click(&mut state, SettingsAction::Recording(parameter));
+        assert_eq!(
+            state.recording_tool.menu.as_ref().unwrap().parameter,
+            parameter
+        );
+        let index = state.settings_panel.selected.unwrap();
+        assert!(matches!(state.settings_panel.widgets[index],
+            SettingsWidget::Action { action: SettingsAction::Recording(active), .. } if active == parameter
+        ));
+    }
+    click(&mut state, SettingsAction::StartRecording);
+    assert!(state.recording_tool.request.is_some());
+    assert!(state.settings_panel.selected.is_none());
+    assert!(state.recording_tool.menu.is_none());
+}
+
+/// 【录屏工具测试】【分组排版】窄屏将视频与采集选项分行，所有按钮的可见中心都能命中原动作
+#[test]
+fn narrow_toolbar_wraps_groups_and_preserves_hit_targets() {
+    let mut state = recording();
+    region(&mut state);
+    let panel = &mut state.settings_panel;
+    for width in [960.0, 480.0, 280.0] {
+        panel.arrange(width);
+        assert!(panel.size.0 <= width);
+        let mut rows = Vec::new();
+        for (index, widget) in panel.widgets.iter().enumerate() {
+            if matches!(widget, SettingsWidget::Separator) {
+                continue;
+            }
+            let rect = panel.widget_rect(index).unwrap();
+            let center = (
+                f64::from(rect.left() + rect.width() * 0.5),
+                f64::from(rect.top() + rect.height() * 0.5),
+            );
+            assert_eq!(panel.hit_test(center), (true, Some(index)));
+            rows.push(rect.top());
+        }
+        if width == 480.0 {
+            assert_eq!(rows[0], rows[3]);
+            assert!(rows[3] < rows[4]);
+            assert_eq!(rows[4], rows[7]);
+        }
+    }
+}
+
 /// 【录屏工具测试】【点击归属】菜单外部完整点击仅关闭菜单，右键不清除区域，Escape 不退出截图
 #[test]
 fn popup_outside_click_and_escape_do_not_reach_the_region() {
@@ -133,6 +185,7 @@ fn popup_outside_click_and_escape_do_not_reach_the_region() {
     click(&mut state, SettingsAction::Recording(Parameter::Quality));
     key(&mut state, Key::Escape);
     assert!(state.recording_tool.menu.is_none() && !state.cancel);
+    assert!(state.settings_panel.selected.is_none());
     for button in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
         click(&mut state, SettingsAction::Recording(Parameter::Quality));
         pointer(&mut state, 2.0, 2.0);

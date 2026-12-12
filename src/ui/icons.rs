@@ -4,6 +4,15 @@ use crate::types::Finish;
 pub const APPLICATION: &str = include_str!("../../assets/hicolor/scalable/apps/mark-shot.svg");
 pub const VIDEO: &str = include_str!("../../assets/icons/recording.svg");
 
+pub const RECORD_FORMAT: &str = include_str!("../../assets/icons/recording/format.svg");
+pub const RECORD_FPS: &str = include_str!("../../assets/icons/recording/fps.svg");
+pub const RECORD_QUALITY: &str = include_str!("../../assets/icons/recording/quality.svg");
+pub const RECORD_ENCODER: &str = include_str!("../../assets/icons/recording/encoder.svg");
+pub const RECORD_COUNTDOWN: &str = include_str!("../../assets/icons/recording/countdown.svg");
+pub const RECORD_MICROPHONE: &str = include_str!("../../assets/icons/recording/microphone.svg");
+pub const RECORD_SOUND: &str = include_str!("../../assets/icons/recording/sound.svg");
+pub const RECORD_MUTE: &str = include_str!("../../assets/icons/recording/mute.svg");
+
 pub const SELECTION: &str = include_str!("../../assets/icons/mark-shot/tool-move.svg");
 pub const ARROW: &str = include_str!("../../assets/icons/mark-shot/tool-arrow.svg");
 pub const RECTANGLE: &str = include_str!("../../assets/icons/mark-shot/tool-rectangle.svg");
@@ -90,6 +99,14 @@ pub const EXTRA_ICONS: &[&str] = &[
     crate::ui::text_properties::icons::BACKGROUND,
     crate::ui::text_properties::icons::FONT,
     crate::ui::text_properties::icons::EDIT,
+    RECORD_FORMAT,
+    RECORD_FPS,
+    RECORD_QUALITY,
+    RECORD_ENCODER,
+    RECORD_COUNTDOWN,
+    RECORD_MICROPHONE,
+    RECORD_SOUND,
+    RECORD_MUTE,
     RESET_NUMBER,
     RULER_ANGLE,
     ITALIC,

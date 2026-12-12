@@ -1,6 +1,6 @@
 //! 【副工具栏】【紧凑换行】控件绘制与命中共享行列矩形，分隔线两侧保持对称紧凑间距
 
-use super::{SettingsPanel, SettingsWidget};
+use super::{SettingsAction, SettingsPanel, SettingsWidget};
 use crate::ui::panel::PanelItem;
 use tiny_skia::Rect;
 
@@ -21,7 +21,23 @@ impl SettingsPanel {
             let mut right = padding;
             for (index, widget) in self.widgets.iter().enumerate() {
                 let width = self.widget_width(widget).min((limit - padding).max(1.0));
-                // 1. 换行首项若为分隔线则不跨行产生多余空白，普通控件超宽时换至下一行
+                // 1. 【录屏工具】【分组换行】剩余采集选项和开始按钮无法同排时，从分隔线处换行
+                if matches!(widget, SettingsWidget::Separator)
+                    && matches!(
+                        self.widgets.get(index + 1),
+                        Some(SettingsWidget::Action {
+                            action: SettingsAction::Recording(_) | SettingsAction::StartRecording,
+                            ..
+                        })
+                    )
+                    && x + self.recording_tail_width(index) > limit
+                {
+                    self.cells.push(Rect::from_xywh(x, y, 0.0, height).unwrap());
+                    x = padding;
+                    y += row;
+                    continue;
+                }
+                // 2. 【副工具栏】【控件换行】普通控件超宽时换至下一行
                 if x > padding && x + width > limit {
                     x = padding;
                     y += row;
@@ -43,5 +59,20 @@ impl SettingsPanel {
         let changed = old != (self.size, self.cells.clone());
         self.dirty |= changed;
         changed
+    }
+
+    /// 【录屏工具】【剩余宽度】按 index 返回从分隔线到开始按钮的单行宽度，分隔线两侧不叠加控件间距
+    fn recording_tail_width(&self, index: usize) -> f32 {
+        self.widgets[index..]
+            .iter()
+            .enumerate()
+            .map(|(offset, item)| {
+                let gap = match self.widgets.get(index + offset + 1) {
+                    None | Some(SettingsWidget::Separator) => 0.0,
+                    _ => item.trailing_padding(),
+                };
+                self.widget_width(item) + gap
+            })
+            .sum()
     }
 }

@@ -78,6 +78,19 @@ pub(crate) fn button(
         return true;
     }
     let position = position(state);
+    // 1. 【录屏工具】【菜单切换】展开菜单时可直接点击其他参数或开始按钮，菜单覆盖的区域仍由菜单处理
+    if pressed && let Some(menu) = &state.recording_tool.menu {
+        let size = state.placements[menu.monitor].size;
+        let bounds = menu.choice.bounds((size.0 as u32, size.1 as u32));
+        if !crate::ui::toolbar::contains(bounds, (position.0 as f32, position.1 as f32))
+            && let Some(index) = state.settings_panel.hit_test(position).1
+            && state.settings_panel.selected != Some(index)
+        {
+            super::close(state, dirty);
+            return false;
+        }
+    }
+    // 2. 【录屏工具】【点击归属】菜单外的普通点击只关闭菜单，避免误触选区
     event(
         state,
         WindowEvent::PointerButton {

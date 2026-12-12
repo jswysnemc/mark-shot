@@ -9,6 +9,7 @@ use crate::{
     types::Mode,
     ui::{
         controls::Choice,
+        language::Language,
         panel::{UiPanel, emit_panel_damage},
         settings_panel::{SettingsAction, SettingsWidget},
     },
@@ -70,7 +71,7 @@ pub(crate) fn sync(state: &mut EditorState, dirty: &mut u32) {
                 Tool::Recording,
             ))
     {
-        let cn = crate::ui::language::Language::current() == crate::ui::language::Language::Chinese;
+        let cn = Language::current() == Language::Chinese;
         let text = [
             Parameter::Format,
             Parameter::Fps,
@@ -90,7 +91,7 @@ pub(crate) fn sync(state: &mut EditorState, dirty: &mut u32) {
         })
         .collect::<String>()
             + if cn {
-                "开始录制"
+                "开始录制无延时静音隐藏系统"
             } else {
                 "Start recording"
             };
@@ -118,14 +119,16 @@ pub(crate) fn toggle(state: &mut EditorState, parameter: Parameter, dirty: &mut 
     let Some(anchor) = state.settings_panel.widget_rect(index) else {
         return;
     };
+    let cn = Language::current() == Language::Chinese;
     let anchor = tiny_skia::Rect::from_xywh(
         anchor.left(),
         anchor.top(),
-        anchor.width().max(172.0),
+        anchor.width().max(if cn { 116.0 } else { 144.0 }),
         anchor.height(),
     )
     .unwrap();
-    let cn = crate::ui::language::Language::current() == crate::ui::language::Language::Chinese;
+    state.settings_panel.selected = Some(index);
+    state.settings_panel.dirty = true;
     state.recording_tool.menu = Some(Menu {
         parameter,
         monitor: state.settings_panel.monitor_idx,
@@ -141,7 +144,18 @@ pub(crate) fn toggle(state: &mut EditorState, parameter: Parameter, dirty: &mut 
 /// 【录屏工具】【菜单关闭】按 state 清除菜单，dirty 返回原菜单区域；关闭后不改变参数
 pub(crate) fn close(state: &mut EditorState, dirty: &mut u32) {
     damage(state, dirty);
-    state.recording_tool.menu = None;
+    if state.recording_tool.menu.take().is_some() {
+        state.settings_panel.selected = None;
+        state.settings_panel.dirty = true;
+        if let Some(rect) = state.settings_panel.rect() {
+            emit_panel_damage(
+                rect,
+                state.settings_panel.monitor_idx,
+                &mut state.damage_rects,
+                dirty,
+            );
+        }
+    }
 }
 
 /// 【录屏工具】【菜单损坏】按 state 标记当前菜单范围，dirty 返回所属显示器，无返回值
@@ -237,9 +251,7 @@ pub(crate) fn preflight(
         state.recording_tool.request = None;
         state.finish = None;
         log::error!("【录屏工具】【媒体库加载失败】{error}");
-        let message = if crate::ui::language::Language::current()
-            == crate::ui::language::Language::Chinese
-        {
+        let message = if Language::current() == Language::Chinese {
             "无法加载录制组件，请检查 Mark Shot 媒体库是否已安装且版本匹配"
         } else {
             "Cannot load the recorder. Check that the matching Mark Shot media library is installed."

@@ -159,6 +159,7 @@ fn draw_settings_content(
             SettingsWidget::Download => {
                 draw_download(p, cell, panel.download.unwrap_or(0));
             }
+            SettingsWidget::Separator if cell.width() == 0.0 => continue,
             SettingsWidget::Separator => {
                 let sep_h = (cell.height() * 0.56).clamp(14.0, 20.0);
                 let sep_x = (cell.left() + cell.width() * 0.5).floor();
@@ -181,7 +182,7 @@ fn draw_action_widget(
     is_hovered: bool,
     is_selected: bool,
 ) {
-    if super::recording::draw(p, panel, action, cell, is_hovered, is_selected) {
+    if super::recording::draw(p, panel, action, svg, cell, is_hovered, is_selected) {
         return;
     }
     super::action_icon::draw(p, panel, action, svg, cell, is_hovered, is_selected);

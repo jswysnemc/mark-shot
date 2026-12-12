@@ -589,16 +589,11 @@ impl PanelItem for SettingsWidget {
             SettingsWidget::Action {
                 action: SettingsAction::Recording(parameter),
                 ..
-            } => match parameter {
-                crate::features::recording::tool_options::Parameter::Audio => 124.0,
-                crate::features::recording::tool_options::Parameter::Encoder => 112.0,
-                crate::features::recording::tool_options::Parameter::Countdown => 112.0,
-                _ => 96.0,
-            },
+            } => super::recording::width(*parameter),
             SettingsWidget::Action {
                 action: SettingsAction::StartRecording,
                 ..
-            } => 128.0,
+            } => 88.0,
             SettingsWidget::Action { .. } => cfg.icon_button_size,
             SettingsWidget::Stepper { .. } => cfg.stepper_width,
             SettingsWidget::Toggle { visual, .. } => match visual {
@@ -637,6 +632,10 @@ impl PanelItem for SettingsWidget {
     fn trailing_padding(&self) -> f32 {
         match self {
             SettingsWidget::Separator => 0.0,
+            SettingsWidget::Action {
+                action: SettingsAction::Recording(_),
+                ..
+            } => 2.0,
             _ => crate::config::get().settings_panel.item_gap,
         }
     }
