@@ -3,7 +3,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Action {
     Capture,
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     CaptureWindow,
     RecordSelect,
     Fullscreen,
@@ -25,7 +25,7 @@ impl Action {
     pub fn arguments(self) -> Option<&'static [&'static str]> {
         match self {
             Self::Capture => Some(&["--capture"]),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             Self::CaptureWindow => Some(&["--window"]),
             Self::RecordSelect => Some(&["--record-select"]),
             Self::Fullscreen => Some(&["--fullscreen"]),
@@ -68,7 +68,7 @@ mod tests {
             matches!(command(Action::Fullscreen), Command::Editor(launch) if launch.fullscreen && launch.mode == crate::types::Mode::Editor)
         );
         assert!(matches!(command(Action::Pin), Command::PinClipboard));
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         assert!(
             matches!(command(Action::CaptureWindow), Command::Editor(launch) if launch.mode == crate::types::Mode::Window)
         );
