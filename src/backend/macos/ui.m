@@ -3,7 +3,7 @@
 #include <stdatomic.h>
 
 static const short wakeSubtype = 0x4d53;
-static atomic_bool posted;
+static atomic_bool initialized, posted;
 static BOOL waiting;
 static NSRunningApplication *previousApplication;
 
@@ -16,6 +16,7 @@ bool ms_ui_init(void) {
             [NSApplication sharedApplication];
             [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
             [NSApp finishLaunching];
+            atomic_store(&initialized, NSApp != nil);
         });
         return NSApp != nil;
     }
@@ -23,7 +24,7 @@ bool ms_ui_init(void) {
 
 void ms_ui_wake(void) {
     @autoreleasepool {
-        if (!NSApp || atomic_exchange(&posted, true)) return;
+        if (atomic_exchange(&posted, true) || !atomic_load(&initialized)) return;
         NSEvent *event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
             location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil
             subtype:wakeSubtype data1:0 data2:0];

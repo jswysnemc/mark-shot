@@ -81,7 +81,14 @@ static void checkPixels(MSView *view) {
 
 int main(void) {
     @autoreleasepool {
+        for (int i = 0; i < 10; ++i) ms_ui_wake();
         assert(ms_ui_init());
+        assert(ms_ui_dispatch(0) == 2);
+        for (int i = 0; i < 10; ++i) ms_ui_wake();
+        assert(ms_ui_dispatch(0) == 2);
+        int pending;
+        do { pending = ms_ui_dispatch(0); } while (pending == 1);
+        assert(pending == 0);
         void *reference = ms_ui_create(42, 0, "test", (MSRect){15,38,190,127}, (MSRect){0,0,10,10}, NULL);
         MSWindow *window = (__bridge MSWindow *)reference;
         assert(!window.isVisible);

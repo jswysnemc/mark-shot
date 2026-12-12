@@ -65,7 +65,7 @@ fn json_and_toml_upload_files_remain_unchanged() {
     }
 }
 
-/// 【上传测试】【通知合并】验证后台通知唤醒真实描述符，消费后恢复无事件，不依赖周期计时器
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 #[test]
 fn overlay_wake_blocks_without_work_and_drains_notifications() {
     let source = mark_shot::backend::task_wake::Source::new().unwrap();
