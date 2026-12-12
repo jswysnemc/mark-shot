@@ -56,7 +56,7 @@ pub(super) async fn run(
             tokio::spawn(
                 async move { controller.serve().await.map_err(|error| error.to_string()) },
             );
-        return tokio::select! {
+        tokio::select! {
             result = crate::app::run(connection, launch) => {
                 service.abort();
                 result
@@ -65,7 +65,7 @@ pub(super) async fn run(
                 result??;
                 Err("single-instance service stopped before capture finished".into())
             }
-        };
+        }
     }
     // 1. 【单实例】【准备阶段】异步捕获等待时响应命令，进入原生窗口后由该窗口等待同一描述符
     #[cfg(target_os = "linux")]
