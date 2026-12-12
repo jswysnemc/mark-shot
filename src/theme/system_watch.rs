@@ -31,7 +31,7 @@ pub(crate) fn watch(wake: crate::backend::window::WindowWake) -> SystemWatch {
             }
         });
     });
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     let _ = (wake, receive);
     SystemWatch {
         cancel: Some(cancel),

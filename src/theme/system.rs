@@ -27,7 +27,7 @@ pub(super) fn update(mode: Mode) -> bool {
 }
 
 /// 【界面主题】【系统重读】无参数，供平台主题事件重新读取偏好，返回是否改变
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(crate) fn refresh() -> bool {
     update(detect())
 }
@@ -96,6 +96,18 @@ fn detect() -> Mode {
         )
     };
     if result == 0 && value == 0 {
+        Mode::Dark
+    } else {
+        Mode::Light
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn detect() -> Mode {
+    unsafe extern "C" {
+        fn ms_dark_appearance() -> bool;
+    }
+    if unsafe { ms_dark_appearance() } {
         Mode::Dark
     } else {
         Mode::Light

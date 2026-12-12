@@ -18,7 +18,7 @@ fn matched(pattern: String) -> Option<(String, String)> {
     cache
         .entry(pattern.clone())
         .or_insert_with(|| {
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
             {
                 super::fontconfig::matched(&pattern)
             }

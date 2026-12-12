@@ -1,5 +1,3 @@
-//! 【Windows字体】【元数据目录】只在首次字体请求时读取系统目录，按家族、样式和实际缺字选择文件
-
 use cosmic_text::fontdb::{Database, Family, Query, Source, Stretch, Style, Weight};
 use std::sync::OnceLock;
 
@@ -13,13 +11,11 @@ pub(super) struct Record {
     pub index: u32,
 }
 
-/// 【Windows字体】【目录缓存】无参数，返回共享预热字体元数据，不重复枚举系统目录，不保留全部字形缓存
 fn database() -> &'static Database {
     static FONTS: OnceLock<Database> = OnceLock::new();
     FONTS.get_or_init(crate::fonts::system)
 }
 
-/// 【Windows字体】【家族记录】无参数，返回文件家族与索引，实际字形仍按预览需求加载
 pub(super) fn records() -> Vec<Record> {
     database()
         .faces()
@@ -40,7 +36,6 @@ pub(super) fn records() -> Vec<Record> {
         .collect()
 }
 
-/// 【Windows字体】【定向匹配】按pattern家族、样式及可选Unicode字符返回实际文件与家族，未知家族回退系统无衬线
 pub(super) fn matched(pattern: &str) -> Option<(String, String)> {
     let mut parts = pattern.split(':');
     let name = parts.next()?;
@@ -71,14 +66,14 @@ pub(super) fn matched(pattern: &str) -> Option<(String, String)> {
     let fonts = database();
     let generic =
         name.eq_ignore_ascii_case("sans-serif") || name.eq_ignore_ascii_case("Sans Serif");
+    #[cfg(target_os = "windows")]
+    let sans = "Segoe UI";
+    #[cfg(target_os = "macos")]
+    let sans = "Helvetica Neue";
     let families = if generic {
-        vec![Family::Name("Segoe UI"), Family::SansSerif]
+        vec![Family::Name(sans), Family::SansSerif]
     } else {
-        vec![
-            Family::Name(name),
-            Family::Name("Segoe UI"),
-            Family::SansSerif,
-        ]
+        vec![Family::Name(name), Family::Name(sans), Family::SansSerif]
     };
     let query = fonts.query(&Query {
         families: &families,
@@ -88,14 +83,23 @@ pub(super) fn matched(pattern: &str) -> Option<(String, String)> {
     });
     let mut candidates = query.into_iter().collect::<Vec<_>>();
     if character.is_some() {
-        for name in [
+        #[cfg(target_os = "macos")]
+        let fallback = [
+            "PingFang SC",
+            "Hiragino Sans GB",
+            "Heiti SC",
+            "Apple Symbols",
+        ];
+        #[cfg(target_os = "windows")]
+        let fallback = [
             "Microsoft YaHei",
             "Yu Gothic",
             "Meiryo",
             "SimSun",
             "Malgun Gothic",
             "Segoe UI Symbol",
-        ] {
+        ];
+        for name in fallback {
             if let Some(id) = fonts.query(&Query {
                 families: &[Family::Name(name)],
                 weight,
