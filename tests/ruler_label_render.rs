@@ -110,7 +110,7 @@ fn full_and_partial_labels_match_at_small_and_large_integer_fonts() {
     let scale = 1.2;
     let mut fonts = mark_shot::fonts::bundled();
     let mut cache = cosmic_text::SwashCache::new();
-    for unit in [0.125, 1.0, 14.0] {
+    for unit in [0.125, 1.0, 3.75, 14.0] {
         let labels = labels(unit);
         let mut base = Pixmap::new(1536, 960).unwrap();
         base.fill(Color::from_rgba8(70, 80, 90, 255));
@@ -124,7 +124,8 @@ fn full_and_partial_labels_match_at_small_and_large_integer_fonts() {
                 .unwrap();
         }
         let rect = labels[0].rect;
-        for shift in [(0.0, 0.0), (23.0, 17.0), (93.0, 3.0)] {
+        let bounds = tiny_skia::IntRect::from_xywh(0, 0, base.width(), base.height()).unwrap();
+        for shift in [(0.0, 0.0), (23.0, 17.0), (93.0, 3.0), (50.0, 50.0)] {
             let damage = Rect::from_xywh(
                 rect.left() - origin.0 + shift.0,
                 rect.top() - origin.1 + shift.1,
@@ -136,9 +137,10 @@ fn full_and_partial_labels_match_at_small_and_large_integer_fonts() {
                 .unwrap()
                 .round_out()
                 .unwrap();
-            let Some(blank) = base.clone_rect(pixels) else {
+            let Some(pixels) = pixels.intersect(&bounds) else {
                 continue;
             };
+            let blank = base.clone_rect(pixels).unwrap();
             let mut partial = full.clone();
             mark_shot::renderer::paste(&mut partial, &blank, pixels.x(), pixels.y());
             ruler_overlay::draw_clipped(
