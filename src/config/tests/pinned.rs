@@ -69,3 +69,28 @@ fn automatic_text_selection_is_opt_in_and_survives_settings_roundtrip() {
     assert_eq!(entry.page, settings::Page::Pinned);
     assert_eq!(entry.default_value(), serde_json::Value::Bool(false));
 }
+
+/// 【贴图配置回归】【外部程序】默认使用内置贴图，兼容 TOML 与旧版 JSON 的两种字段名
+#[test]
+fn external_viewer_is_opt_in_and_accepts_legacy_names() {
+    assert!(Config::default().pinned.external_command.is_empty());
+    for (text, name) in [
+        (
+            "[pinned]\nexternal_command = \"loupe {image}\"\n",
+            "config.toml",
+        ),
+        (
+            r#"{"pinnedWindow":{"externalCommand":"loupe {image}"}}"#,
+            "config.json",
+        ),
+        (
+            r#"{"pinned":{"external_command":"loupe {image}"}}"#,
+            "config.json",
+        ),
+    ] {
+        assert_eq!(
+            loading::parse(text, name).pinned.external_command,
+            "loupe {image}"
+        );
+    }
+}

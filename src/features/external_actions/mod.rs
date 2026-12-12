@@ -4,6 +4,7 @@ pub mod desktop_apps;
 pub mod desktop_exec;
 pub mod extensions;
 pub mod launch;
+pub(crate) mod pin;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
