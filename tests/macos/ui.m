@@ -36,6 +36,24 @@ static void checkGeometry(void *reference, MSWindow *window) {
     assert(window.canBecomeKeyWindow);
 }
 
+static NSEvent *key(MSWindow *window, unsigned short code, NSString *characters, NSEventModifierFlags flags) {
+    return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags
+        timestamp:10 windowNumber:window.windowNumber context:nil characters:characters
+        charactersIgnoringModifiers:characters isARepeat:NO keyCode:code];
+}
+
+static void checkKeys(MSWindow *window) {
+    [window sendEvent:key(window, 126, @"\uf700", NSEventModifierFlagFunction | NSEventModifierFlagNumericPad)];
+    assert(last.kind == MSKey && last.code == NSUpArrowFunctionKey);
+    [window sendEvent:key(window, 117, @"\uf728", NSEventModifierFlagFunction)];
+    assert(last.kind == MSKey && last.code == NSDeleteFunctionKey);
+    [window sendEvent:key(window, 122, @"\uf704", NSEventModifierFlagFunction)];
+    assert(last.kind == MSKey && last.code == NSF1FunctionKey);
+    NSEventModifierFlags flags = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+    assert([window performKeyEquivalent:key(window, 8, @"C", flags)]);
+    assert(last.kind == MSKey && last.code == 'c' && (last.flags & flags) == flags);
+}
+
 static void checkPixels(MSView *view) {
     NSBitmapImageRep *copy = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
     [view cacheDisplayInRect:view.bounds toBitmapImageRep:copy];
@@ -68,6 +86,7 @@ int main(void) {
         assert([copy colorAtX:2 y:2].blueComponent > 0.9);
         checkGeometry(reference, window);
         ms_ui_input(reference, 14, (MSRect){10,5,2,14}, "你👋", 7,7,7,NULL,0);
+        checkKeys(window);
         assert(view.selectedRange.location == 3);
         [view setMarkedText:@"中🎨" selectedRange:NSMakeRange(1,2) replacementRange:NSMakeRange(NSNotFound,0)];
         assert(last.kind == MSPreedit && last.window == 42 && last.target == 14 && last.start == 3 && last.end == 7);

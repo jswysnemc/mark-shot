@@ -103,7 +103,10 @@ static void sendText(MSEvent event, NSString *text) {
     MSSend((MSEvent){.window=self.token, .kind=MSFlags, .flags=(uint32_t)(event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask)});
 }
 - (void)key:(NSEvent *)event down:(BOOL)down {
-    NSString *base = [event charactersByApplyingModifiers:0] ?: event.charactersIgnoringModifiers;
+    NSString *base = event.charactersIgnoringModifiers;
+    unichar code = base.length ? [base characterAtIndex:0] : 0;
+    if (code < NSUpArrowFunctionKey || code > NSModeSwitchFunctionKey)
+        base = [event charactersByApplyingModifiers:0] ?: base;
     MSEvent raw = {.window=self.token, .kind=MSKey, .flags=(uint32_t)(event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask),
                    .code=base.length ? [base characterAtIndex:0] : 0};
     if (down) raw.flags |= 1;
