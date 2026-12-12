@@ -12,7 +12,7 @@ impl Handle {
     /// 【截图光标】【指针创建】无参数，从共享像素创建带透明通道的系统光标，失败返回空值以使用系统十字
     pub(super) fn new() -> Option<Self> {
         let mut pixels = crosshair::pixels();
-        for pixel in pixels.chunks_exact_mut(4) {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
         }
         let size = SIZE as i32;
