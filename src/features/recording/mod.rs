@@ -18,6 +18,8 @@ mod window;
 
 use serde::{Deserialize, Serialize};
 
+pub(crate) const ENDPOINT_FILE: &str = "screen-recording.json";
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Target {
     pub display: String,
