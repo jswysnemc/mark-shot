@@ -200,9 +200,6 @@ impl Audio {
     }
 
     pub fn drain(&mut self, encoder: &mut Encoder, clock: &Clock) -> Result<(), String> {
-        if clock.paused() {
-            return Ok(());
-        }
         for _ in 0..96 {
             let mut error = [0; 512];
             let mut age = 0;
@@ -230,7 +227,7 @@ impl Audio {
                 self.last = now;
             }
         }
-        if self.last.elapsed() > Duration::from_secs(3) {
+        if !clock.paused() && self.last.elapsed() > Duration::from_secs(3) {
             return Err("录音来源无响应 / Audio source stopped delivering samples".into());
         }
         Ok(())
