@@ -223,7 +223,13 @@ int ms_macos_record_audio(void *ptr, float *samples, size_t capacity, int64_t *a
             MSCaptureError(error, failure);
             return -1;
         }
-        if (!sample) return 0;
+        if (!sample) {
+            if (!recording.stream) {
+                recording.sink = nil;
+                recording.converter = nil;
+            }
+            return 0;
+        }
         return [recording.converter read:(__bridge CMSampleBufferRef)sample samples:samples
                                capacity:capacity age:age error:error];
     }
@@ -237,6 +243,7 @@ bool ms_macos_record_pause(void *ptr, bool paused, char *error) {
             if (!recording.stream) return true;
             if (!transition(recording.stream, false, error)) return false;
             recording.stream = nil;
+            if (!recording.converter) recording.sink = nil;
             return true;
         }
         return recording.stream || begin(recording, error);

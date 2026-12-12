@@ -34,7 +34,12 @@ static void audio(void) {
         1, &timing, 1, &bytes, &buffer) == noErr);
     int64_t age = 0;
     char error[512] = {};
-    int frames = [[MSRecordingAudio new] read:buffer samples:output capacity:10000 age:&age error:error];
+    MSRecording *recording = [MSRecording new];
+    recording.sink = [MSRecordingSink new];
+    recording.converter = [MSRecordingAudio new];
+    [recording.sink.audio addObject:(__bridge id)buffer];
+    void *ptr = (__bridge void *)recording;
+    int frames = ms_macos_record_audio(ptr, output, 10000, &age, error);
     assert(frames > 4650 && frames <= 4800 && age >= 99000);
     float peak = 0;
     for (int i = 0; i < frames; ++i) {
@@ -42,6 +47,8 @@ static void audio(void) {
         peak = fmaxf(peak, fabsf(output[2 * i]));
     }
     assert(peak > 0.2f && peak < 0.6f);
+    assert(ms_macos_record_audio(ptr, output, 10000, &age, error) == 0);
+    assert(!recording.sink && !recording.converter);
     CFRelease(buffer);
     CFRelease(block);
 }

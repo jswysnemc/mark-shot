@@ -68,7 +68,7 @@ impl Server {
             address: listener.local_addr()?,
             token: token.clone(),
         };
-        let path = root.join("screen-recording.json");
+        let path = root.join(super::ENDPOINT_FILE);
         // 1. 【录制控制】【凭据保存】权限继承私有目录，原子替换旧端点
         let mut temporary = tempfile::NamedTempFile::new_in(&root)?;
         serde_json::to_writer(&mut temporary, &endpoint)?;
@@ -179,7 +179,7 @@ impl Drop for Server {
 
 /// 【录制控制】【请求会话】按 action 读取本地端点并投递命令，返回当前状态或明确的连接错误
 pub fn request(action: &str) -> crate::AppResult<Status> {
-    let path = root()?.join("screen-recording.json");
+    let path = root()?.join(super::ENDPOINT_FILE);
     if !path.exists() && action == "status" {
         return Ok(Status::default());
     }

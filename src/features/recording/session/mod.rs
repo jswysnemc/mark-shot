@@ -55,7 +55,7 @@ pub(super) fn run(
     let mut paused = false;
     let mut software_retry = false;
     let mut pending = false;
-    let started = Instant::now();
+    let mut last_frame = next;
     loop {
         let wait = if paused {
             Duration::from_millis(50)
@@ -69,25 +69,26 @@ pub(super) fn run(
             Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => break,
             Ok(Command::Pause) if !paused => {
                 paused = true;
+                if let Some(clock) = &mut clock {
+                    Clock::pause(clock, Instant::now());
+                }
                 source.pause(true)?;
                 pending = false;
                 if let Some(audio) = &mut audio {
                     Audio::pause(audio, true)?;
                 }
-                if let Some(clock) = &mut clock {
-                    Clock::pause(clock, Instant::now());
-                }
             }
             Ok(Command::Resume) if paused => {
                 paused = false;
-                if let Some(clock) = &mut clock {
-                    Clock::resume(clock, Instant::now());
-                }
                 source.pause(false)?;
                 if let Some(audio) = &mut audio {
                     Audio::pause(audio, false)?;
                 }
                 next = Instant::now();
+                last_frame = next;
+                if let Some(clock) = &mut clock {
+                    Clock::resume(clock, next);
+                }
             }
             _ => {}
         }
@@ -129,11 +130,12 @@ pub(super) fn run(
             }
         }
         let Some(frame) = source.frame() else {
-            if frames == 0 && started.elapsed() > Duration::from_secs(15) {
+            if now.duration_since(last_frame) > Duration::from_secs(15) {
                 return Err("录制来源未提供视频帧 / No recording frames".into());
             }
             continue;
         };
+        last_frame = now;
         if dimensions.is_some_and(|size| size != frame.size) {
             return Err("录制尺寸已变化 / Recording dimensions changed".into());
         }
@@ -238,6 +240,9 @@ pub(super) fn run(
         publish(status, "recording", &detail, (pts / 1000) as u64);
     }
     drop(outline);
+    if let Some(clock) = &mut clock {
+        clock.pause(Instant::now());
+    }
     if let (Some(frame), Some(encoder), Some(clock)) = (source.frame(), &mut encoder, &clock) {
         let pts = clock.pts(Instant::now()).unwrap_or(last_pts);
         if pts > last_pts {
