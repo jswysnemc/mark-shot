@@ -14,14 +14,25 @@ pub(super) const ENTRIES: &[Entry] = &[
         page: Page::Appearance,
         section: "desktop",
         key: "tray_enabled",
-        labels: ("显示系统托盘图标", "Show system tray icon"),
+        labels: if cfg!(target_os = "macos") {
+            ("显示菜单栏图标", "Show menu bar icon")
+        } else {
+            ("显示系统托盘图标", "Show system tray icon")
+        },
         kind: Kind::Toggle,
     },
     Entry {
         page: Page::Keys,
         section: "desktop",
         key: "shortcuts_enabled",
-        labels: ("启用全局截图快捷键", "Enable global screenshot shortcut"),
+        labels: if cfg!(target_os = "macos") {
+            (
+                "启用全局截图和录制快捷键",
+                "Enable global capture and recording shortcuts",
+            )
+        } else {
+            ("启用全局截图快捷键", "Enable global screenshot shortcut")
+        },
         kind: Kind::Toggle,
     },
     Entry {
@@ -35,10 +46,14 @@ pub(super) const ENTRIES: &[Entry] = &[
         page: Page::Keys,
         section: "desktop",
         key: "active_window_shortcut",
-        labels: (
-            "活动窗口截图快捷键（KDE）",
-            "Active window screenshot shortcut (KDE)",
-        ),
+        labels: if cfg!(target_os = "macos") {
+            ("活动窗口截图快捷键", "Active window screenshot shortcut")
+        } else {
+            (
+                "活动窗口截图快捷键（KDE）",
+                "Active window screenshot shortcut (KDE)",
+            )
+        },
         kind: Kind::Shortcut,
     },
 ];

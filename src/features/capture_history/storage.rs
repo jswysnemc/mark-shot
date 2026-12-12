@@ -66,16 +66,19 @@ impl Directory {
 
     /// 【截图历史】【串行写锁】返回当前目录的独占锁；等待最多一秒，不接受链接或特殊文件
     pub fn lock(&self) -> io::Result<Flock<File>> {
-        let file = File::from(openat(
-            &self.file,
-            ".history.lock",
-            OFlag::O_RDWR
-                | OFlag::O_CREAT
-                | OFlag::O_NOFOLLOW
-                | OFlag::O_CLOEXEC
-                | OFlag::O_NONBLOCK,
-            Mode::from_bits_truncate(0o600),
-        )?);
+        let flags = OFlag::O_RDWR | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK;
+        let open = |flags| {
+            openat(
+                &self.file,
+                ".history.lock",
+                flags,
+                Mode::from_bits_truncate(0o600),
+            )
+        };
+        let file = File::from(match open(flags | OFlag::O_CREAT | OFlag::O_EXCL) {
+            Err(Errno::EEXIST) => open(flags)?,
+            result => result?,
+        });
         if !regular(&file.metadata()?) {
             return Err(io::Error::other("invalid history lock"));
         }

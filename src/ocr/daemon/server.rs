@@ -9,12 +9,12 @@
 // and `Status` requests always respond immediately, even during active scanning.
 
 use log::info;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, BufReader, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 #[cfg(target_os = "linux")]
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -116,13 +116,7 @@ pub fn serve(config: Config) -> Result<Outcome, String> {
 
     create_private_dir(&paths.dir)
         .map_err(|e| format!("cannot create {}: {e}", paths.dir.display()))?;
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .open(&paths.lock)
+    let file = crate::utils::platform::open_regular(&paths.lock, true)
         .map_err(|e| format!("cannot open {}: {e}", paths.lock.display()))?;
     let Some(lock) = take_lock(file, lock_wait) else {
         return Ok(Outcome::AlreadyRunning);

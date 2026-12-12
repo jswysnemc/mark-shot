@@ -23,6 +23,8 @@ pub enum Registration {
     Paused,
     Registered(String),
     Unavailable,
+    #[cfg(target_os = "macos")]
+    Conflict(String),
     Failed(String),
     Stopped,
 }
@@ -57,6 +59,15 @@ impl Registration {
                 "Waiting for a tray host; GNOME requires a tray extension"
             }
             .into(),
+            #[cfg(target_os = "macos")]
+            Self::Conflict(binding) => format!(
+                "{}: {binding}",
+                if chinese {
+                    "快捷键冲突"
+                } else {
+                    "Shortcut conflict"
+                }
+            ),
             Self::Failed(error) => format!(
                 "{}: {error}",
                 if chinese {
@@ -98,6 +109,9 @@ fn session_identity(
 ) -> io::Result<u64> {
     let mut hash = std::collections::hash_map::DefaultHasher::new();
     std::path::absolute(config)?.hash(&mut hash);
+    if cfg!(target_os = "macos") {
+        return Ok(hash.finish());
+    }
     for key in [
         "DISPLAY",
         "WAYLAND_DISPLAY",

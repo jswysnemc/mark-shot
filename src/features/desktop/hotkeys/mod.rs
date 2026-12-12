@@ -1,7 +1,7 @@
-//! 【全局快捷键】【平台分发】按真实会话选择原生X11、系统门户或Windows注册
-
 #[cfg(target_os = "linux")]
 mod identity;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(target_os = "linux")]
 mod portal;
 #[cfg(target_os = "windows")]
@@ -13,7 +13,7 @@ use super::Reporter;
 #[derive(Clone, Debug)]
 pub(super) struct Bindings {
     pub capture: String,
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub active_window: String,
     pub record: String,
     pub stop: String,
@@ -25,6 +25,8 @@ pub(super) async fn run(
     reporter: Reporter,
     cancelled: tokio::sync::watch::Receiver<bool>,
 ) {
+    #[cfg(target_os = "macos")]
+    macos::run(bindings, reporter, cancelled).await;
     #[cfg(target_os = "windows")]
     {
         if let Err(error) = windows::run(bindings, reporter.clone(), cancelled).await {

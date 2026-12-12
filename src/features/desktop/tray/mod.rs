@@ -1,7 +1,7 @@
-//! 【系统托盘】【平台分发】Linux使用StatusNotifierItem，Windows使用系统通知区域
-
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 pub(super) mod menu;
 pub(super) mod recording;
 #[cfg(test)]
@@ -36,6 +36,8 @@ pub(super) async fn run(
 ) {
     #[cfg(target_os = "linux")]
     let result = linux::run(&reporter, cancelled, menu).await;
+    #[cfg(target_os = "macos")]
+    let result = macos::run(&reporter, cancelled, menu).await;
     #[cfg(target_os = "windows")]
     let result = windows::run(&reporter, cancelled, menu).await;
     if let Err(error) = result {

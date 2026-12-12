@@ -2,6 +2,8 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(test)]
 mod tests;
 #[cfg(target_os = "windows")]
@@ -60,7 +62,9 @@ fn update(path: &Path, enabled: bool) -> io::Result<()> {
     return linux::update(&executable, &config, enabled);
     #[cfg(target_os = "windows")]
     return windows::update(&executable, &config, enabled);
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    return macos::update(&executable, &config, enabled);
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
         "login startup is unsupported on this platform",
