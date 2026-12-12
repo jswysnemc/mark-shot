@@ -4,7 +4,9 @@
 
 After a region is selected, the main toolbar holds the drawing tools and the action toolbar holds
 finish actions. A property bar next to the toolbar shows the settings of the current tool. Both
-toolbars can be rearranged in **Settings → Toolbar**.
+toolbars can be rearranged in **Settings → Toolbar**, where you can also switch between the classic
+two-bar layout and the optional **compact** single-bar layout (`[toolbar_layout].variant = "compact"`)
+with grouped tool menus, dedicated pick and scroll buttons, and a unified filter effect switcher.
 
 Hover over a toolbar button for half a second to see its name and current shortcut.
 The hint follows custom bindings, stays within the screen, and closes when you move away or click.
@@ -46,8 +48,10 @@ line head. Tails offer sharp or rounded endings, while double-ended arrows are a
 combinable with any head and tail style. Direct sharp arrows use continuous polygonal contouring without junction gaps.
 
 **Rectangle and ellipse.** Hold `Shift` while dragging for a square or a circle. The `1:1` switch
-in the property bar makes that permanent, and `R` sets the corner radius of rectangles in image
-pixels. New rectangles start with a small radius and a light drop shadow.
+in the property bar makes that permanent, and `R` (or the draggable corner-radius handle at the top-right
+corner when selected) sets the corner radius of rectangles in image pixels. Square markers, rectangular
+filters, and rectangular magnifiers also expose the same draggable corner-radius handle. New rectangles
+start with a small radius and a light drop shadow.
 
 **Text.** Click to place the caret and type. A dynamic cyan dashed border indicates active input boundaries
 during editing, disappearing automatically on commit and remaining excluded from exported images.

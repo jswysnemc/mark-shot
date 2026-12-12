@@ -19,7 +19,7 @@ override; opening and confirming an unchanged default does not save it as an exp
 | Appearance | Theme, language, launch at login, tray icon |
 | Capture | Finish action, start bar and shortcut hints, double-click and middle-click actions, frozen displays, initial tool, window and region detection |
 | Recording | Format, quality, encoder, frame rate, audio, save folder |
-| Toolbar | Toolbar position and size, buttons of the main and action toolbars |
+| Toolbar | Classic vs. compact single-bar layout, toolbar position and size, buttons of the main and action toolbars |
 | Shortcuts | Every editor key binding and the global capture shortcut |
 | OCR | Recognition engine, download mirror, run mode, installed models and runtime |
 | Translation | Target language, translation service and its credentials |

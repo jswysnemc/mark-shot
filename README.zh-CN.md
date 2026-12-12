@@ -87,7 +87,7 @@ yay -S mark-shot
 在 [Releases](https://github.com/jswysnemc/mark-shot/releases) 页面按系统版本与硬件架构下载对应的 `.deb` 安装包。例如在 Ubuntu 24.04 (x86_64) 下执行：
 
 ```sh
-sudo apt install ./mark-shot_0.2.8-1_amd64.ubuntu24.04.deb
+sudo apt install ./mark-shot_0.2.9-1_amd64.ubuntu24.04.deb
 ```
 
 请按实际使用的系统版本与架构替换文件名。
@@ -97,7 +97,7 @@ sudo apt install ./mark-shot_0.2.8-1_amd64.ubuntu24.04.deb
 当前预编译 RPM 安装包针对 Fedora 43 构建。在 [Releases](https://github.com/jswysnemc/mark-shot/releases) 页面下载对应架构的 `.rpm` 文件后执行：
 
 ```sh
-sudo dnf install ./mark-shot-0.2.8-1.fc43.x86_64.rpm
+sudo dnf install ./mark-shot-0.2.9-1.fc43.x86_64.rpm
 ```
 
 请按实际使用的硬件架构替换文件名。
@@ -193,11 +193,12 @@ mark-shot --settings         # 打开设置
 
 感谢所有为 Mark Shot 提交 Pull Request 的[贡献者](https://github.com/jswysnemc/mark-shot/graphs/contributors)：
 
-- **0.2.8：** [@Crescentm](https://github.com/Crescentm)（#242）、
-  [@Asanilo](https://github.com/Asanilo)（#241）、
-  [@hup2c](https://github.com/hup2c)（#233、#237）、
-  [@VedaChen](https://github.com/VedaChen)（#235）
-- **历史版本：** [@mlfc666](https://github.com/mlfc666)、
+- **0.2.9：** [@brucexiaok](https://github.com/brucexiaok)（#246）
+- **历史版本：** [@Crescentm](https://github.com/Crescentm)、
+  [@Asanilo](https://github.com/Asanilo)、
+  [@hup2c](https://github.com/hup2c)、
+  [@VedaChen](https://github.com/VedaChen)、
+  [@mlfc666](https://github.com/mlfc666)、
   [@poiuntwl](https://github.com/poiuntwl)、
   [@suinxinliulang](https://github.com/suinxinliulang)、
   [@522247020](https://github.com/522247020)、

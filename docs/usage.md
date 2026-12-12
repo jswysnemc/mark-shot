@@ -114,7 +114,7 @@ overlap enough, a hint asks you to scroll back slowly.
 
 A pinned image is a small window that stays above other windows.
 
-On Wayland, opening the editor from a pin uses the full-screen editor and the same floating, movable toolbar as a capture while hiding the source pin and keeping its position and zoom on screen; finishing replaces the pinned image in place at its original position, zoom, and display scale, Save As writes a copy while keeping the source pin, and cancelling restores it. On X11 and Windows, or when editing an image file directly (`mark-shot FILE`), Mark Shot opens a single-toolbar window with minimize, maximize and close controls at its right (still hiding a source pin until editing ends).
+On Wayland, opening the editor from a pin uses the full-screen editor and the same floating, movable toolbar as a capture while hiding the source pin and keeping its position and zoom on screen; when a paired full-screen history snapshot is available, you can also re-select the region over the original desktop frame before finishing. Finishing replaces the pinned image in place at its original position, zoom, and display scale, Save As writes a copy while keeping the source pin, and cancelling restores it. On X11 and Windows, or when editing an image file directly (`mark-shot FILE`), Mark Shot opens a single-toolbar window with minimize, maximize and close controls at its right (still hiding a source pin until editing ends, or re-entering full-screen re-selection when paired history pixels are available). You can also set `[pinned].external_command` to open pins in an external viewer instead of the built-in pin window.
 
 | Start from | How |
 | --- | --- |
@@ -160,7 +160,7 @@ selection. The border and the always-on-top default are in `[pinned]`.
 
 Completed captures are recorded automatically. Open the history window with `mark-shot --history`
 or `Ctrl+H` in the editor. It shows thumbnails and a preview, and offers copy, pin, save as,
-edit again, delete and clear.
+edit again (re-selecting over the stored full-screen original snapshot when available), delete and clear.
 
 By default the 50 most recent captures are kept, up to 256 MiB in total; the oldest are removed
 first. Cancelled captures are not recorded. Settings are in `[history]`, see

@@ -1,3 +1,12 @@
+mark-shot (0.2.9-1) unstable; urgency=medium
+
+  * Add optional compact single-bar toolbar layout with grouped tool menus, dedicated pick and scroll buttons, and a unified filter switcher.
+  * Add a draggable corner-radius handle on selected rectangular annotations (rectangles, square markers, rectangular filters, and rectangular magnifiers).
+  * Preserve full-screen history snapshots for re-selecting regions from history and in-place pinned-image editing, and allow opening pinned images in an external viewer via [pinned].external_command (#246).
+  * Draw a click-through physical-pixel border outside the active recording region (#243), streamline the editor recording parameter bar with icons, fall back to a system-installed media library with startup error feedback, advance PipeWire audio timestamps by sample count when device clocks stall, and refine capture crosshair/loupe contrast (#245).
+
+ -- Mark Shot maintainers <snemc@qq.com>  Sun, 13 Dec 2026 07:30:00 +0800
+
 mark-shot (0.2.8-1) unstable; urgency=medium
 
   * Open Wayland pinned-image editing in the full-screen editor with source pin hiding, preserved position/zoom/display scale, and atomic in-place replacement on finish.

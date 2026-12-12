@@ -92,7 +92,7 @@ Note: Stable releases sync `mark-shot` and `mark-shot-bin` to the AUR automatica
 Download the `.deb` package matching your distribution version and architecture from [Releases](https://github.com/jswysnemc/mark-shot/releases). For example, on Ubuntu 24.04 (x86_64):
 
 ```sh
-sudo apt install ./mark-shot_0.2.8-1_amd64.ubuntu24.04.deb
+sudo apt install ./mark-shot_0.2.9-1_amd64.ubuntu24.04.deb
 ```
 
 Replace the filename with the package matching your distribution version and architecture.
@@ -102,7 +102,7 @@ Replace the filename with the package matching your distribution version and arc
 RPM packages are currently built for Fedora 43. Download the package for your architecture from [Releases](https://github.com/jswysnemc/mark-shot/releases), then install:
 
 ```sh
-sudo dnf install ./mark-shot-0.2.8-1.fc43.x86_64.rpm
+sudo dnf install ./mark-shot-0.2.9-1.fc43.x86_64.rpm
 ```
 
 Replace the filename with the package matching your architecture.
@@ -201,11 +201,12 @@ the display protocol and the output of `mark-shot --version` in bug reports.
 Thanks to all [contributors](https://github.com/jswysnemc/mark-shot/graphs/contributors) who have
 submitted pull requests to Mark Shot:
 
-- **0.2.8:** [@Crescentm](https://github.com/Crescentm) (#242),
-  [@Asanilo](https://github.com/Asanilo) (#241),
-  [@hup2c](https://github.com/hup2c) (#233, #237),
-  [@VedaChen](https://github.com/VedaChen) (#235)
-- **Previous releases:** [@mlfc666](https://github.com/mlfc666),
+- **0.2.9:** [@brucexiaok](https://github.com/brucexiaok) (#246)
+- **Previous releases:** [@Crescentm](https://github.com/Crescentm),
+  [@Asanilo](https://github.com/Asanilo),
+  [@hup2c](https://github.com/hup2c),
+  [@VedaChen](https://github.com/VedaChen),
+  [@mlfc666](https://github.com/mlfc666),
   [@poiuntwl](https://github.com/poiuntwl),
   [@suinxinliulang](https://github.com/suinxinliulang),
   [@522247020](https://github.com/522247020),

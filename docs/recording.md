@@ -6,7 +6,9 @@ Mark Shot records one monitor, or a region of one monitor, as MP4, MKV or GIF. C
 encoding run inside the application; no external recorder is started.
 
 A source build needs the media library first, see
-[Installation](installation.md#recording-library). Packages include it.
+[Installation](installation.md#recording-library). Packages include it; if the bundled library is
+absent, Mark Shot also falls back to a system-installed copy and surfaces any startup error directly
+in the recording UI.
 
 ## Starting a recording
 
@@ -21,9 +23,11 @@ In the controller, choose the format, audio source, quality, frame rate and coun
 **Start recording**. **Select region** lets you draw the area, which must lie within one monitor.
 
 In the editor, recording keeps the current selection and shows format, frame rate, countdown,
-audio, quality, encoder and cursor options in the compact tool settings bar. Selecting the tool
+audio, quality, encoder and cursor options with concise icons and short labels in the compact tool settings bar. Selecting the tool
 does not start capture. Click **Start recording** or press `Enter` to submit the selected region
-and the current parameters. These parameters apply to this recording without changing defaults.
+and the current parameters. These parameters apply to this recording without changing defaults. While
+recording a region, a click-through border is drawn just outside the capture area aligned to physical
+pixels so the recorded video stays clean.
 
 ## Controlling a recording
 
