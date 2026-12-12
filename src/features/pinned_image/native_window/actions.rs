@@ -50,7 +50,12 @@ impl Pin {
                 self.image.always_on_top = enabled;
                 self.feedback.topmost(self.image.always_on_top);
             }
-            PinAction::Edit => actions::open(&self.image.png()?, false)?,
+            PinAction::Edit => actions::edit(
+                &self.image.png()?,
+                self.image.density,
+                self.image.zoom,
+                self.initial,
+            )?,
             PinAction::ScanCode => crate::features::code_scan::transport::spawn_from_pin(
                 &self.image.png()?,
                 self.image.always_on_top,

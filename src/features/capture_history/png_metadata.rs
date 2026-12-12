@@ -316,7 +316,7 @@ pub fn with_scale(png: &[u8], scale: f32) -> io::Result<Vec<u8>> {
 }
 
 /// 【截图历史】【文本块编码】把 kind、data 及校验值追加到 output；只用于少量元数据
-fn chunk(output: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+pub(super) fn chunk(output: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     output.extend_from_slice(&(data.len() as u32).to_be_bytes());
     output.extend_from_slice(kind);
     output.extend_from_slice(data);

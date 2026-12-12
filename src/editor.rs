@@ -154,6 +154,10 @@ pub struct EditorState {
     pub selected_tool: Tool,
     pub after_selection_tool: Tool,
     pub file_canvas: Option<file_canvas::FileCanvas>,
+    /// 【历史截图】【背景来源】从历史全图恢复时不启动需要实时桌面的采集动作
+    pub(crate) frozen_history: bool,
+    /// 【贴图编辑】【配对原件】只保存历史编号，后续保存时复用未标注原件
+    pub(crate) history_pin: Option<String>,
     pub(crate) selection_history: crate::features::selection_history::History,
     pub(crate) image_window: crate::ui::image_window::State,
     pub(crate) capture_start: crate::ui::capture_start::State,
@@ -297,6 +301,8 @@ impl EditorState {
             selected_tool: Tool::Selection,
             after_selection_tool: Tool::Selection,
             file_canvas: None,
+            frozen_history: false,
+            history_pin: None,
             selection_history: Default::default(),
             image_window: Default::default(),
             capture_start: Default::default(),

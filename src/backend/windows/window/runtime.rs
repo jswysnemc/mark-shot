@@ -298,6 +298,7 @@ pub fn run(spec: WindowSpec, content: impl WindowContent + 'static) -> crate::Ap
     let queue = native::EventQueue::default();
     let wake = native::Wake::new()?;
     let theme = Watch::current();
+    let pin = spec.app_id == crate::features::pinned_image::native_window::APP_ID;
     let mut main = Surface::new(spec, Box::new(content), queue.clone(), 0)?;
     main.content.connected(wake.clone());
     main.paint()?;
@@ -309,6 +310,14 @@ pub fn run(spec: WindowSpec, content: impl WindowContent + 'static) -> crate::Ap
     let mut hidden = false;
     let mut popups = Vec::<Popup>::new();
     loop {
+        if pin {
+            // 1. 【贴图编辑】【原位替换】同步窗口物理坐标，收到替换请求时直接关闭已隐藏的旧窗口
+            if visibility.close_requested()? {
+                return Ok(());
+            }
+            let bounds = main.window.bounds()?;
+            main.content.position_changed((bounds.left, bounds.top));
+        }
         let requested = visibility.requested()?;
         if requested != hidden {
             if requested {

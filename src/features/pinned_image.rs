@@ -10,6 +10,7 @@ pub mod placement;
 pub mod recognition;
 pub mod resize;
 pub mod translation;
+pub mod transport;
 pub mod wheel;
 
 pub(crate) mod menu_draw;

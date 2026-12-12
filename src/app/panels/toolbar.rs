@@ -213,7 +213,9 @@ pub(crate) fn configure(
                             item,
                             ToolbarItem::Button(ToolbarButton::Scope | ToolbarButton::Scroll)
                         );
-                    allow_recording && allow_windowless
+                    let allow_scroll = !state.frozen_history
+                        || *item != ToolbarItem::Button(ToolbarButton::Scroll);
+                    allow_recording && allow_windowless && allow_scroll
                 })
                 .collect::<Vec<_>>()
         };

@@ -45,6 +45,10 @@ pub fn edit(png: &[u8], density: f32, zoom: f32, position: Option<(i32, i32)>) -
     if let Some(position) = position_value.as_deref() {
         env.push((POSITION_ENV, position));
     }
+    let history = super::transport::history_name();
+    if let Some(name) = history.as_deref() {
+        env.push((super::transport::HISTORY_ENV, name));
+    }
     crate::utils::spawn_self_with_env(&[EDIT_ARG], png, &env)
 }
 
@@ -60,7 +64,13 @@ pub fn handoff_from_env() -> EditHandoff {
 
 /// 【贴图】【环境清理】从子进程 command 移除一次性贴图编辑交接环境变量，防止传播到后续辅助进程
 pub fn clear_handoff_env(command: &mut std::process::Command) {
-    for variable in [OWNER_ENV, DENSITY_ENV, POSITION_ENV, ZOOM_ENV] {
+    for variable in [
+        OWNER_ENV,
+        DENSITY_ENV,
+        POSITION_ENV,
+        ZOOM_ENV,
+        super::transport::HISTORY_ENV,
+    ] {
         command.env_remove(variable);
     }
 }

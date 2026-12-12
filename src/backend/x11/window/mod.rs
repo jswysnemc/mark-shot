@@ -300,6 +300,7 @@ pub fn run(
 ) -> crate::AppResult {
     let wake = task_wake::Source::new()?;
     let theme = crate::theme::config_watch::Watch::current();
+    let pin = spec.app_id == crate::features::pinned_image::native_window::APP_ID;
     let mut node = Node::new(display.clone(), spec, Box::new(content), &wake)?;
     let visibility_wake = wake.wake();
     let mut visibility =
@@ -310,6 +311,15 @@ pub fn run(
         if super::wait::theme_changed(theme.as_ref()) || mode != crate::theme::Mode::current() {
             mode = crate::theme::Mode::current();
             node.refresh_theme();
+        }
+        if pin {
+            // 1. 【贴图编辑】【原位替换】仅在新贴图启动成功后退出，取消时恢复原窗口
+            if visibility.close_requested()? {
+                return Ok(());
+            }
+            let (x, y) = node.surface.position;
+            let logical = |v: i16| (f32::from(v) / display.ui_scale).round() as i32;
+            node.content.position_changed((logical(x), logical(y)));
         }
         let requested = visibility.requested()?;
         if requested != hidden {

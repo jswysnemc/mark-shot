@@ -57,8 +57,7 @@ pub async fn finish_capture(
         return Ok(());
     };
     let combined = outputs | editor_state.to;
-    let handoff = editor_state
-        .windowless
+    let handoff = (editor_state.windowless || editor_state.history_pin.is_some())
         .then(crate::features::pinned_image::actions::handoff_from_env);
     let replace_owner = handoff
         .filter(|_| combined.pin)
@@ -162,7 +161,7 @@ async fn deliver_positioned(
     };
     // 2. 【截图】【显示比例】Windows 使用目标显示器 DPI，Linux 使用捕获比例
     let pin_scale = crate::backend::pin::display_scale(scale, pin.position);
-    crate::features::capture_history::remember_with_original(
+    let history = crate::features::capture_history::remember_with_original(
         &exported,
         pin_scale,
         search,
@@ -173,16 +172,24 @@ async fn deliver_positioned(
         let command = config.pinned.external_command.trim();
         let result = if !command.is_empty() {
             crate::features::external_actions::pin::open(&png, command)
-        } else if let Some(image) = pin.translation {
-            crate::backend::pin::spawn_translated(
-                &image.png,
+        } else {
+            let (image, seed) = pin
+                .translation
+                .as_ref()
+                .map_or((png.as_slice(), None), |image| {
+                    (image.png.as_slice(), Some(&image.seed))
+                });
+            crate::features::pinned_image::transport::spawn_linked(
+                image,
                 pin_scale,
                 pin.position,
                 pin.zoom,
-                &image.seed,
+                seed,
+                history
+                    .as_ref()
+                    .filter(|entry| entry.has_original)
+                    .map(|entry| entry.name.as_str()),
             )
-        } else {
-            crate::backend::pin::spawn_at(&png, pin_scale, pin.position, pin.zoom)
         };
         // 3. 【贴图编辑】【原子替换】新贴图成功启动后才关闭旧贴图，避免导出或启动失败导致原图丢失
         match result {

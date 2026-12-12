@@ -316,7 +316,8 @@ fn toggle_ui(editor_state: &mut EditorState, dirty_mask: &mut u32) {
 
 /// Switch to scrolling capture if a region is selected, or toast otherwise.
 fn begin_scroll_capture(editor_state: &mut EditorState, dirty_mask: &mut u32) {
-    if editor_state.windowless || editor_state.file_canvas.is_some() {
+    if editor_state.windowless || editor_state.frozen_history || editor_state.file_canvas.is_some()
+    {
         return;
     }
     if editor_state.selection.zone.is_none() {

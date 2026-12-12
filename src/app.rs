@@ -34,6 +34,7 @@ mod actions;
 mod delay;
 mod file_canvas_theme;
 mod finish;
+mod frozen_history;
 mod history_source;
 mod image_export;
 mod image_setup;
@@ -207,10 +208,13 @@ async fn make_screenshot(
 
     // 1. 【截图】【会话交接】保留连接以启动滚动捕获或结果编辑器，不重新截取桌面
     let capture_conn = conn.clone();
-    let (mut editor_state, mut overlay) = if launch.image.is_some() {
+    let history = frozen_history::Source::load(&launch)?;
+    let (mut editor_state, mut overlay) = if launch.image.is_some() && history.is_none() {
+        // 2. 【贴图编辑】【原件缺失】历史已清理时只编辑收到的贴图，绝不重新捕获当前桌面
+        launch.reselect = false;
         image_setup::start(conn, &launch, &mut prof)?
     } else {
-        start_capture(conn, &mut launch, &mut prof).await?
+        start_capture(conn, &mut launch, &mut prof, history).await?
     };
     editor_state.to = if launch.windowless {
         crate::types::Outputs {

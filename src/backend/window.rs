@@ -152,6 +152,9 @@ pub trait WindowContent {
         None
     }
 
+    /// 【原生窗口】【位置同步】按 position 更新全局位置，与 initial_position 使用相同单位；无需恢复位置的内容忽略通知
+    fn position_changed(&mut self, _position: (i32, i32)) {}
+
     /// 【原生窗口】【内容尺寸】无参数，返回内容主动请求的逻辑尺寸，默认保留用户窗口尺寸
     fn preferred_size(&self) -> Option<(u32, u32)> {
         None

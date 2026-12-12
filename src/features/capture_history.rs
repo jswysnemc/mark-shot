@@ -14,6 +14,7 @@ mod model;
 mod originals;
 pub mod png_metadata;
 mod preview;
+pub(crate) mod region;
 use crate::ui::scrollbar;
 mod splitter;
 pub mod transport;
@@ -34,11 +35,16 @@ pub fn remember(png: &[u8], scale: f32, search: &str) {
     remember_with_original(png, scale, search, None);
 }
 
-/// 【截图历史】【原图记录】按 png、scale、search 与 original 保存完成图及可重选的完整原图，失败记录错误
-pub fn remember_with_original(png: &[u8], scale: f32, search: &str, original: Option<&[u8]>) {
+/// 【截图历史】【原图记录】按 png、scale、search 与 original 保存完成图及可重选的完整原图，返回已保存的记录，失败返回空值
+pub fn remember_with_original(
+    png: &[u8],
+    scale: f32,
+    search: &str,
+    original: Option<&[u8]>,
+) -> Option<Entry> {
     let settings = crate::config::history::current();
     if !settings.enabled {
-        return;
+        return None;
     }
     let result = settings.path().and_then(|path| {
         Store::new(path, settings.byte_limit()).append_with_original(
@@ -54,8 +60,14 @@ pub fn remember_with_original(png: &[u8], scale: f32, search: &str, original: Op
         )
     });
     match result {
-        Ok(entry) => log::info!("【截图历史】【自动记录】已保存 {}", entry.name),
-        Err(error) => log::error!("【截图历史】【自动记录】保存失败: {error}"),
+        Ok(entry) => {
+            log::info!("【截图历史】【自动记录】已保存 {}", entry.name);
+            Some(entry)
+        }
+        Err(error) => {
+            log::error!("【截图历史】【自动记录】保存失败: {error}");
+            None
+        }
     }
 }
 

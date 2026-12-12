@@ -8,7 +8,7 @@ pub(super) use crate::ui::toolbar::docking::positions;
 
 /// 【工具栏】【窗口式图片】按 state 判断是否为窗口式图片编辑，需固定跟随选区；全屏贴图编辑按配置停靠
 fn windowed_image(state: &EditorState) -> bool {
-    state.file_canvas.is_some() && !state.windowless
+    state.file_canvas.is_some() && !state.windowless && !state.frozen_history
 }
 
 /// 【工具栏】【停靠同步】按 state 和 position 应用配置变化，返回当前会话实际停靠边；窗口式图片编辑保持跟随选区

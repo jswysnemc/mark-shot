@@ -2,11 +2,12 @@
 
 use super::*;
 
-/// 【截图】【初始化顺序】用 conn 和 launch 先捕获桌面再显示覆盖层，prof 记录耗时，返回编辑器和覆盖层
+/// 【截图】【初始化顺序】按 conn 和 launch 初始化覆盖层，history 提供可选冻结背景，prof 记录耗时，返回编辑器和覆盖层
 pub(super) async fn start_capture(
     conn: crate::backend::session::Session,
     launch: &mut Launch,
     prof: &mut Profiler,
+    history: Option<super::frozen_history::Source>,
 ) -> Result<(EditorState, Box<dyn ScreenOverlay>), Box<dyn std::error::Error>> {
     let icons_handle = std::thread::spawn(init::load_icons_cache);
     let system_fonts = std::thread::spawn(crate::fonts::system);
@@ -15,6 +16,100 @@ pub(super) async fn start_capture(
     let preferred = overlay.set_composited_background(true);
     prof.mark("overlay init");
 
+    // 1. 【截图】【背景选择】历史会话只查询显示布局，不访问实时桌面或当前窗口列表
+    let restored = history.is_some();
+    let Desktop {
+        targets,
+        placements,
+        mut captures,
+        windows,
+        file,
+        selection,
+        pin,
+    } = match history {
+        Some(source) => source.prepare(overlay.as_mut())?,
+        None => live(conn, launch, prof, overlay.as_mut()).await?,
+    };
+    let compatible = super::frame_backdrop::compatible(&captures, &placements);
+    if !compatible {
+        overlay.set_composited_background(false);
+    }
+    let native_scene = compatible
+        && std::env::var_os("MARK_SHOT_CAPTURE_SCENE").is_none_or(|value| value != "0")
+        && overlay.enable_capture_scene(&mut captures)?;
+    log::info!("【截图场景】【能力选择】稀疏前景={native_scene}，原始网格兼容={compatible}");
+    // 2. 【截图】【覆盖层显示】原始帧已经进入私有来源后才分配绘制与原生表面，避免两份整屏缓冲叠加缓存写入峰值
+    let present_at = std::time::Instant::now();
+    overlay.present(&targets)?;
+    let present_dt = present_at.elapsed();
+    let (canvas, dimmed, annotations) =
+        init::build_layers_with_transparency(&placements, launch.fullscreen || native_scene);
+    prof.mark("base_pixmaps + layers + placements");
+
+    let icons_cache = icons_handle.join().expect("Failed to join icons thread");
+
+    let mut editor_state = EditorState::new(
+        Layers {
+            captures,
+            canvas,
+            dimmed,
+            annotations,
+        },
+        placements,
+        icons_cache,
+        TextState {
+            font_system: crate::fonts::ui_system::new(),
+            system_fonts: Some(system_fonts),
+            swash_cache: SwashCache::new(),
+            editors: HashMap::new(),
+            editing: None,
+        },
+        build_ocr_state(),
+    );
+    editor_state.frozen_history = restored;
+    editor_state.history_pin = pin;
+    editor_state.file_canvas = file;
+    editor_state.selection.zone = selection;
+    editor_state.enable_region_rendering();
+    editor_state.region_rendering.native_scene = native_scene;
+    prof.mark("editor_state built");
+
+    super::frame_backdrop::configure(&mut editor_state, overlay.as_mut(), preferred && compatible);
+    for (i, capture) in editor_state.captures.iter().enumerate() {
+        let pixmap = &capture.pixmap;
+        overlay.set_background_source(i, pixmap)?;
+    }
+    prof.mark("backgrounds uploaded");
+    prof.mark("native surfaces prepared");
+    prof.mark_external("  ^ native surface preparation", present_dt);
+
+    if !launch.fullscreen && editor_state.selection.zone.is_none() {
+        super::region_detection::task::start(&mut editor_state, overlay.as_mut(), &windows);
+    } else {
+        editor_state.region_detection.deferred_windows = Some(windows);
+    }
+
+    Ok((editor_state, overlay))
+}
+
+#[derive(Default)]
+pub(super) struct Desktop {
+    pub targets: Vec<usize>,
+    pub placements: Vec<crate::types::Placement>,
+    pub captures: Vec<crate::types::Capture>,
+    pub windows: Vec<crate::backend::window_detection::Window>,
+    pub file: Option<crate::editor::file_canvas::FileCanvas>,
+    pub selection: Option<tiny_skia::Rect>,
+    pub pin: Option<String>,
+}
+
+/// 【截图】【实时桌面】按 conn、launch 和 overlay 获取实时像素和窗口范围，prof 记录耗时，返回冻结桌面
+async fn live(
+    conn: crate::backend::session::Session,
+    launch: &mut Launch,
+    prof: &mut Profiler,
+    overlay: &mut dyn ScreenOverlay,
+) -> crate::AppResult<Desktop> {
     let all = overlay.discovered_outputs().to_vec();
     let hidpi = overlay.hidpi();
     let delayed = launch.shot_at.is_some();
@@ -98,64 +193,15 @@ pub(super) async fn start_capture(
     let targets: Vec<_> = kept.iter().map(|&i| targets[i]).collect();
     let outputs: Vec<_> = kept.iter().map(|&i| outputs[i].clone()).collect();
 
-    let mut captures = init::build_captures(screenshots.frames)?;
+    let captures = init::build_captures(screenshots.frames)?;
     let placements = init::build_placements(&outputs, hidpi);
-    let compatible = super::frame_backdrop::compatible(&captures, &placements);
-    if !compatible {
-        overlay.set_composited_background(false);
-    }
-    let native_scene = compatible
-        && std::env::var_os("MARK_SHOT_CAPTURE_SCENE").is_none_or(|value| value != "0")
-        && overlay.enable_capture_scene(&mut captures)?;
-    log::info!("【截图场景】【能力选择】稀疏前景={native_scene}，原始网格兼容={compatible}");
-    // 3. 【截图】【覆盖层显示】原始帧已经进入私有来源后才分配绘制与原生表面，避免两份整屏缓冲叠加缓存写入峰值
-    let present_at = std::time::Instant::now();
-    overlay.present(&targets)?;
-    let present_dt = present_at.elapsed();
-    let (canvas, dimmed, annotations) =
-        init::build_layers_with_transparency(&placements, launch.fullscreen || native_scene);
-    prof.mark("base_pixmaps + layers + placements");
-
-    let icons_cache = icons_handle.join().expect("Failed to join icons thread");
-
-    let mut editor_state = EditorState::new(
-        Layers {
-            captures,
-            canvas,
-            dimmed,
-            annotations,
-        },
+    Ok(Desktop {
+        targets,
         placements,
-        icons_cache,
-        TextState {
-            font_system: crate::fonts::ui_system::new(),
-            system_fonts: Some(system_fonts),
-            swash_cache: SwashCache::new(),
-            editors: HashMap::new(),
-            editing: None,
-        },
-        build_ocr_state(),
-    );
-    editor_state.enable_region_rendering();
-    editor_state.region_rendering.native_scene = native_scene;
-    prof.mark("editor_state built");
-
-    super::frame_backdrop::configure(&mut editor_state, overlay.as_mut(), preferred && compatible);
-    for (i, capture) in editor_state.captures.iter().enumerate() {
-        let pixmap = &capture.pixmap;
-        overlay.set_background_source(i, pixmap)?;
-    }
-    prof.mark("backgrounds uploaded");
-    prof.mark("native surfaces prepared");
-    prof.mark_external("  ^ native surface preparation", present_dt);
-
-    if !launch.fullscreen {
-        super::region_detection::task::start(&mut editor_state, overlay.as_mut(), &windows);
-    } else {
-        editor_state.region_detection.deferred_windows = Some(windows);
-    }
-
-    Ok((editor_state, overlay))
+        captures,
+        windows,
+        ..Default::default()
+    })
 }
 
 pub(super) fn build_ocr_state() -> OcrState {

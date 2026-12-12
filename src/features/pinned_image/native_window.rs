@@ -25,6 +25,8 @@ mod resize_tests;
 use popup::Menu;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
+pub(crate) const APP_ID: &str = "mark-shot-pin";
+
 struct Pin {
     image: PinnedImage,
     position_offset: Option<(f64, f64)>,
@@ -85,6 +87,11 @@ impl WindowContent for Pin {
     /// 【原生贴图】【原始位置】无参数，返回选区交接位置，缺省交给平台居中
     fn initial_position(&self) -> Option<(i32, i32)> {
         self.initial
+    }
+
+    /// 【原生贴图】【原位替换】按 position 记住移动后的窗口位置，编辑确认后用于新贴图，无返回值
+    fn position_changed(&mut self, position: (i32, i32)) {
+        self.initial = Some(position);
     }
     /// 【原生贴图】【预览尺寸】无参数，返回缩放后的逻辑尺寸，原生窗口跟随预览，原图字节保持独立
     fn preferred_size(&self) -> Option<(u32, u32)> {
@@ -313,7 +320,7 @@ pub(crate) fn run_at_seed(
     }
     let spec = WindowSpec {
         title: "Pinned Mark Shot".into(),
-        app_id: "mark-shot-pin".into(),
+        app_id: APP_ID.into(),
         size: image.size(),
         minimum: (24, 24),
     };
