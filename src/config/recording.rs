@@ -44,6 +44,14 @@ impl Default for Recording {
 }
 
 impl Recording {
+    pub(crate) const AUDIO_SOURCES: &[&str] = &[
+        "off",
+        "system",
+        "microphone",
+        #[cfg(target_os = "macos")]
+        "mixed",
+    ];
+
     /// 【录制配置】【启动校验】无参数，返回非法配置原因；不静默更改用户值
     pub fn validate(&self) -> Result<(), String> {
         for (value, choices, field) in [
@@ -58,11 +66,7 @@ impl Recording {
                 &["auto", "hardware", "software"][..],
                 "encoder",
             ),
-            (
-                self.audio.as_str(),
-                &["off", "system", "microphone"][..],
-                "audio",
-            ),
+            (self.audio.as_str(), Self::AUDIO_SOURCES, "audio"),
         ] {
             if !choices.contains(&value) {
                 return Err(format!(

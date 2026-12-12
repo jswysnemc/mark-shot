@@ -1,3 +1,5 @@
+mod mixer;
+
 use super::{Frame, Source, Step, Target, choose};
 use crate::{
     backend::macos::{capture, display},
@@ -17,7 +19,8 @@ unsafe extern "C" {
         display: u32,
         fps: u32,
         cursor: bool,
-        audio: i32,
+        system_audio: bool,
+        microphone: bool,
         panel: bool,
         width: *mut u32,
         height: *mut u32,
@@ -30,11 +33,13 @@ unsafe extern "C" {
         timeout: f64,
         error: *mut c_char,
     ) -> i32;
+    fn ms_macos_record_host_time() -> i64;
     fn ms_macos_record_audio(
         stream: *mut c_void,
+        microphone: bool,
         samples: *mut f32,
         capacity: usize,
-        age: *mut i64,
+        pts: *mut i64,
         error: *mut c_char,
     ) -> i32;
     fn ms_macos_record_pause(stream: *mut c_void, paused: bool, error: *mut c_char) -> bool;
@@ -78,19 +83,25 @@ impl Drop for Stream {
 
 pub(in crate::features::recording) struct Capture {
     stream: Rc<Stream>,
+    sources: [bool; 2],
     pixels: Vec<u8>,
     size: (u32, u32),
     ready: bool,
 }
 
+fn audio_sources(config: &Recording) -> Result<[bool; 2], String> {
+    match (config.format.as_str(), config.audio.as_str()) {
+        ("gif", _) | (_, "off") => Ok([false, false]),
+        (_, "system") => Ok([true, false]),
+        (_, "microphone") => Ok([false, true]),
+        (_, "mixed") => Ok([true, true]),
+        _ => Err("Unsupported recording audio source".into()),
+    }
+}
+
 impl Capture {
     pub fn open(target: &Input, config: &Recording) -> Result<Self, String> {
-        let audio = match (config.format.as_str(), config.audio.as_str()) {
-            ("gif", _) | (_, "off") => 0,
-            (_, "system") => 1,
-            (_, "microphone") => 2,
-            _ => return Err("Unsupported recording audio source".into()),
-        };
+        let sources = audio_sources(config)?;
         capture::authorize()?;
         let (mut width, mut height) = (0, 0);
         let mut error = [0; 512];
@@ -99,7 +110,8 @@ impl Capture {
                 target.display,
                 config.frame_rate(),
                 config.cursor,
-                audio,
+                sources[0],
+                sources[1],
                 config.keep_controls_visible || config.show_hidden_notice,
                 &mut width,
                 &mut height,
@@ -109,6 +121,7 @@ impl Capture {
         let stream = Stream(NonNull::new(ptr).ok_or_else(|| message(&error))?);
         Ok(Self {
             stream: Rc::new(stream),
+            sources,
             pixels: vec![0; width as usize * height as usize * 4],
             size: (width, height),
             ready: false,
@@ -118,6 +131,9 @@ impl Capture {
     pub fn audio(&self) -> Audio {
         Audio {
             stream: self.stream.clone(),
+            sources: self.sources,
+            mixer: (self.sources == [true, true]).then(mixer::Mixer::default),
+            host: HostTime::now(),
             samples: vec![0.0; 96000],
             last: Instant::now(),
             received: false,
@@ -177,8 +193,37 @@ impl Source for Capture {
     }
 }
 
+struct HostTime {
+    nanos: i64,
+    instant: Instant,
+}
+
+impl HostTime {
+    fn now() -> Self {
+        let before = Instant::now();
+        let nanos = unsafe { ms_macos_record_host_time() };
+        Self {
+            nanos,
+            instant: before + before.elapsed() / 2,
+        }
+    }
+
+    fn at(&self, pts: i64) -> Result<Instant, String> {
+        let delta = Duration::from_nanos(self.nanos.abs_diff(pts));
+        if pts >= self.nanos {
+            self.instant.checked_add(delta)
+        } else {
+            self.instant.checked_sub(delta)
+        }
+        .ok_or_else(|| "Invalid audio timestamp".into())
+    }
+}
+
 pub(in crate::features::recording) struct Audio {
     stream: Rc<Stream>,
+    sources: [bool; 2],
+    mixer: Option<mixer::Mixer>,
+    host: HostTime,
     samples: Vec<f32>,
     last: Instant,
     received: bool,
@@ -187,6 +232,7 @@ pub(in crate::features::recording) struct Audio {
 impl Audio {
     pub fn pause(&mut self, paused: bool) -> Result<(), String> {
         if !paused {
+            self.host = HostTime::now();
             self.last = Instant::now();
         }
         let mut error = [0; 512];
@@ -195,20 +241,50 @@ impl Audio {
             .ok_or_else(|| message(&error))
     }
 
-    pub fn received(&self) -> bool {
-        self.received
+    pub fn check_received(&self) -> Result<(), String> {
+        if let Some(mixer) = &self.mixer {
+            return mixer.check_received();
+        }
+        if !self.received {
+            return Err("录音来源没有提供样本 / Audio source provided no samples".into());
+        }
+        Ok(())
     }
 
     pub fn drain(&mut self, encoder: &mut Encoder, clock: &Clock) -> Result<(), String> {
+        if self.sources[0] {
+            self.read(encoder, clock, false)?;
+        }
+        if self.sources[1] {
+            self.read(encoder, clock, true)?;
+        }
+        if let Some(mixer) = &mut self.mixer {
+            return mixer.drain(clock, Instant::now(), |samples, pts| {
+                encoder.audio(samples, pts)
+            });
+        }
+        if !clock.paused() && self.last.elapsed() > Duration::from_secs(3) {
+            return Err("录音来源无响应 / Audio source stopped delivering samples".into());
+        }
+        Ok(())
+    }
+
+    fn read(
+        &mut self,
+        encoder: &mut Encoder,
+        clock: &Clock,
+        microphone: bool,
+    ) -> Result<(), String> {
         for _ in 0..96 {
             let mut error = [0; 512];
-            let mut age = 0;
+            let mut pts = 0;
             let frames = unsafe {
                 ms_macos_record_audio(
                     self.stream.0.as_ptr(),
+                    microphone,
                     self.samples.as_mut_ptr(),
                     self.samples.len(),
-                    &mut age,
+                    &mut pts,
                     error.as_mut_ptr(),
                 )
             };
@@ -218,18 +294,33 @@ impl Audio {
             if frames == 0 {
                 break;
             }
-            let now = Instant::now();
-            let at = now
-                .checked_sub(Duration::from_micros(age.max(0) as u64))
-                .ok_or("Invalid audio timestamp")?;
-            if submit(encoder, clock, at, &self.samples[..frames as usize * 2])? {
+            let at = self.host.at(pts)?;
+            let samples = &self.samples[..frames as usize * 2];
+            if let Some(mixer) = &mut self.mixer {
+                mixer.push(clock, at, microphone, samples)?;
+            } else if submit(encoder, clock, at, samples)? {
                 self.received = true;
-                self.last = now;
+                self.last = Instant::now();
             }
         }
-        if !clock.paused() && self.last.elapsed() > Duration::from_secs(3) {
-            return Err("录音来源无响应 / Audio source stopped delivering samples".into());
-        }
         Ok(())
+    }
+}
+
+#[test]
+fn mixed_audio_opens_both_sources_only_for_video() {
+    for (audio, sources) in [
+        ("off", [false, false]),
+        ("system", [true, false]),
+        ("microphone", [false, true]),
+        ("mixed", [true, true]),
+    ] {
+        let mut config = Recording {
+            audio: audio.into(),
+            ..Default::default()
+        };
+        assert_eq!(audio_sources(&config).unwrap(), sources);
+        config.format = "gif".into();
+        assert_eq!(audio_sources(&config).unwrap(), [false, false]);
     }
 }

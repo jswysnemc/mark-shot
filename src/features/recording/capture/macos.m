@@ -4,7 +4,9 @@
 @interface MSRecordingSink : NSObject <SCStreamDelegate, SCStreamOutput>
 @property(nonatomic, strong) NSCondition *ready;
 @property(nonatomic, strong) id image;
-@property(nonatomic, strong) NSMutableArray *audio;
+@property(nonatomic, strong) dispatch_queue_t queue;
+@property(nonatomic, strong) MSRecordingAudio *systemAudio;
+@property(nonatomic, strong) MSRecordingAudio *microphone;
 @property(nonatomic, strong) NSString *failure;
 @end
 
@@ -12,7 +14,7 @@
 - (instancetype)init {
     if ((self = [super init])) {
         _ready = [NSCondition new];
-        _audio = [NSMutableArray array];
+        _queue = dispatch_queue_create("mark-shot.recording", DISPATCH_QUEUE_SERIAL);
     }
     return self;
 }
@@ -37,10 +39,11 @@
         _image = (__bridge id)image;
         [_ready signal];
         [_ready unlock];
-    } else {
+    } else if (type == SCStreamOutputTypeAudio || type == SCStreamOutputTypeMicrophone) {
+        MSRecordingAudio *source = type == SCStreamOutputTypeAudio ? _systemAudio : _microphone;
         [_ready lock];
-        if (_audio.count < 96) {
-            [_audio addObject:(__bridge id)sample];
+        if (source.pending.count < 96) {
+            [source.pending addObject:(__bridge id)sample];
         } else {
             _failure = @"Recording audio queue overflow";
             [_ready signal];
@@ -58,7 +61,6 @@
 @property(nonatomic, strong) SCStreamConfiguration *config;
 @property(nonatomic, strong) SCStream *stream;
 @property(nonatomic, strong) MSRecordingSink *sink;
-@property(nonatomic, strong) MSRecordingAudio *converter;
 @end
 @implementation MSRecording
 @end
@@ -107,7 +109,9 @@ static bool begin(MSRecording *recording, char *error) {
     MSRecordingSink *sink = [MSRecordingSink new];
     SCStreamConfiguration *config = recording.config;
     SCStream *stream = [[SCStream alloc] initWithFilter:recording.filter configuration:config delegate:sink];
-    dispatch_queue_t queue = dispatch_queue_create("mark-shot.recording", DISPATCH_QUEUE_SERIAL);
+    dispatch_queue_t queue = sink.queue;
+    if (config.capturesAudio) sink.systemAudio = [MSRecordingAudio new];
+    if (config.captureMicrophone) sink.microphone = [MSRecordingAudio new];
     NSError *failure;
     if (![stream addStreamOutput:sink type:SCStreamOutputTypeScreen sampleHandlerQueue:queue error:&failure] ||
         (config.capturesAudio && ![stream addStreamOutput:sink type:SCStreamOutputTypeAudio
@@ -123,14 +127,14 @@ static bool begin(MSRecording *recording, char *error) {
     }
     recording.sink = sink;
     recording.stream = stream;
-    recording.converter = config.capturesAudio || config.captureMicrophone ? [MSRecordingAudio new] : nil;
     return true;
 }
 
-void *ms_macos_record_open(uint32_t display, uint32_t fps, bool cursor, int audio, bool panel,
+void *ms_macos_record_open(uint32_t display, uint32_t fps, bool cursor, bool systemAudio,
+                           bool microphone, bool panel,
                            uint32_t *width, uint32_t *height, char *error) {
     @autoreleasepool {
-        if (audio == 2 && !MSAuthorizeMicrophone(error)) return NULL;
+        if (microphone && !MSAuthorizeMicrophone(error)) return NULL;
         if (!display) display = CGMainDisplayID();
         SCShareableContent *content = MSShareableContent(error);
         if (!content) return NULL;
@@ -150,8 +154,8 @@ void *ms_macos_record_open(uint32_t display, uint32_t fps, bool cursor, int audi
         *height = (uint32_t)config.height;
         config.queueDepth = 3;
         config.minimumFrameInterval = CMTimeMake(1, (int32_t)fps);
-        config.capturesAudio = audio == 1;
-        config.captureMicrophone = audio == 2;
+        config.capturesAudio = systemAudio;
+        config.captureMicrophone = microphone;
         config.excludesCurrentProcessAudio = YES;
         config.sampleRate = 48000;
         config.channelCount = 2;
@@ -210,13 +214,20 @@ int ms_macos_record_next(void *ptr, uint8_t *pixels, size_t length, double timeo
     }
 }
 
-int ms_macos_record_audio(void *ptr, float *samples, size_t capacity, int64_t *age, char *error) {
-    @autoreleasepool {
+int64_t ms_macos_record_host_time(void) {
+    CMTime now = CMClockGetTime(CMClockGetHostTimeClock());
+    return CMTimeConvertScale(now, NSEC_PER_SEC, kCMTimeRoundingMethod_Default).value;
+}
+
+int ms_macos_record_audio(void *ptr, bool microphone, float *samples, size_t capacity,
+                          int64_t *pts, char *error) {
+    while (true) @autoreleasepool {
         MSRecording *recording = (__bridge MSRecording *)ptr;
         MSRecordingSink *sink = recording.sink;
         [sink.ready lock];
-        id sample = sink.audio.firstObject;
-        if (sample) [sink.audio removeObjectAtIndex:0];
+        MSRecordingAudio *source = microphone ? sink.microphone : sink.systemAudio;
+        id sample = source.pending.firstObject;
+        if (sample) [source.pending removeObjectAtIndex:0];
         NSString *failure = sink.failure;
         [sink.ready unlock];
         if (failure) {
@@ -224,14 +235,13 @@ int ms_macos_record_audio(void *ptr, float *samples, size_t capacity, int64_t *a
             return -1;
         }
         if (!sample) {
-            if (!recording.stream) {
+            if (!recording.stream && !sink.systemAudio.pending.count && !sink.microphone.pending.count)
                 recording.sink = nil;
-                recording.converter = nil;
-            }
             return 0;
         }
-        return [recording.converter read:(__bridge CMSampleBufferRef)sample samples:samples
-                               capacity:capacity age:age error:error];
+        CMSampleBufferRef buffer = (__bridge CMSampleBufferRef)sample;
+        int frames = [source read:buffer samples:samples capacity:capacity pts:pts error:error];
+        if (frames != 0) return frames;
     }
 }
 
@@ -242,8 +252,9 @@ bool ms_macos_record_pause(void *ptr, bool paused, char *error) {
         if (paused) {
             if (!recording.stream) return true;
             if (!transition(recording.stream, false, error)) return false;
+            dispatch_sync(recording.sink.queue, ^{});
             recording.stream = nil;
-            if (!recording.converter) recording.sink = nil;
+            if (!recording.sink.systemAudio && !recording.sink.microphone) recording.sink = nil;
             return true;
         }
         return recording.stream || begin(recording, error);

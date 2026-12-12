@@ -255,6 +255,9 @@ pub(super) fn run(
     if let (Some(audio), Some(encoder), Some(clock)) = (&mut audio, &mut encoder, &clock) {
         audio.pause(true)?;
         audio.drain(encoder, clock)?;
+        #[cfg(target_os = "macos")]
+        audio.check_received()?;
+        #[cfg(target_os = "linux")]
         if !audio.received() {
             return Err("录音来源没有提供样本 / Audio source provided no samples".into());
         }

@@ -38,8 +38,20 @@ impl Parameter {
     pub(crate) fn choices(self, config: &Recording, cn: bool) -> Vec<String> {
         let labels: &[&str] = match (self, cn) {
             (Self::Format, _) => &["MP4", "MKV", "GIF"],
-            (Self::Audio, true) => &["关闭", "系统声音", "麦克风"],
-            (Self::Audio, false) => &["Off", "System", "Microphone"],
+            (Self::Audio, true) => &[
+                "关闭",
+                "系统声音",
+                "麦克风",
+                #[cfg(target_os = "macos")]
+                "系统 + 麦克风",
+            ],
+            (Self::Audio, false) => &[
+                "Off",
+                "System",
+                "Microphone",
+                #[cfg(target_os = "macos")]
+                "System + Mic",
+            ],
             (Self::Quality, true) => &["均衡", "高画质", "小文件"],
             (Self::Quality, false) => &["Balanced", "High", "Smaller file"],
             (Self::Encoder, true) => &["自动", "硬件", "软件"],
@@ -66,7 +78,7 @@ impl Parameter {
     pub(crate) fn selected(self, config: &Recording) -> usize {
         let (values, current): (&[&str], &str) = match self {
             Self::Format => (&["mp4", "mkv", "gif"], &config.format),
-            Self::Audio => (&["off", "system", "microphone"], &config.audio),
+            Self::Audio => (Recording::AUDIO_SOURCES, &config.audio),
             Self::Quality => (&["balanced", "high", "efficient"], &config.quality),
             Self::Encoder => (&["auto", "hardware", "software"], &config.encoder),
             Self::Cursor => return usize::from(config.cursor),
@@ -114,7 +126,7 @@ impl Parameter {
             _ => {
                 let (values, target): (&[&str], &mut String) = match self {
                     Self::Format => (&["mp4", "mkv", "gif"], &mut config.format),
-                    Self::Audio => (&["off", "system", "microphone"], &mut config.audio),
+                    Self::Audio => (Recording::AUDIO_SOURCES, &mut config.audio),
                     Self::Quality => (&["balanced", "high", "efficient"], &mut config.quality),
                     Self::Encoder => (&["auto", "hardware", "software"], &mut config.encoder),
                     _ => unreachable!(),

@@ -29,10 +29,24 @@ bool MSAuthorizeMicrophone(char *error) {
 @implementation MSRecordingAudio {
     AVAudioConverter *_converter;
     AVAudioFormat *_output;
+    int64_t _anchor;
+    int64_t _converted;
+    double _expectedInput;
+}
+
+- (instancetype)init {
+    if ((self = [super init])) _pending = [NSMutableArray array];
+    return self;
 }
 
 - (int)read:(CMSampleBufferRef)sample samples:(float *)samples capacity:(size_t)capacity
-        age:(int64_t *)age error:(char *)error {
+        pts:(int64_t *)pts error:(char *)error {
+    CMTime time = CMSampleBufferGetPresentationTimeStamp(sample);
+    if (!CMTIME_IS_NUMERIC(time)) {
+        MSCaptureError(error, @"Missing audio timestamp");
+        return -1;
+    }
+    *pts = CMTimeConvertScale(time, NSEC_PER_SEC, kCMTimeRoundingMethod_Default).value;
     const AudioStreamBasicDescription *asbd = CMAudioFormatDescriptionGetStreamBasicDescription(
         CMSampleBufferGetFormatDescription(sample));
     CMItemCount frames = CMSampleBufferGetNumSamples(sample);
@@ -47,6 +61,7 @@ bool MSAuthorizeMicrophone(char *error) {
             sampleRate:48000 channels:2 interleaved:YES];
     }
     if (![_converter.inputFormat isEqual:format]) {
+        _converted = 0;
         _converter = format ? [[AVAudioConverter alloc] initFromFormat:format toFormat:_output] : nil;
         _converter.primeMethod = AVAudioConverterPrimeMethod_None;
     }
@@ -80,13 +95,24 @@ bool MSAuthorizeMicrophone(char *error) {
         MSCaptureError(error, failure.localizedDescription);
         return -1;
     }
-    CMTime now = CMClockGetTime(CMClockGetHostTimeClock());
-    CMTime delta = CMTimeSubtract(now, CMSampleBufferGetPresentationTimeStamp(sample));
-    if (!CMTIME_IS_NUMERIC(delta) || !output.floatChannelData) {
-        MSCaptureError(error, @"Missing audio samples or timestamp");
+    if (!output.floatChannelData) {
+        MSCaptureError(error, @"Missing audio samples");
         return -1;
     }
-    *age = CMTimeConvertScale(delta, 1000000, kCMTimeRoundingMethod_Default).value;
+    if (format.sampleRate != _output.sampleRate) {
+        double period = NSEC_PER_SEC / _output.sampleRate;
+        double next = _anchor + _converted * period;
+        int64_t captured = *pts;
+        if (_converted && fabs(captured - _expectedInput) < period / 2 &&
+            fabs(captured - next) <= period + 1) {
+            *pts = llround(next);
+        } else {
+            _anchor = captured;
+            _converted = 0;
+        }
+        _expectedInput = captured + frames * (double)NSEC_PER_SEC / format.sampleRate;
+        _converted += output.frameLength;
+    }
     memcpy(samples, output.floatChannelData[0], output.frameLength * 2 * sizeof(float));
     return (int)output.frameLength;
 }

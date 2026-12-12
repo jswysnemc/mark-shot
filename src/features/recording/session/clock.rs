@@ -46,7 +46,11 @@ impl Clock {
             .map(|value| value.as_micros().min(i64::MAX as u128) as i64)
     }
 
-    fn audio<'a>(&self, at: Instant, samples: &'a [f32]) -> Option<(i64, &'a [f32])> {
+    pub(in crate::features::recording) fn audio<'a>(
+        &self,
+        at: Instant,
+        samples: &'a [f32],
+    ) -> Option<(i64, &'a [f32])> {
         let frames = samples.len() / 2;
         let index = |boundary: Instant| {
             let nanos = boundary.saturating_duration_since(at).as_nanos();

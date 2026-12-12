@@ -1,6 +1,9 @@
 //! 【录制设置】【选项模型】每行的取值、标签与写入规则集中定义，绘制与输入共用同一来源
 
-use crate::{config::recording::Recording, features::recording::Target};
+use crate::{
+    config::recording::Recording,
+    features::recording::{Target, tool_options::Parameter},
+};
 
 /// 准备窗口的一行配置
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -74,14 +77,7 @@ pub(super) fn choices(row: Row, config: &Recording, target: &Target, cn: bool) -
             ]
         }
         Row::Format => vec!["MP4".into(), "MKV".into(), "GIF".into()],
-        Row::Audio => if cn {
-            ["关闭", "系统声音", "麦克风"]
-        } else {
-            ["Off", "System", "Microphone"]
-        }
-        .iter()
-        .map(|label| (*label).into())
-        .collect(),
+        Row::Audio => Parameter::Audio.choices(config, cn),
         Row::Quality => if cn {
             ["均衡", "高画质", "小文件"]
         } else {
@@ -106,7 +102,8 @@ pub(super) fn choices(row: Row, config: &Recording, target: &Target, cn: bool) -
 pub(super) fn count(row: Row, config: &Recording) -> usize {
     match row {
         Row::Source => 2,
-        Row::Format | Row::Audio | Row::Quality => 3,
+        Row::Format | Row::Quality => 3,
+        Row::Audio => Recording::AUDIO_SOURCES.len(),
         Row::Fps => frame_rates(config).len(),
         Row::Countdown => countdowns(config.countdown).len(),
     }
@@ -120,10 +117,7 @@ pub(super) fn selected(row: Row, config: &Recording, target: &Target) -> usize {
             .iter()
             .position(|value| *value == config.format)
             .unwrap_or(0),
-        Row::Audio => ["off", "system", "microphone"]
-            .iter()
-            .position(|value| *value == config.audio)
-            .unwrap_or(0),
+        Row::Audio => Parameter::Audio.selected(config),
         Row::Quality => ["balanced", "high", "efficient"]
             .iter()
             .position(|value| *value == config.quality)
@@ -163,9 +157,7 @@ pub(super) fn choose(
             Outcome::Redraw
         }
         Row::Audio => {
-            if let Some(value) = ["off", "system", "microphone"].get(index) {
-                config.audio = (*value).into();
-            }
+            Parameter::Audio.choose(index, config);
             Outcome::Redraw
         }
         Row::Quality => {
@@ -253,6 +245,37 @@ fn countdown_label(value: u32, cn: bool) -> String {
 mod tests {
     use super::*;
     use crate::features::recording::Format;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mixed_audio_round_trips_through_setup_and_toolbar() {
+        let mut config = Recording::default();
+        let mut target = Target::default();
+        let audio = Parameter::Audio;
+        for cn in [true, false] {
+            let labels = choices(Row::Audio, &config, &target, cn);
+            assert_eq!(labels.len(), 4);
+            assert_eq!(labels, audio.choices(&config, cn));
+            assert_eq!(
+                labels[3],
+                if cn {
+                    "系统 + 麦克风"
+                } else {
+                    "System + Mic"
+                }
+            );
+        }
+        choose(Row::Audio, 3, &mut config, &mut target);
+        assert_eq!(config.audio, "mixed");
+        assert_eq!(audio.selected(&config), 3);
+        audio.choose(0, &mut config);
+        assert_eq!(config.audio, "off");
+        audio.choose(3, &mut config);
+        assert_eq!(selected(Row::Audio, &config, &target), 3);
+        config.format = "gif".into();
+        assert!(!enabled(Row::Audio, &config));
+        assert!(!audio.enabled(&config));
+    }
 
     /// 【录制设置测试】【选项往返】选中序号与写入后的取值一致，自定义帧率不会从选项中消失
     #[test]
