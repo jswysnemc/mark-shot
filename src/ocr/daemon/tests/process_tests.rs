@@ -190,7 +190,7 @@ fn stop_kills_a_frozen_daemon() {
 #[test]
 fn daemon_does_not_inherit_descriptors() {
     let (dir, paths) = dir_and_paths("proc-fd");
-    let file = fs::File::open("/proc/self/stat").unwrap();
+    let file = fs::File::open("/dev/null").unwrap();
     // dup without CLOEXEC — simulates an fd left open by a third-party library
     let leaked = nix::unistd::dup(&file).unwrap();
     let mut command = child_command(&dir, 0);

@@ -41,7 +41,21 @@ pub struct Paths {
 
 impl Paths {
     pub fn from_env() -> Option<Self> {
+        #[cfg(target_os = "linux")]
         let dir = std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty())?;
+        #[cfg(target_os = "macos")]
+        let dir = {
+            use std::os::unix::fs::MetadataExt;
+            let root = std::env::temp_dir();
+            let meta = fs::symlink_metadata(&root).ok()?;
+            if !meta.is_dir()
+                || meta.uid() != nix::unistd::Uid::effective().as_raw()
+                || meta.mode() & 0o077 != 0
+            {
+                return None;
+            }
+            root.into_os_string()
+        };
         Some(Self::in_dir(PathBuf::from(dir).join("mark-shot")))
     }
 
@@ -145,7 +159,7 @@ pub fn resolve_mode(settings: &EngineSettings) -> Mode {
         info!("ocr: engine mode = {mode:?} ({how})");
     } else {
         let why = if paths.is_none() {
-            "no XDG_RUNTIME_DIR".to_owned()
+            "no private runtime directory".to_owned()
         } else if let Some(record) = measured.filter(|_| cpu_won) {
             format!("measured here: {}", record.summary())
         } else if ruled_out {
@@ -347,8 +361,7 @@ pub fn spawn_detached(mut command: Command, log: Option<std::fs::File>) -> io::R
 pub const DAEMON_ARG: &str = "--ocr-daemon";
 
 pub fn cli(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn Error>> {
-    let paths = Paths::from_env()
-        .ok_or("XDG_RUNTIME_DIR is not set, the OCR daemon has nowhere to live")?;
+    let paths = Paths::from_env().ok_or("the OCR daemon requires a private runtime directory")?;
     match args.next().as_deref() {
         None | Some("serve") => serve(paths),
         Some("status") => status(&paths),

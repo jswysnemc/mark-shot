@@ -33,7 +33,7 @@
 // takes much more time, so it makes sense for it to be in a daemon. Yet, daemon takes GPU memory, and having a background
 // daemon with always 100+mb taken is not a good idea, sooo it's not optimal
 pub mod bidi;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub mod daemon;
 #[cfg(target_os = "windows")]
 #[path = "ocr/daemon_windows.rs"]
