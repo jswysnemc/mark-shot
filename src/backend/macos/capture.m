@@ -27,14 +27,39 @@ SCShareableContent *MSShareableContent(char *error) {
     return content;
 }
 
-SCContentFilter *MSDisplayFilter(SCShareableContent *content, CGDirectDisplayID display, char *error) {
+static SCRunningApplication *current_process(SCShareableContent *content) {
+    for (SCRunningApplication *app in content.applications) {
+        if (app.processID == getpid()) return app;
+    }
+    for (SCWindow *window in content.windows) {
+        if (window.owningApplication.processID == getpid()) return window.owningApplication;
+    }
+    return nil;
+}
+
+SCContentFilter *MSDisplayFilter(SCShareableContent *content, CGDirectDisplayID display,
+                                 bool panel, char *error) {
     for (SCDisplay *screen in content.displays) {
         if (screen.displayID != display) continue;
-        for (SCRunningApplication *app in content.applications) {
-            if (app.processID == getpid()) {
-                return [[SCContentFilter alloc] initWithDisplay:screen excludingApplications:@[app]
-                                                exceptingWindows:@[]];
+        SCRunningApplication *app = current_process(content);
+        if (!app && panel) {
+            dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+            __block SCRunningApplication *local;
+            [SCShareableContent getCurrentProcessShareableContentWithCompletionHandler:
+                ^(SCShareableContent *own, NSError *failure) {
+                    (void)failure;
+                    local = current_process(own);
+                    dispatch_semaphore_signal(ready);
+                }];
+            if (dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) || !local) {
+                MSCaptureError(error, @"无法排除控制面板 / Cannot exclude the capture controls");
+                return nil;
             }
+            app = local;
+        }
+        if (app) {
+            return [[SCContentFilter alloc] initWithDisplay:screen excludingApplications:@[app]
+                                            exceptingWindows:@[]];
         }
         return [[SCContentFilter alloc] initWithDisplay:screen excludingWindows:@[]];
     }
@@ -66,14 +91,14 @@ static SCContentFilter *window_filter(SCShareableContent *content, CGWindowID wi
     return nil;
 }
 
-void *ms_macos_filters(const uint32_t *ids, size_t count, bool window, char *error) {
+void *ms_macos_filters(const uint32_t *ids, size_t count, bool window, bool panel, char *error) {
     @autoreleasepool {
         SCShareableContent *content = MSShareableContent(error);
         if (!content) return NULL;
         NSMutableArray *filters = [NSMutableArray arrayWithCapacity:count];
         for (size_t i = 0; i < count; ++i) {
             SCContentFilter *filter = window ? window_filter(content, ids[i], error)
-                                             : MSDisplayFilter(content, ids[i], error);
+                                             : MSDisplayFilter(content, ids[i], panel, error);
             if (!filter) return NULL;
             [filters addObject:filter];
         }

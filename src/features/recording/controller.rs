@@ -19,6 +19,8 @@ impl Controller {
         target: Target,
     ) -> Result<Self, String> {
         config.validate()?;
+        #[cfg(target_os = "macos")]
+        let target = backend::Input::bind(&target)?;
         let output = Output::create(&config)?;
         let (sender, commands) = mpsc::sync_channel(8);
         let status = Arc::new(Mutex::new(Status {

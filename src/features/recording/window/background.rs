@@ -9,45 +9,49 @@ const POLL: Duration = Duration::from_millis(100);
 /// 录制结束后保留命令服务的时间，让打开中的截图界面读到最终状态
 const LINGER: Duration = Duration::from_millis(2500);
 
-/// 【录制后台】【等待结束】按 host 阻塞到工作线程完成采集与导出，保存期间在独立线程展示提示并在结束时立即关闭，返回最终状态
 pub(super) fn wait(host: &Shared) -> Status {
-    let mut saving_notice: Option<(super::notice::Cancel, std::thread::JoinHandle<()>)> = None;
-    loop {
-        let (active, phase) = {
-            let host = host.borrow();
-            (host.active(), host.snapshot().phase)
-        };
-        if !active {
-            break;
-        }
-        if saving_notice.is_none() && phase == "saving" {
+    let host = host.borrow();
+    let Some(controller) = host.controller() else {
+        return host.snapshot();
+    };
+    while !controller.finished() {
+        if controller.snapshot().phase == "saving" {
             let cn =
                 crate::ui::language::Language::current() == crate::ui::language::Language::Chinese;
-            let cancel = super::notice::Cancel::default();
-            let worker_cancel = cancel.clone();
             let title = if cn {
-                "正在停止并保存录制…".to_owned()
+                "正在停止并保存录制…"
             } else {
-                "Stopping and saving recording…".to_owned()
+                "Stopping and saving recording…"
             };
-            let handle = std::thread::spawn(move || {
+            let cancel = super::notice::Cancel::default();
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    while !controller.finished() {
+                        std::thread::sleep(POLL);
+                    }
+                    cancel.close();
+                });
                 let _ = super::notice::run_cancelable(
-                    title,
+                    title.into(),
                     String::new(),
                     String::new(),
                     false,
-                    worker_cancel,
+                    cancel.clone(),
                 );
             });
-            saving_notice = Some((cancel, handle));
+            break;
         }
+        #[cfg(target_os = "macos")]
+        unsafe {
+            unsafe extern "C" {
+                fn ms_macos_record_wait(seconds: f64);
+            }
+            ms_macos_record_wait(POLL.as_secs_f64());
+        }
+        #[cfg(not(target_os = "macos"))]
         std::thread::sleep(POLL);
     }
-    if let Some((cancel, handle)) = saving_notice {
-        cancel.close();
-        let _ = handle.join();
-    }
-    host.borrow().snapshot()
+    host.snapshot()
 }
 
 /// 【录制后台】【失败提示】按 detail 分行显示失败原因和可选恢复目录，窗口不可用时发送桌面通知，无返回值

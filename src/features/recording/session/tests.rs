@@ -20,7 +20,7 @@ fn private_native_recording_pause_resume() {
         fps: 30,
         ..Default::default()
     };
-    let target = Target {
+    let target = super::super::Target {
         display: std::env::var("MARK_SHOT_TEST_OUTPUT").unwrap_or_default(),
         crop: Some([20, 40, 320, 240]),
         format: None,
@@ -52,6 +52,8 @@ fn private_native_recording_pause_resume() {
         }
         send.send(Command::Stop).unwrap();
     });
+    #[cfg(target_os = "macos")]
+    let target = Input::bind(&target).unwrap();
     let result = run(
         &config,
         &target,

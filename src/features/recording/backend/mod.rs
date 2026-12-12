@@ -3,7 +3,11 @@
 #[cfg(target_os = "windows")]
 mod windows;
 
-use super::{Command, Status, Target};
+#[cfg(not(target_os = "macos"))]
+pub(super) use super::Target as Input;
+#[cfg(target_os = "macos")]
+pub(super) use super::capture::macos::Input;
+use super::{Command, Status};
 use crate::config::recording::Recording;
 use std::{
     path::Path,
@@ -15,12 +19,12 @@ pub type Shared = Arc<Mutex<Status>>;
 /// 【录制后端】【执行分发】按配置、目标和工作路径录制，commands 接收控制，status 只保留最新状态
 pub fn run(
     config: &Recording,
-    target: &Target,
+    target: &Input,
     path: &Path,
     commands: &Receiver<Command>,
     status: &Shared,
 ) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     return super::session::run(config, target, path, commands, status);
     #[cfg(target_os = "windows")]
     return windows::run(config, target, path, commands, status);

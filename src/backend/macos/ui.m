@@ -39,6 +39,7 @@ void MSSend(MSEvent event) {
 
 int ms_ui_dispatch(double seconds) {
     @autoreleasepool {
+        if (atomic_exchange(&posted, false)) return 2;
         NSDate *deadline = seconds < 0 ? NSDate.distantFuture :
             [NSDate dateWithTimeIntervalSinceNow:seconds];
         waiting = YES;
@@ -47,8 +48,7 @@ int ms_ui_dispatch(double seconds) {
         waiting = NO;
         if (!event) return 0;
         if (event.type == NSEventTypeApplicationDefined && event.subtype == wakeSubtype) {
-            atomic_store(&posted, false);
-            return 2;
+            return atomic_exchange(&posted, false) ? 2 : 1;
         }
         [NSApp sendEvent:event];
         [NSApp updateWindows];
@@ -297,13 +297,19 @@ void ms_ui_dirty(void *ptr, MSRect dirty) {
 void ms_ui_present(void *ptr, bool activate) {
     @autoreleasepool {
         MSWindow *window = windowOf(ptr);
-        if (!window.visible && !window.miniaturized) {
-            if (activate) {
-                [NSApp activate];
-                [window makeKeyAndOrderFront:nil];
-            } else {
-                [window orderFrontRegardless];
+        if (window.miniaturized) return;
+        if (activate && (!window.visible || window.parentWindow)) {
+            [NSApp activate];
+            [window makeKeyAndOrderFront:nil];
+            if (window.role == MSOverlayRole) {
+                NSView *view = window.contentView;
+                NSPoint point = [view convertPoint:window.mouseLocationOutsideOfEventStream fromView:nil];
+                if (NSPointInRect(point,view.bounds)) {
+                    MSSend((MSEvent){.window=window.token,.kind=MSMotion,.x=point.x,.y=point.y});
+                }
             }
+        } else if (!window.visible) {
+            [window orderFrontRegardless];
         }
         [window displayIfNeeded];
     }

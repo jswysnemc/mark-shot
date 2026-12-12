@@ -1,8 +1,9 @@
 //! 【录制时钟】【单调时间】视频与音频共用同一基准，暂停时间从两条轨道扣除
 
+use shot_media::Encoder;
 use std::time::{Duration, Instant};
 
-pub(super) struct Clock {
+pub(in crate::features::recording) struct Clock {
     epoch: Instant,
     active_since: Instant,
     paused: Option<Instant>,
@@ -48,6 +49,32 @@ impl Clock {
             .checked_sub(self.offset)
             .map(|value| value.as_micros().min(i64::MAX as u128) as i64)
     }
+}
+
+pub(in crate::features::recording) fn submit(
+    encoder: &mut Encoder,
+    clock: &Clock,
+    at: Instant,
+    samples: &[f32],
+) -> Result<bool, String> {
+    if clock.paused() {
+        return Ok(false);
+    }
+    let skip = clock
+        .active_since()
+        .checked_duration_since(at)
+        .map_or(0, |elapsed| {
+            (elapsed.as_nanos() * 48000).div_ceil(1_000_000_000)
+        });
+    if skip >= samples.len() as u128 / 2 {
+        return Ok(false);
+    }
+    let position = at + Duration::from_nanos((skip * 1_000_000_000 / 48000) as u64);
+    let Some(pts) = clock.pts(position) else {
+        return Ok(false);
+    };
+    encoder.audio(&samples[skip as usize * 2..], pts)?;
+    Ok(true)
 }
 
 #[cfg(test)]

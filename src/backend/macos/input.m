@@ -81,7 +81,8 @@ static void sendText(MSEvent event, NSString *text) {
 - (void)otherMouseDragged:(NSEvent *)event { [self mouseMoved:event]; }
 - (void)button:(NSEvent *)event down:(BOOL)down {
     MSEvent raw = [self pointerEvent:event kind:MSButton];
-    raw.code = (uint32_t)event.buttonNumber;
+    raw.code = event.type == NSEventTypeRightMouseDown || event.type == NSEventTypeRightMouseUp ?
+        1 : (uint32_t)event.buttonNumber;
     if (down) raw.flags |= 1;
     MSSend(raw);
 }
