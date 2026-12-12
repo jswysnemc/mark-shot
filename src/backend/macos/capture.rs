@@ -18,6 +18,7 @@ unsafe extern "C" {
         ids: *const u32,
         count: usize,
         window: bool,
+        panel: bool,
         error: *mut c_char,
     ) -> *mut c_void;
     fn ms_macos_release_filters(filters: *mut c_void);
@@ -78,18 +79,19 @@ fn message(error: &[c_char; 512]) -> String {
 }
 
 impl Filters {
-    fn displays(outputs: &[Output], cursor: bool) -> Result<Self, String> {
+    fn displays(outputs: &[Output], cursor: bool, panel: bool) -> Result<Self, String> {
         let ids: Vec<_> = outputs.iter().map(|output| output.info.id).collect();
-        Self::open(&ids, false, cursor)
+        Self::open(&ids, false, cursor, panel)
     }
 
-    fn open(ids: &[u32], window: bool, cursor: bool) -> Result<Self, String> {
+    fn open(ids: &[u32], window: bool, cursor: bool, panel: bool) -> Result<Self, String> {
         if ids.is_empty() {
             return Err("No capture targets".into());
         }
         authorize()?;
         let mut error = [0; 512];
-        let raw = unsafe { ms_macos_filters(ids.as_ptr(), ids.len(), window, error.as_mut_ptr()) };
+        let raw =
+            unsafe { ms_macos_filters(ids.as_ptr(), ids.len(), window, panel, error.as_mut_ptr()) };
         let handle = NonNull::new(raw).ok_or_else(|| message(&error))?;
         Ok(Self { handle, cursor })
     }
@@ -152,7 +154,7 @@ impl CaptureMethod for Filters {
 #[async_trait]
 impl CaptureMethod for Method {
     async fn capture_frame(&self, outputs: &[Output]) -> crate::AppResult<CaptureResult> {
-        Filters::displays(outputs, self.include_cursor)?
+        Filters::displays(outputs, self.include_cursor, false)?
             .capture_frame(outputs)
             .await
     }
@@ -161,7 +163,7 @@ impl CaptureMethod for Method {
         &self,
         outputs: &[Output],
     ) -> capture_session::Result<Box<dyn capture_session::CaptureSession>> {
-        let filters = Filters::displays(outputs, self.include_cursor)?;
+        let filters = Filters::displays(outputs, self.include_cursor, true)?;
         let first = filters
             .capture_frame(outputs)
             .await
@@ -177,7 +179,7 @@ impl CaptureMethod for Method {
         if window == 0 {
             return Err("没有可采集的活动窗口 / No active window to capture".into());
         }
-        let (image, scale) = Filters::open(&[window], true, self.include_cursor)?
+        let (image, scale) = Filters::open(&[window], true, self.include_cursor, false)?
             .snapshot()?
             .pop()
             .ok_or("Empty window capture")?;
