@@ -20,6 +20,8 @@ pub(super) fn resolve() -> Result<PathBuf, String> {
         .join("media")
         .join(if cfg!(windows) {
             "markshot-media.dll"
+        } else if cfg!(target_os = "macos") {
+            "libmarkshot-media.dylib"
         } else {
             "libmarkshot-media.so"
         });

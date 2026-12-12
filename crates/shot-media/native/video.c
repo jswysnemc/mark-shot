@@ -46,6 +46,13 @@ static int candidate(ms_encoder *encoder, const char *name, const char *device_p
         av_dict_set(&options, "rc-lookahead", "0", 0);
         av_dict_set(&options, "surfaces", "4", 0);
     }
+#ifdef __APPLE__
+    if (!strcmp(name, "h264_videotoolbox")) {
+        video->pix_fmt = AV_PIX_FMT_NV12;
+        av_dict_set(&options, "allow_sw", "0", 0);
+        av_dict_set(&options, "realtime", "1", 0);
+    }
+#endif
     result = avcodec_open2(video, codec, &options);
     av_dict_free(&options);
     if (result < 0) goto failed;
@@ -62,12 +69,20 @@ failed:
 int ms_video_open(ms_encoder *encoder, const char *device, int width, int height, int fps, int quality, int mode) {
     int result = AVERROR_ENCODER_NOT_FOUND;
     if (mode != 2) {
+#ifdef __APPLE__
+        result = candidate(encoder, "h264_videotoolbox", device, width, height, fps, quality);
+#else
         result = candidate(encoder, "h264_vaapi", device, width, height, fps, quality);
         if (result < 0 && !device) result = candidate(encoder, "h264_nvenc", NULL, width, height, fps, quality);
+#endif
     }
     if (result < 0 && mode != 1)
         result = candidate(encoder, "libopenh264", NULL, width, height, fps, quality);
-    if (result < 0) return ms_fail(encoder, "open H.264 encoder", result);
+    if (result < 0) {
+        const char *stage = mode == 1 ? "open hardware H.264 encoder" :
+            mode == 2 ? "open software H.264 encoder" : "open H.264 encoder";
+        return ms_fail(encoder, stage, result);
+    }
     encoder->video_stream = avformat_new_stream(encoder->output, NULL);
     encoder->pixels = av_frame_alloc();
     encoder->hardware = av_frame_alloc();
