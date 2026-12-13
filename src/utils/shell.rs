@@ -71,11 +71,13 @@ pub(crate) fn apply_tokio(command: &mut tokio::process::Command, flag: &str, lin
 pub(crate) fn quote(value: &str) -> String {
     #[cfg(windows)]
     {
-        // 1. 【外部命令】【cmd引用】双引号内保持空格与 &|<> 字面；% 和 ! 仍会展开，需临时闭合引号后用 ^ 转义
+        // 1. 【外部命令】【cmd引用】双引号内保持空格与 &|<> 字面；引号会结束引用段，% 和 ! 仍会展开，
+        //    三者都临时闭合引号后用 ^ 转义再重新打开，值不能逃出单个参数
         let mut out = String::with_capacity(value.len() + 2);
         out.push('"');
         for character in value.chars() {
             match character {
+                '"' => out.push_str("\"^\"\""),
                 '%' => out.push_str("\"^%\""),
                 '!' => out.push_str("\"^!\""),
                 _ => out.push(character),
@@ -119,6 +121,14 @@ mod tests {
         );
         assert_eq!(quote("a!b"), "\"a\"^!\"b\"");
         assert_eq!(quote("plain path"), "\"plain path\"");
+    }
+
+    /// 【外部命令测试】【cmd引号】无参数，值内的双引号不能闭合外层引用或拼接额外命令
+    #[cfg(windows)]
+    #[test]
+    fn windows_quoting_escapes_embedded_quotes() {
+        assert_eq!(quote("a\"b"), "\"a\"^\"\"b\"");
+        assert_eq!(quote("\" & calc & \""), "\"\"^\"\" & calc & \"\"^\"\"\"");
     }
 
     /// 【外部命令测试】【命令行】无参数，Windows 使用 /S /C 包裹整条命令
