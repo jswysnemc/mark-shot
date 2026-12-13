@@ -126,7 +126,8 @@ mark-shot picture.png
 ## Notifications
 
 Mark Shot sends a desktop notification when a capture is saved or fails. Disable them in the
-settings window, in `[notifications]`, or for one run with `--nonotify`.
+settings window, in `[notifications]`, or for one run with `--nonotify`. On Windows, notifications
+are native toasts, and clicking one for a saved screenshot opens that image in the editor.
 
 On Windows, launching the executable without arguments starts the background service without a console or capture window.
 Use `--capture` for immediate capture. Explicit background startup restores the tray if both saved switches are disabled.

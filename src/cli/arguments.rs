@@ -115,6 +115,36 @@ fn delay(text: &str) -> Result<Duration, &'static str> {
         .ok_or("--delay expects 0 to 60 seconds, e.g. 0.5")
 }
 
+/// 【命令行】【通知点击】按 image 解析通知协议 URI，返回其中编码的图片路径；普通路径原样返回
+fn image_argument(value: PathBuf) -> PathBuf {
+    let text = value.to_string_lossy();
+    if !text.starts_with("mark-shot-toast:") {
+        return value;
+    }
+    url::Url::parse(&text)
+        .ok()
+        .and_then(|url| {
+            url.query_pairs()
+                .find(|(key, _)| key == "path")
+                .map(|(_, path)| PathBuf::from(path.into_owned()))
+        })
+        .filter(|path| local_path(path))
+        .unwrap_or(value)
+}
+
+/// 【命令行】【通知路径】按 path 判断协议传来的文件是否为本地绝对路径；协议可被任意程序唤起，拒绝 UNC、上级目录和选项样式
+fn local_path(path: &std::path::Path) -> bool {
+    let text = path.to_string_lossy();
+    let has_parent = path
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir));
+    !text.starts_with('-')
+        && !text.starts_with("\\\\")
+        && !text.starts_with("//")
+        && !has_parent
+        && (!cfg!(windows) || path.is_absolute())
+}
+
 /// 【命令行】【路径参数】保留系统路径编码，不把非 UTF-8 文件名转换为空字符串
 fn path(args: &mut pico_args::Arguments, flag: &'static str) -> AppResult<Option<PathBuf>> {
     Ok(args.opt_value_from_os_str(flag, |value| Ok::<_, String>(PathBuf::from(value)))?)
@@ -347,7 +377,7 @@ pub fn parse(values: impl IntoIterator<Item = OsString>, started: Instant) -> Ap
     if rest.len() > 1 {
         return Err("only one image file may be opened".into());
     }
-    let image = rest.pop().map(PathBuf::from);
+    let image = rest.pop().map(PathBuf::from).map(image_argument);
     if scan_json && image.is_none() {
         return Err("--scan-json requires an image file".into());
     }
