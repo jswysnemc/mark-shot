@@ -7,9 +7,9 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// 【扩展命令】【参数引用】按 value 返回 POSIX shell 单参数引用，特殊字符不能触发额外命令
+/// 【扩展命令】【参数引用】按 value 返回当前平台 shell 单参数引用，特殊字符不能触发额外命令
 pub fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\"'\"'"))
+    crate::utils::shell::quote(value)
 }
 
 /// 【扩展命令】【命令展开】用 extension、image 和 geometry 替换原版四类占位符，返回 shell 命令；仅需区域时不附加图片
@@ -98,8 +98,11 @@ pub fn start(action: &Action, image: Option<&Path>, geometry: &str) -> io::Resul
             command
         }
         Action::Extension(extension) => {
-            let mut command = Command::new("/bin/sh");
-            command.args(["-c", &expand_extension(extension, image, geometry)?]);
+            // 1. 【扩展命令】【平台解释器】Windows 通过 cmd.exe 执行用户命令，POSIX 使用用户 shell
+            let (program, flag) = crate::utils::shell::interpreter();
+            let line = expand_extension(extension, image, geometry)?;
+            let mut command = Command::new(program);
+            crate::utils::shell::apply_std(&mut command, flag, &line);
             if !extension.working_directory.is_empty() {
                 command.current_dir(working_directory(&extension.working_directory)?);
             }

@@ -20,7 +20,7 @@ impl Default for Upload {
             command: String::new(),
             timeout_ms: 60000,
             env: BTreeMap::new(),
-            command_shell: "/bin/sh".into(),
+            command_shell: crate::utils::shell::program(),
         }
     }
 }
@@ -83,7 +83,7 @@ impl Upload {
             command,
             timeout_ms,
             env,
-            command_shell: "/bin/sh".into(),
+            command_shell: crate::utils::shell::program(),
         }
     }
 
@@ -114,11 +114,11 @@ impl Upload {
         }
         result.env = system.clone();
         result.env.extend(self.env.clone());
-        result.command_shell = system
-            .get("SHELL")
-            .filter(|value| !value.is_empty())
-            .cloned()
-            .unwrap_or_else(|| "/bin/sh".into());
+        // 1. 【上传配置】【解释器选择】Windows 固定使用命令解释器，POSIX 尊重用户 SHELL
+        result.command_shell = match system.get("SHELL").filter(|value| !value.is_empty()) {
+            Some(shell) if !cfg!(windows) => shell.clone(),
+            _ => crate::utils::shell::program(),
+        };
         result
     }
 }

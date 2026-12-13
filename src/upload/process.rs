@@ -80,10 +80,11 @@ pub(super) async fn run(
     file.write_all(png)
         .and_then(|_| file.flush())
         .map_err(|_| Error::new(ErrorKind::StartFailed, "Cannot write upload image"))?;
+    let line = command(&config.command, file.path())?;
     let mut builder = tokio::process::Command::new(&config.command_shell);
+    crate::utils::shell::apply_tokio(&mut builder, crate::utils::shell::flag(), &line);
     builder
-        .arg("-c")
-        .arg(command(&config.command, file.path())?)
+        // 1. 【图片上传】【完整环境】config.env 已由 effective 合并系统变量，清空默认环境不会丢失 SystemRoot/PATH/TEMP
         .env_clear()
         .envs(&config.env)
         .stdin(Stdio::null())
