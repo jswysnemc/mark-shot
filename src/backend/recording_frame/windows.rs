@@ -49,6 +49,7 @@ pub(super) fn run(
                 activate: false,
                 layered: true,
                 owner: 0,
+                tool_window: false,
             },
             queue.clone(),
         )?;
