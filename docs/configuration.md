@@ -213,7 +213,7 @@ in the state folder take precedence.
 | --- | --- |
 | `MARK_SHOT_LANG` | Interface language; overrides `[ui].language` |
 | `MARK_SHOT_BACKEND` | `auto`, `wayland` or `x11`. Forces the display protocol on Linux |
-| `MARK_SHOT_CAPTURE` | `kde`, `image-copy`, `screencopy` or `portal`. Forces the Wayland capture method |
+| `MARK_SHOT_CAPTURE` | `kde`, `image-copy`, `screencopy` or `portal`. Forces the Wayland capture method. On Windows, `gdi` skips Windows Graphics Capture |
 | `MARK_SHOT_LOG` | Log level: `error`, `warn`, `info`, `debug` or `trace` |
 | `MARK_SHOT_CONFIG_DIR` | Folder containing a Qt-style `config.json` to use |
 | `MARK_SHOT_OCR_MIRROR` | HTTP/HTTPS GitHub mirror prefix for OCR model downloads; overrides `[ocr].download_mirror`. The inference library uses official PyPI resources |
