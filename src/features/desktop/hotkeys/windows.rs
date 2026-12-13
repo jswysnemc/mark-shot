@@ -1,7 +1,7 @@
-//! 【全局快捷键】【Windows注册】RegisterHotKey冲突直接报告，退出前注销按键
+//! 【全局快捷键】【Windows注册】系统保留组合改用低级钩子，其余使用 RegisterHotKey，退出前注销
 
 use super::super::{Action, Reporter, native_thread};
-use crate::keys::Key;
+use crate::keys::{Chord, Key, Mods};
 use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
 
 #[path = "windows/print_screen.rs"]
@@ -52,7 +52,7 @@ fn virtual_key(key: Key) -> Result<(u32, u32), String> {
 }
 
 /// 【全局快捷键】【按键参数】按 shortcut 返回解析结果、虚拟键与修饰位，无法注册时返回错误
-fn binding(shortcut: &str) -> Result<(crate::keys::Chord, u32, u32), String> {
+fn binding(shortcut: &str) -> Result<(Chord, u32, u32), String> {
     let chord = crate::keys::parse(shortcut)?;
     let (key, layout) = virtual_key(chord.key)?;
     let mut modifiers = MOD_NOREPEAT | layout;
@@ -67,6 +67,38 @@ fn binding(shortcut: &str) -> Result<(crate::keys::Chord, u32, u32), String> {
         }
     }
     Ok((chord, key, modifiers))
+}
+
+/// 【全局快捷键】【接管需求】只有系统保留的单独 PrintScreen 与 Win+Shift+S 直接使用低级钩子
+fn needs_hook(chord: Chord) -> bool {
+    (chord.key == Key::PrintScreen && chord.mods == Mods::default())
+        || (chord.key == Key::Char('s')
+            && chord.mods.logo
+            && chord.mods.shift
+            && !chord.mods.ctrl
+            && !chord.mods.alt)
+}
+
+/// 【全局快捷键】【额外组合】按设置返回需要接管的系统组合，Win+Shift+S 与单独 PrintScreen 互相独立
+fn takeovers(win_shift_s: bool, print_screen: bool) -> Vec<Chord> {
+    let mut chords = Vec::new();
+    if win_shift_s {
+        chords.push(Chord {
+            mods: Mods {
+                shift: true,
+                logo: true,
+                ..Mods::default()
+            },
+            key: Key::Char('s'),
+        });
+    }
+    if print_screen {
+        chords.push(Chord {
+            mods: Mods::default(),
+            key: Key::PrintScreen,
+        });
+    }
+    chords
 }
 
 /// 【Windows快捷键】【附加解析】尝试解析可选快捷键 text，无效时仅记错返回空值，不影响主截图热键
@@ -98,6 +130,15 @@ unsafe fn register_optional(id: i32, label: &str, entry: &Option<(String, u32, u
     false
 }
 
+/// 【Windows快捷键】【注销】按已注册 id 列表释放全局热键，无返回值
+unsafe fn release(ids: &[i32]) {
+    for id in ids {
+        unsafe {
+            UnregisterHotKey(std::ptr::null_mut(), *id);
+        }
+    }
+}
+
 /// 【全局快捷键】【注册线程】按 bindings 运行系统按键消息循环，返回主热键注册错误
 pub(super) async fn run(
     bindings: super::Bindings,
@@ -108,26 +149,127 @@ pub(super) async fn run(
     let (chord, key, modifiers) = binding(&shortcut)?;
     let record = parse_optional("录屏入口", bindings.record);
     let stop = parse_optional("停止录制", bindings.stop);
+    let mut seen = vec![chord];
+    let mut hook_bindings = Vec::new();
+    let mut hotkeys: Vec<(i32, Chord, u32, u32)> = Vec::new();
+    // 1. 【Windows快捷键】【截图组合】系统保留组合直接交给低级钩子，避免 RegisterHotKey 静默失效
+    if needs_hook(chord) {
+        hook_bindings.push(print_screen::Binding::new(
+            chord,
+            Action::Capture,
+            reporter.clone(),
+        )?);
+    } else {
+        hotkeys.push((1, chord, modifiers, key));
+    }
+    // 2. 【Windows快捷键】【活动窗口】非空且与截图键不同时增加第二个组合
+    if !bindings.active_window.trim().is_empty() {
+        match crate::keys::parse(&bindings.active_window) {
+            Ok(active) if !seen.contains(&active) => {
+                seen.push(active);
+                if needs_hook(active) {
+                    hook_bindings.push(print_screen::Binding::new(
+                        active,
+                        Action::CaptureWindow,
+                        reporter.clone(),
+                    )?);
+                } else {
+                    match binding(&bindings.active_window) {
+                        Ok((_, key, modifiers)) => hotkeys.push((4, active, modifiers, key)),
+                        Err(error) => log::info!(
+                            "【Windows快捷键】【活动窗口】{} 不可用，可能已被其他程序占用: {error}",
+                            bindings.active_window
+                        ),
+                    }
+                }
+            }
+            Ok(_) => {}
+            Err(error) => log::info!(
+                "【Windows快捷键】【活动窗口】{} 无效: {error}",
+                bindings.active_window
+            ),
+        }
+    }
+    // 3. 【Windows快捷键】【设置接管】打开的系统组合叠加到用户组合上，与已注册组合去重
+    for chord in takeovers(
+        bindings.take_over_win_shift_s,
+        bindings.take_over_print_screen,
+    ) {
+        if seen.contains(&chord) {
+            continue;
+        }
+        match print_screen::Binding::new(chord, Action::Capture, reporter.clone()) {
+            Ok(item) => {
+                hook_bindings.push(item);
+                seen.push(chord);
+            }
+            Err(error) => log::warn!("【Windows快捷键】【接管组合】{chord:?}: {error}"),
+        }
+    }
     native_thread::run(cancelled, move |ready| unsafe {
-        let registered = RegisterHotKey(std::ptr::null_mut(), 1, modifiers, key) != 0;
-        let hook = if !registered {
+        let mut registered: Vec<i32> = Vec::new();
+        let mut hook_bindings = hook_bindings;
+        for (id, chord, modifiers, key) in hotkeys {
+            if RegisterHotKey(std::ptr::null_mut(), id, modifiers, key) != 0 {
+                registered.push(id);
+                continue;
+            }
             let error = std::io::Error::last_os_error();
-            if chord.key != Key::PrintScreen || error.raw_os_error() != Some(1409) {
+            // 4. 【Windows快捷键】【占用回退】系统保留被 RegisterHotKey 拒绝时改用低级钩子，其他错误仍报告
+            if error.raw_os_error() == Some(1409) {
+                let action = if id == 1 {
+                    Action::Capture
+                } else {
+                    Action::CaptureWindow
+                };
+                match print_screen::Binding::new(chord, action, reporter.clone()) {
+                    Ok(item) => {
+                        log::info!("【Windows快捷键】【系统占用】{chord:?} 改用低级键盘钩子");
+                        hook_bindings.push(item);
+                        continue;
+                    }
+                    Err(error) if id == 1 => {
+                        release(&registered);
+                        return Err(format!("{shortcut}: {error}"));
+                    }
+                    Err(_) => {}
+                }
+            }
+            if id == 1 {
+                release(&registered);
                 return Err(format!(
                     "{shortcut}: {error}; choose another shortcut / 请更换快捷键"
                 ));
             }
-            log::info!("【Windows快捷键】【截图键回退】{shortcut}已被系统占用，启用专用监听");
-            Some(print_screen::Hook::new(chord.mods, reporter.clone())?)
-        } else {
+            log::info!(
+                "【Windows快捷键】【活动窗口】{} 不可用，可能已被其他程序占用",
+                bindings.active_window
+            );
+        }
+        // 5. 【Windows快捷键】【可选注册】录屏与停止热键各自独立尝试，冲突时不回滚已生效的截图热键
+        if register_optional(2, "录屏入口", &record) {
+            registered.push(2);
+        }
+        if register_optional(3, "停止录制", &stop) {
+            registered.push(3);
+        }
+        let hook = if hook_bindings.is_empty() {
             None
+        } else {
+            match print_screen::Hook::new(hook_bindings) {
+                Ok(hook) => Some(hook),
+                Err(error) => {
+                    release(&registered);
+                    return Err(format!("{shortcut}: {error}"));
+                }
+            }
         };
-        // 1. 【Windows快捷键】【可选注册】录屏与停止热键各自独立尝试，冲突时不回滚已生效的截图热键
-        let record_registered = register_optional(2, "录屏入口", &record);
-        let stop_registered = register_optional(3, "停止录制", &stop);
         let result = if native_thread::ready(ready) {
             let mut status = shortcut.to_owned();
-            for (active, entry) in [(record_registered, &record), (stop_registered, &stop)] {
+            for (active, entry) in [
+                (registered.contains(&2), &record),
+                (registered.contains(&3), &stop),
+            ] {
                 if active && let Some((text, ..)) = entry {
                     status.push_str(" / ");
                     status.push_str(text);
@@ -149,6 +291,7 @@ pub(super) async fn run(
                         1 => reporter.action(Action::Capture),
                         2 => reporter.action(Action::RecordSelect),
                         3 => reporter.action(Action::StopRecording),
+                        4 => reporter.action(Action::CaptureWindow),
                         _ => {}
                     }
                 }
@@ -156,15 +299,7 @@ pub(super) async fn run(
         } else {
             Ok(())
         };
-        if registered {
-            UnregisterHotKey(std::ptr::null_mut(), 1);
-        }
-        if record_registered {
-            UnregisterHotKey(std::ptr::null_mut(), 2);
-        }
-        if stop_registered {
-            UnregisterHotKey(std::ptr::null_mut(), 3);
-        }
+        release(&registered);
         drop(hook);
         result
     })

@@ -95,6 +95,12 @@ desktop-specific source.
 
 - Capture, editing, the clipboard, saving, pinning, OCR and recording are implemented with native
   Windows interfaces.
+- `Win+Shift+S` and bare `Print Screen` can be taken over from the Snipping Tool with two
+  off-by-default toggles (see [Desktop integration](desktop-integration.md)). `Alt+PrintScreen`
+  is never claimed. While another application is full screen in the foreground, both keys are
+  passed through so remote-desktop clients and similar tools keep receiving them.
+- The default `Alt+PrintScreen` binding is registered as a second global shortcut for
+  active-window capture; record and stop shortcuts are optional and registered independently.
 - Window snapping uses the window list, DWM frame bounds and UI Automation.
 - Control selection uses cached UI Automation paths, with a separate worker for slow-provider
   refinement. `Tab` selects the whole window; the wheel selects enclosing or nested controls.

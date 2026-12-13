@@ -36,9 +36,23 @@ pub(super) const ENTRIES: &[Entry] = &[
         section: "desktop",
         key: "active_window_shortcut",
         labels: (
-            "活动窗口截图快捷键（KDE）",
-            "Active window screenshot shortcut (KDE)",
+            "活动窗口截图快捷键（KDE、Windows）",
+            "Active window screenshot shortcut (KDE, Windows)",
         ),
         kind: Kind::Shortcut,
+    },
+    Entry {
+        page: Page::Keys,
+        section: "desktop",
+        key: "take_over_win_shift_s",
+        labels: ("接管 Win+Shift+S 截图", "Use Mark Shot for Win+Shift+S"),
+        kind: Kind::Toggle,
+    },
+    Entry {
+        page: Page::Keys,
+        section: "desktop",
+        key: "take_over_print_screen",
+        labels: ("接管 PrintScreen 截图", "Use Mark Shot for Print Screen"),
+        kind: Kind::Toggle,
     },
 ];

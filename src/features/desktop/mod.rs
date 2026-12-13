@@ -311,6 +311,8 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                             previous.shortcuts_enabled != next.shortcuts_enabled
                                 || previous.screenshot_shortcut != next.screenshot_shortcut
                                 || previous.active_window_shortcut != next.active_window_shortcut
+                                || previous.take_over_win_shift_s != next.take_over_win_shift_s
+                                || previous.take_over_print_screen != next.take_over_print_screen
                                 || record_shortcut != current_record_shortcut
                                 || stop_shortcut != current_stop_shortcut
                                 || shortcut_input_now != shortcut_input
@@ -355,10 +357,11 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     };
                     let bindings = hotkeys::Bindings {
                         capture: next.screenshot_shortcut.clone(),
-                        #[cfg(target_os = "linux")]
                         active_window: next.active_window_shortcut.clone(),
                         record: record_shortcut.clone(),
                         stop: stop_shortcut.clone(),
+                        take_over_win_shift_s: next.take_over_win_shift_s,
+                        take_over_print_screen: next.take_over_print_screen,
                     };
                     let menu = menu_state.subscribe();
                     let task = tokio::spawn(async move {
@@ -415,10 +418,11 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                 }
                 let immediate_capture = matches!(
                     action,
-                    Action::Capture | Action::Fullscreen | Action::RecordSelect
+                    Action::Capture
+                        | Action::Fullscreen
+                        | Action::RecordSelect
+                        | Action::CaptureWindow
                 );
-                #[cfg(target_os = "linux")]
-                let immediate_capture = immediate_capture || action == Action::CaptureWindow;
                 if immediate_capture {
                     delayed.cancel();
                 }

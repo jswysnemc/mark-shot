@@ -13,10 +13,13 @@ use super::Reporter;
 #[derive(Clone, Debug)]
 pub(super) struct Bindings {
     pub capture: String,
-    #[cfg(target_os = "linux")]
     pub active_window: String,
     pub record: String,
     pub stop: String,
+    /// 【Windows系统按键】【接管开关】额外接管 Win+Shift+S；其他平台忽略
+    pub take_over_win_shift_s: bool,
+    /// 【Windows系统按键】【接管开关】额外接管单独的 PrintScreen；其他平台忽略
+    pub take_over_print_screen: bool,
 }
 
 /// 【全局快捷键】【取消边界】按 bindings 注册全局热键，reporter 交付结果，cancelled 控制释放，无返回值
@@ -31,6 +34,12 @@ pub(super) async fn run(
             reporter.status(super::status::Registration::Failed(error));
         }
     }
+    // 1. 【全局快捷键】【Windows接管】接管开关只影响 Windows，其他平台显式忽略以保持配置结构一致
+    #[cfg(target_os = "linux")]
+    let _ = (
+        bindings.take_over_win_shift_s,
+        bindings.take_over_print_screen,
+    );
     #[cfg(target_os = "linux")]
     let registration = async {
         match crate::backend::session::Session::connect_to_env()

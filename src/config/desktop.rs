@@ -10,6 +10,10 @@ pub struct Desktop {
     pub shortcuts_enabled: bool,
     pub screenshot_shortcut: String,
     pub active_window_shortcut: String,
+    /// 【桌面集成】【系统占用】额外接管 Win+Shift+S，替代系统截图工具；默认关闭
+    pub take_over_win_shift_s: bool,
+    /// 【桌面集成】【系统占用】额外接管单独的 PrintScreen；默认关闭，Alt+PrintScreen 不受影响
+    pub take_over_print_screen: bool,
 }
 
 impl Default for Desktop {
@@ -21,6 +25,8 @@ impl Default for Desktop {
             shortcuts_enabled: cfg!(target_os = "windows"),
             screenshot_shortcut: "PrintScreen".into(),
             active_window_shortcut: "Alt+PrintScreen".into(),
+            take_over_win_shift_s: false,
+            take_over_print_screen: false,
         }
     }
 }

@@ -174,6 +174,16 @@ impl Preferences {
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
+                // 【设置窗口】【平台可见】Windows 专属接管项不在其他平台显示
+                if !cfg!(target_os = "windows")
+                    && entry.section == "desktop"
+                    && matches!(
+                        entry.key,
+                        "take_over_win_shift_s" | "take_over_print_screen"
+                    )
+                {
+                    return false;
+                }
                 if query.is_empty() {
                     let engine = self.values["ocr"]["engine"].as_str().unwrap_or("paddle");
                     entry.page == self.page

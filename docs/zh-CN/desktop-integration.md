@@ -52,7 +52,7 @@ screenshot_shortcut = "Ctrl+Shift+S"
 | --- | --- | --- |
 | Linux X11 | 直接注册，按键冲突时报告失败 | StatusNotifierItem |
 | Linux Wayland | XDG GlobalShortcuts 门户；桌面可能要求确认，并决定最终的组合键 | StatusNotifierItem |
-| Windows | 直接注册，按键冲突时报告失败 | 通知区域 |
+| Windows | 直接注册；系统保留按键改用低级键盘钩子 | 通知区域 |
 
 设置窗口会显示注册是否成功。补充说明：
 
@@ -60,6 +60,31 @@ screenshot_shortcut = "Ctrl+Shift+S"
   可以改用合成器按键绑定。
 - GNOME 默认没有托盘区域，需要安装支持 StatusNotifierItem 的扩展，例如 AppIndicator 支持扩展。
 - 桌面已占用 `PrintScreen` 时，请选择其他未被占用的组合键。
+
+### Windows 系统保留按键（Win+Shift+S 与 PrintScreen）
+
+Windows 把 `Win+Shift+S` 和单独的 `PrintScreen` 保留给截图工具，`RegisterHotKey` 无法接管，
+因此只把全局快捷键设为 `Win+Shift+S` 仍会打开系统截图工具。**设置 → 快捷键**中有两个互相
+独立的开关可主动接管：
+
+- **接管 Win+Shift+S 截图**：把 `Win+Shift+S` 映射为 Mark Shot 截图。
+- **接管 PrintScreen 截图**：把单独的 `PrintScreen` 映射为 Mark Shot 截图；`Alt+PrintScreen`
+  不会被占用，仍然触发活动窗口截图。
+
+两个开关默认关闭，只在已配置快捷键的基础上增加系统按键；当已配置的快捷键本身就是这些
+系统保留按键时，Mark Shot 已经会用钩子处理它。实现使用低级键盘钩子，仅在 Mark Shot 运行时生效：
+
+- 前台是提权窗口时系统不会投递钩子（UIPI），该窗口中仍可能打开系统截图工具。
+- 部分安全软件会把键盘钩子标记为可疑行为。
+- 正在编辑设置中的快捷键字段时后台服务会暂停，此时可能打开系统截图工具；日常使用请用开关接管。
+- 前台是其他程序的全屏窗口（例如远程桌面客户端）时，这两个按键会直接透传而不是被接管，
+  其他工具保持与系统截图工具相同的接收方式；普通桌面或窗口化程序中开关仍然生效。
+
+```toml
+[desktop]
+take_over_win_shift_s = false
+take_over_print_screen = false
+```
 
 ## 后台服务
 

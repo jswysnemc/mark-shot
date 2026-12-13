@@ -53,6 +53,7 @@ try {
         'backend::window_detection::',
         'app::region_detection::',
         'app::input::tests::cursor_magnifier::',
+        'backend::notify::',
         'backend::windows::native::',
         'backend::windows::overlay::events::tests::',
         'backend::windows::overlay::scroll::tests::',

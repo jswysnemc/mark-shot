@@ -345,7 +345,7 @@ pub fn parse(text: &str) -> Result<Chord, String> {
             "ctrl" | "control" => &mut mods.ctrl,
             "shift" => &mut mods.shift,
             "alt" => &mut mods.alt,
-            "super" | "meta" | "logo" => &mut mods.logo,
+            "super" | "meta" | "logo" | "win" => &mut mods.logo,
             _ => return Err(format!("unknown modifier {part:?} in {text:?}")),
         };
         *flag = true;
@@ -471,6 +471,21 @@ mod tests {
                 Key::Char('1')
             )
         );
+    }
+
+    /// 【快捷键测试】【Windows别名】无参数，win 与 super 都表示系统键，便于用户输入 Windows 写法
+    #[test]
+    fn win_is_an_alias_for_super() {
+        let expected = chord(
+            Mods {
+                shift: true,
+                logo: true,
+                ..Mods::default()
+            },
+            Key::Char('s'),
+        );
+        assert_eq!(parse("Win+Shift+S").unwrap(), expected);
+        assert_eq!(parse("Super+Shift+S").unwrap(), expected);
     }
 
     #[test]

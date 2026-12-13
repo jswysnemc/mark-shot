@@ -123,8 +123,16 @@ impl Entry {
                 "Press a key combination to rebind; conflicts and permission errors are reported",
             ),
             ("desktop", "active_window_shortcut") => (
-                "仅用于 KDE Wayland，截图当前活动窗口；留空禁用，实际按键由系统确认",
-                "Captures the active window on KDE Wayland; leave empty to disable. The desktop confirms the binding",
+                "KDE Wayland 与 Windows 上截图当前活动窗口；留空禁用，KDE 的实际按键由系统确认",
+                "Captures the active window on KDE Wayland and Windows; leave empty to disable. KDE confirms the binding",
+            ),
+            ("desktop", "take_over_win_shift_s") => (
+                "Windows 专属：在 Mark Shot 运行时用 Win+Shift+S 打开 Mark Shot，而不是系统截图工具",
+                "Windows only: while Mark Shot runs, Win+Shift+S opens Mark Shot instead of the system Snipping Tool",
+            ),
+            ("desktop", "take_over_print_screen") => (
+                "Windows 专属：在 Mark Shot 运行时用单独的 PrintScreen 打开 Mark Shot；Alt+PrintScreen 不受影响",
+                "Windows only: while Mark Shot runs, bare Print Screen opens Mark Shot; Alt+Print Screen is left alone",
             ),
             ("ui", "language") => (
                 "界面语言；环境变量覆盖时以环境为准",
