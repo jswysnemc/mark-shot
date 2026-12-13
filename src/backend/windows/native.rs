@@ -21,6 +21,8 @@ mod monitors;
 mod text_input_tests;
 #[path = "native/wake.rs"]
 mod wake;
+#[path = "native/wgc.rs"]
+mod wgc;
 #[path = "native/window.rs"]
 mod window;
 #[path = "native/window_limits.rs"]
@@ -29,7 +31,7 @@ mod window_limits;
 mod window_state;
 
 pub use bitmap::Bitmap;
-pub use capture::capture;
+pub use capture::{capture, capture_window};
 pub use events::{Event, EventQueue, Modifiers};
 pub use message_loop::{Wait, dispatch};
 pub use monitors::{Bounds, Monitor, enable_dpi, monitors};

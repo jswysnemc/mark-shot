@@ -13,7 +13,7 @@ Mark Shot 根据当前桌面实际提供的协议选择后端，不依据发行�
 | KDE Plasma（Wayland） | KWin ScreenShot2，其次为上述协议 | layer-shell 或 xdg-shell | 数据控制协议，可回退到 Xwayland |
 | GNOME（Wayland） | ScreenCast 门户与 PipeWire | xdg-shell | Xwayland 选择区桥接 |
 | X11 | XGetImage、RandR，指针使用 XFixes | 原生 X11 窗口 | CLIPBOARD 与 PRIMARY |
-| Windows | GDI | 原生窗口 | 系统剪贴板：PNG、DIBV5、Unicode 文本 |
+| Windows | Windows Graphics Capture，可回退到 GDI | 原生窗口 | 系统剪贴板：PNG、DIBV5、Unicode 文本 |
 
 在 Linux 上，会话类型决定使用的协议。Wayland 会话即使设置了 `DISPLAY` 也使用 Wayland，
 因为 Xwayland 无法获取 Wayland 桌面的画面。`MARK_SHOT_BACKEND` 和 `MARK_SHOT_CAPTURE`
@@ -82,6 +82,11 @@ Mark Shot 根据当前桌面实际提供的协议选择后端，不依据发行�
 ### Windows
 
 - 截图、编辑、剪贴板、保存、贴图、文字识别和录制均已使用 Windows 原生接口实现。
+- 截图优先使用 Windows Graphics Capture 并通过 D3D11 回读，画面与 DWM 合成后的桌面一致。
+  无法关闭捕获边框或未能收到画面的系统会自动回退到 GDI；设置 `MARK_SHOT_CAPTURE=gdi`
+  可强制使用回退路径。
+- 活动窗口截图（`-w` 与活动窗口快捷键）读取窗口自身的合成画面，即使被遮挡也能完整截取；
+  不可用时回退到可见的 DWM 边框范围。
 - 窗口吸附使用窗口列表、DWM 边框范围和 UI Automation。
 - 组件选择缓存 UI Automation 路径，并由独立线程补充查询响应较慢的控件接口。`Tab` 切换整窗与组件，
   滚轮切换外层容器和内部组件。
