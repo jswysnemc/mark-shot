@@ -27,6 +27,7 @@ fn window() -> (Window, EventQueue) {
             topmost: true,
             activate: true,
             layered: false,
+            tool_window: false,
             owner: 0,
         },
         queue.clone(),

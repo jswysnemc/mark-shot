@@ -243,10 +243,8 @@ pub(super) unsafe extern "system" fn procedure(
             }
             let info = unsafe { &mut *(lparam as *mut MINMAXINFO) };
             let dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForWindow(hwnd) };
-            let minimum = super::window_limits::physical(
-                context.minimum,
-                if context.image_window.get() { 96 } else { dpi },
-            );
+            // 1. 【Windows窗口】【逻辑最小尺寸】图片窗口与覆盖层统一使用当前窗口DPI换算，避免高DPI工具栏被压窄
+            let minimum = super::window_limits::physical(context.minimum, dpi);
             info.ptMinTrackSize.x = minimum.0;
             info.ptMinTrackSize.y = minimum.1;
             return 0;

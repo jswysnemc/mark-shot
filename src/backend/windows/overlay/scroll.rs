@@ -24,33 +24,38 @@ impl Overlay {
         let bounds = rect
             .round_out()
             .ok_or("invalid Windows scroll panel bounds")?;
-        let origin = self
+        let output = self
             .surfaces
             .get(monitor_idx)
             .and_then(|entry| self.outputs.get(entry.0))
-            .ok_or("Windows scroll output is unavailable")?
-            .native
-            .bounds;
-        // 1. 【Windows长截图】【独立面板】首帧显示不激活窗口，底层页面继续接收滚轮和键盘
+            .ok_or("Windows scroll output is unavailable")?;
+        let origin = output.native.bounds;
+        let scale = output.scale();
+        let (width, height) =
+            crate::types::px_size((bounds.width().max(1), bounds.height().max(1)), scale);
+        let px_left = (bounds.x() as f32 * scale).round() as i32;
+        let px_top = (bounds.y() as f32 * scale).round() as i32;
+        // 1. 【Windows长截图】【独立面板】逻辑选区按显示器比例换算为物理窗口，首帧显示不激活窗口
         let panel = native::Window::new(
             native::WindowOptions {
                 title: "Mark Shot - Scroll".into(),
                 bounds: native::Bounds {
                     left: origin
                         .left
-                        .checked_add(bounds.x())
+                        .checked_add(px_left)
                         .ok_or("scroll panel position overflow")?,
                     top: origin
                         .top
-                        .checked_add(bounds.y())
+                        .checked_add(px_top)
                         .ok_or("scroll panel position overflow")?,
-                    width: bounds.width(),
-                    height: bounds.height(),
+                    width,
+                    height,
                 },
                 minimum: (1, 1),
                 topmost: true,
                 activate: false,
                 layered: true,
+                tool_window: true,
                 owner: 0,
             },
             self.queue.clone(),
@@ -89,15 +94,19 @@ impl Overlay {
         }
         let output = self.surfaces[monitor_idx].0;
         let origin = self.outputs[output].native.bounds;
+        let scale = self.outputs[output].scale();
+        let px_left = (frame.bounds.x() as f32 * scale).round() as i32;
+        let px_top = (frame.bounds.y() as f32 * scale).round() as i32;
         let window = &mut self.surfaces[monitor_idx].1;
+        // 1. 【Windows长截图】【物理定位】共享帧的逻辑边界按显示器比例放置，像素尺寸直接使用原生网格
         window.set_bounds(native::Bounds {
             left: origin
                 .left
-                .checked_add(frame.bounds.x())
+                .checked_add(px_left)
                 .ok_or("scroll panel position overflow")?,
             top: origin
                 .top
-                .checked_add(frame.bounds.y())
+                .checked_add(px_top)
                 .ok_or("scroll panel position overflow")?,
             width: frame.size.0,
             height: frame.size.1,
@@ -150,6 +159,7 @@ impl Overlay {
                     topmost: true,
                     activate: false,
                     layered: true,
+                    tool_window: true,
                     owner: 0,
                 },
                 self.queue.clone(),
@@ -187,12 +197,14 @@ impl Overlay {
             return Ok(true);
         };
         let offset = self.scroll_input_offset(index)?;
+        let scale = self.outputs[self.surfaces[index].0].scale();
         let bounds = self.surfaces[index].1.bounds()?;
+        // 2. 【Windows长截图】【空间一致】面板物理尺寸换回逻辑单位后与共享选区比较
         let panel = tiny_skia::Rect::from_xywh(
             offset.0 as f32,
             offset.1 as f32,
-            bounds.width as f32,
-            bounds.height as f32,
+            bounds.width as f32 / scale,
+            bounds.height as f32 / scale,
         )
         .ok_or("invalid Windows scroll panel geometry")?;
         if panel.intersect(&region).is_some() {
@@ -205,7 +217,7 @@ impl Overlay {
         Ok(true)
     }
 
-    /// 【Windows长截图】【坐标偏移】按index返回局部窗口相对原显示器的物理偏移，非长截图返回零偏移
+    /// 【Windows长截图】【坐标偏移】按index返回局部窗口相对原显示器的逻辑偏移，非长截图返回零偏移
     pub(super) fn scroll_input_offset(&self, index: usize) -> crate::AppResult<(f64, f64)> {
         if self.scroll.monitor != Some(index) {
             return Ok((0.0, 0.0));
@@ -213,9 +225,10 @@ impl Overlay {
         let (output, window) = &self.surfaces[index];
         let bounds = window.bounds()?;
         let origin = self.outputs[*output].native.bounds;
+        let scale = f64::from(self.outputs[*output].scale());
         Ok((
-            f64::from(bounds.left) - f64::from(origin.left),
-            f64::from(bounds.top) - f64::from(origin.top),
+            (f64::from(bounds.left) - f64::from(origin.left)) / scale,
+            (f64::from(bounds.top) - f64::from(origin.top)) / scale,
         ))
     }
 }

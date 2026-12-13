@@ -52,6 +52,7 @@ impl Opened {
                 topmost: false,
                 activate: false,
                 layered: false,
+                tool_window: true,
                 owner: 0,
             },
             native::EventQueue::default(),

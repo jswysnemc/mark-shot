@@ -154,6 +154,9 @@ fn image_window_has_resizable_frame_and_exact_client_dimensions() {
     assert!(overlay.configure_image_window((700, 360), (640, 280)));
     overlay.present(&[0]).unwrap();
     drain(&mut overlay);
+    let scale = overlay.outputs[0].scale();
+    let physical = crate::types::px_size((700, 360), scale);
+    let enlarged = crate::types::px_size((760, 420), scale);
     let hwnd = overlay.surfaces[0].1.handle() as _;
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
@@ -165,13 +168,15 @@ fn image_window_has_resizable_frame_and_exact_client_dimensions() {
         GetClientRect(hwnd, &mut client);
         assert_eq!(
             (client.right - client.left, client.bottom - client.top),
-            (700, 360)
+            (physical.0 as i32, physical.1 as i32)
         );
         let mut limits: MINMAXINFO = std::mem::zeroed();
         SendMessageW(hwnd, WM_GETMINMAXINFO, 0, &mut limits as *mut _ as isize);
+        let dpi = u64::from(windows_sys::Win32::UI::HiDpi::GetDpiForWindow(hwnd));
+        let minimum = |value: u32| (u64::from(value) * dpi).div_ceil(96) as i32;
         assert_eq!(
             (limits.ptMinTrackSize.x, limits.ptMinTrackSize.y),
-            (640, 280)
+            (minimum(640), minimum(280))
         );
         ShowWindow(hwnd, SW_SHOW);
         SetWindowPos(
@@ -179,17 +184,18 @@ fn image_window_has_resizable_frame_and_exact_client_dimensions() {
             std::ptr::null_mut(),
             0,
             0,
-            760,
-            420,
+            enlarged.0 as i32,
+            enlarged.1 as i32,
             SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
         );
         GetClientRect(hwnd, &mut client);
         assert_eq!(
             (client.right - client.left, client.bottom - client.top),
-            (760, 420),
+            (enlarged.0 as i32, enlarged.1 as i32),
             "native client size"
         );
     }
     drain(&mut overlay);
     assert_eq!(overlay.image_window_size(), Some((760, 420)));
+    assert_eq!(overlay.image_window_pixel_size(), Some(enlarged));
 }

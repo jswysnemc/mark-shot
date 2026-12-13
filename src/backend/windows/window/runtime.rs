@@ -61,6 +61,7 @@ impl Surface {
                 topmost: content.always_on_top(),
                 activate: true,
                 layered: true,
+                tool_window: false,
                 owner,
             },
             queue,

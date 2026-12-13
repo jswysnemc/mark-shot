@@ -58,6 +58,7 @@ mod tests {
                 topmost: false,
                 activate: false,
                 layered: false,
+                tool_window: false,
                 owner: 0,
             },
             EventQueue::default(),

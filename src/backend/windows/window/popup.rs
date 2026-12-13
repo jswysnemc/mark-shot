@@ -154,6 +154,7 @@ pub(super) fn sync_popups(
                     topmost: true,
                     activate: false,
                     layered: true,
+                    tool_window: true,
                     owner,
                 },
                 queue.clone(),
