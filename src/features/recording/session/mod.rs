@@ -51,6 +51,7 @@ pub(super) fn run(
     let mut frames = 0u64;
     let mut last_pts = -1;
     let mut dimensions = None;
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     let mut outline = None;
     let mut paused = false;
     let mut software_retry = false;
@@ -225,6 +226,7 @@ pub(super) fn run(
             log::error!("【录制会话】【帧编码失败】{error}");
             return Err(error);
         }
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         // 3. 【录制边框】【首帧确认】使用编码成功的实际物理尺寸，暂停期间保留边线
         if frames == 0 {
             outline = crate::backend::recording_frame::Frame::start(
@@ -239,6 +241,7 @@ pub(super) fn run(
         next = (next + interval).max(now);
         publish(status, "recording", &detail, (pts / 1000) as u64);
     }
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     drop(outline);
     if let Some(clock) = &mut clock {
         clock.pause(Instant::now());

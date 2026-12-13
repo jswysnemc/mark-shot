@@ -4,6 +4,7 @@ pub mod capture_session;
 pub mod capture_visibility;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod clipboard_helper;
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
 mod crosshair;
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -11,6 +12,7 @@ pub mod notify;
 pub mod output_selection;
 mod platform;
 pub(crate) mod pointer_coalescing;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) mod recording_frame;
 pub mod session;
 pub mod task_wake;
