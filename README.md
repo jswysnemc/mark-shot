@@ -51,7 +51,7 @@ software, so it does not depend on Qt, GTK or a web view.
 | Wayland: KDE Plasma | KWin ScreenShot2, portal fallback | |
 | Wayland: GNOME | Desktop portal with PipeWire | The portal asks for permission on first use |
 | X11 | XGetImage with RandR | Window snapping through EWMH |
-| Windows | GDI | Experimental |
+| Windows | Windows Graphics Capture, GDI fallback | Experimental |
 
 Details and known limits are in [Platform support](docs/platform-support.md).
 

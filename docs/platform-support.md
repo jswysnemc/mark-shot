@@ -95,12 +95,17 @@ desktop-specific source.
 
 - Capture, editing, the clipboard, saving, pinning, OCR and recording are implemented with native
   Windows interfaces.
+- Upload, translation and user extension commands run through `cmd.exe /C` with Windows argument
+  quoting instead of a POSIX shell.
+- Starting a second capture while an editor is already open exits quietly instead of reporting an
+  error, matching the single-capture behaviour of the Linux backends.
 - Window snapping uses the window list, DWM frame bounds and UI Automation.
 - Control selection uses cached UI Automation paths, with a separate worker for slow-provider
   refinement. `Tab` selects the whole window; the wheel selects enclosing or nested controls.
-- Verification so far relies on automated runs under Wine and on cross-compilation checks.
-  Behaviour on real Windows hardware, mixed-DPI monitor setups and system input methods has not
-  been fully verified. Treat the Windows build as experimental.
+- The Windows backend is verified on Windows 11 at 100% and 150% display scaling: capture,
+  editor, pinning, toasts, single-instance forwarding and the reserved-shortcut toggles were
+  exercised on real hardware. Mixed-DPI multi-monitor layouts and third-party input methods have
+  not been fully verified, so treat those combinations as experimental.
 
 ## Reporting a platform problem
 
