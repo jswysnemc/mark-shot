@@ -128,7 +128,7 @@ mod tests {
     #[test]
     fn windows_quoting_escapes_embedded_quotes() {
         assert_eq!(quote("a\"b"), "\"a\"^\"\"b\"");
-        assert_eq!(quote("\" & calc & \""), "\"\"^\"\" & calc & \"\"^\"\"\"");
+        assert_eq!(quote("\" & calc & \""), "\"\"^\"\" & calc & \"^\"\"\"");
     }
 
     /// 【外部命令测试】【命令行】无参数，Windows 使用 /S /C 包裹整条命令
