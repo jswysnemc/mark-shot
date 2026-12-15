@@ -1,7 +1,222 @@
-//! 【Windows快捷键测试】【真实注册】覆盖系统占用与取消后的注册资源回收
+//! 【Windows快捷键测试】【真实注册】覆盖系统占用、接管判定与取消后的注册资源回收
 
 use super::*;
 use crate::features::desktop::{Event, status::Registration};
+use crate::keys::{Chord, Mods};
+
+/// 【Windows快捷键测试】【接管判定】无参数，只有单独PrintScreen与Win+Shift+S使用低级钩子，普通Win组合仍先注册
+#[test]
+fn only_system_reserved_combinations_require_the_hook() {
+    assert!(needs_hook(Chord {
+        mods: Mods::default(),
+        key: Key::PrintScreen,
+    }));
+    assert!(needs_hook(Chord {
+        mods: Mods {
+            shift: true,
+            logo: true,
+            ..Mods::default()
+        },
+        key: Key::Char('s'),
+    }));
+    assert!(!needs_hook(crate::keys::parse("Ctrl+Shift+A").unwrap()));
+    assert!(!needs_hook(crate::keys::parse("Win+Shift+A").unwrap()));
+    assert!(!needs_hook(crate::keys::parse("Ctrl+PrintScreen").unwrap()));
+    assert_eq!(
+        takeovers(true, false),
+        vec![Chord {
+            mods: Mods {
+                shift: true,
+                logo: true,
+                ..Mods::default()
+            },
+            key: Key::Char('s'),
+        }]
+    );
+    assert_eq!(
+        takeovers(false, true),
+        vec![Chord {
+            mods: Mods::default(),
+            key: Key::PrintScreen,
+        }]
+    );
+    assert!(takeovers(false, false).is_empty());
+}
+
+/// 【Windows快捷键测试】【前台让位】无参数，只有截图工具占用的系统组合在其他程序全屏时交回系统
+#[test]
+fn only_system_reserved_bindings_yield_to_fullscreen_apps() {
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let reporter = Reporter {
+        sender,
+        generation: 1,
+        hotkey: true,
+    };
+    let binding =
+        |chord| print_screen::Binding::new(chord, Action::Capture, reporter.clone()).unwrap();
+    assert!(
+        binding(Chord {
+            mods: Mods::default(),
+            key: Key::PrintScreen,
+        })
+        .passthrough
+    );
+    assert!(
+        binding(Chord {
+            mods: Mods {
+                shift: true,
+                logo: true,
+                ..Mods::default()
+            },
+            key: Key::Char('s'),
+        })
+        .passthrough
+    );
+    assert!(
+        !binding(Chord {
+            mods: Mods {
+                ctrl: true,
+                alt: true,
+                ..Mods::default()
+            },
+            key: Key::PrintScreen,
+        })
+        .passthrough
+    );
+    assert!(!binding(crate::keys::parse("Ctrl+Shift+A").unwrap()).passthrough);
+}
+
+/// 【Windows快捷键测试】【修饰键累计】无参数，Win、Shift 的按下与释放按事件顺序更新组合状态
+#[test]
+fn tracked_modifiers_follow_key_edges() {
+    let mut mods = Mods::default();
+    print_screen::track(&mut mods, u32::from(VK_LWIN), true);
+    print_screen::track(&mut mods, u32::from(VK_SHIFT), true);
+    assert!(mods.logo && mods.shift && !mods.ctrl && !mods.alt);
+    print_screen::track(&mut mods, u32::from(VK_SHIFT), false);
+    print_screen::track(&mut mods, u32::from(VK_CONTROL), true);
+    assert!(mods.logo && !mods.shift && mods.ctrl);
+    print_screen::track(&mut mods, u32::from(VK_LWIN), false);
+    print_screen::track(&mut mods, u32::from(VK_CONTROL), false);
+    assert_eq!(mods, Mods::default());
+}
+
+/// 【Windows快捷键测试】【钩子判定】无参数，匹配组合触发一次、重复只吞掉、错误修饰键不接管
+#[test]
+fn hook_binding_fires_once_and_ignores_other_modifiers() {
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let reporter = Reporter {
+        sender,
+        generation: 1,
+        hotkey: true,
+    };
+    let chord = Chord {
+        mods: Mods::default(),
+        key: Key::PrintScreen,
+    };
+    let mut bindings = vec![print_screen::Binding::new(chord, Action::Capture, reporter).unwrap()];
+    let vk = u32::from(VK_SNAPSHOT);
+    assert_eq!(
+        print_screen::press(&mut bindings, vk, Mods::default()),
+        print_screen::Press::Fire(0)
+    );
+    assert_eq!(
+        print_screen::press(&mut bindings, vk, Mods::default()),
+        print_screen::Press::Repeat
+    );
+    assert!(print_screen::release(&mut bindings, vk));
+    assert!(!print_screen::release(&mut bindings, vk));
+    assert_eq!(
+        print_screen::press(
+            &mut bindings,
+            vk,
+            Mods {
+                ctrl: true,
+                ..Mods::default()
+            }
+        ),
+        print_screen::Press::Ignored
+    );
+    assert_eq!(
+        print_screen::press(&mut bindings, u32::from(VK_F1), Mods::default()),
+        print_screen::Press::Ignored
+    );
+}
+
+/// 【Windows快捷键测试】【多组合】无参数，同一钩子选择与实时修饰键完全匹配的唯一接管项
+#[test]
+fn hook_selects_the_binding_with_matching_modifiers() {
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let reporter = Reporter {
+        sender,
+        generation: 1,
+        hotkey: true,
+    };
+    let mut bindings = vec![
+        print_screen::Binding::new(
+            Chord {
+                mods: Mods::default(),
+                key: Key::PrintScreen,
+            },
+            Action::Capture,
+            reporter.clone(),
+        )
+        .unwrap(),
+        print_screen::Binding::new(
+            Chord {
+                mods: Mods {
+                    shift: true,
+                    logo: true,
+                    ..Mods::default()
+                },
+                key: Key::Char('s'),
+            },
+            Action::CaptureWindow,
+            reporter,
+        )
+        .unwrap(),
+    ];
+    let vk = u32::from(VK_SNAPSHOT);
+    assert_eq!(
+        print_screen::press(&mut bindings, vk, Mods::default()),
+        print_screen::Press::Fire(0)
+    );
+    assert!(print_screen::release(&mut bindings, vk));
+    let (s, _) = virtual_key(Key::Char('s')).unwrap();
+    assert_eq!(
+        print_screen::press(
+            &mut bindings,
+            s,
+            Mods {
+                shift: true,
+                logo: true,
+                ..Mods::default()
+            }
+        ),
+        print_screen::Press::Fire(1)
+    );
+}
+
+/// 【Windows快捷键测试】【开始菜单】无参数，截获Win组合后只吞掉一次随后的Win释放，避免系统打开开始菜单
+#[test]
+fn captured_logo_combination_swallows_the_win_release() {
+    let mut suppress = true;
+    assert!(print_screen::swallow_logo_release(
+        &mut suppress,
+        u32::from(VK_LWIN)
+    ));
+    assert!(!suppress);
+    assert!(!print_screen::swallow_logo_release(
+        &mut suppress,
+        u32::from(VK_LWIN)
+    ));
+    let mut suppress = true;
+    assert!(!print_screen::swallow_logo_release(
+        &mut suppress,
+        u32::from(VK_SHIFT)
+    ));
+    assert!(suppress);
+}
 
 /// 【Windows快捷键测试】【键盘布局】无参数，注册标点时保留系统映射所需修饰键，扩展Unicode不能截断成其他按键
 #[test]
@@ -20,7 +235,7 @@ fn character_mapping_preserves_required_layout_modifiers() {
     assert!(virtual_key(Key::Char('\u{1003f}')).is_err());
 }
 
-/// 【Windows快捷键测试】【占用回退】无参数，模拟系统占用PrintScreen，要求后台仍建立截图监听且取消可退出
+/// 【Windows快捷键测试】【占用回退】无参数，模拟系统占用PrintScreen，要求后台仍建立监听且取消可退出
 #[test]
 fn occupied_print_screen_still_registers_and_releases() {
     let (ready, started) = std::sync::mpsc::channel();
@@ -39,7 +254,7 @@ fn occupied_print_screen_still_registers_and_releases() {
         .enable_all()
         .build()
         .unwrap();
-    let (result, activated, repeated) = runtime.block_on(async {
+    let result = runtime.block_on(async {
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
         let reporter = Reporter {
             sender,
@@ -50,53 +265,23 @@ fn occupied_print_screen_still_registers_and_releases() {
         let task = tokio::spawn(super::super::run(
             super::super::Bindings {
                 capture: "PrintScreen".into(),
+                active_window: String::new(),
                 record: String::new(),
                 stop: String::new(),
+                take_over_win_shift_s: false,
+                take_over_print_screen: false,
             },
             reporter,
             cancelled,
         ));
+        // 1. 【Windows快捷键测试】【注入边界】低级钩子忽略 SendInput 注入事件，这里只验证安装与释放
         let result = tokio::time::timeout(std::time::Duration::from_secs(3), receiver.recv()).await;
-        let mut activated = false;
-        let mut repeated = false;
-        if matches!(
-            result,
-            Ok(Some(Event::Status(_, true, Registration::Registered(_))))
-        ) {
-            let events = [0, 0, KEYEVENTF_KEYUP].map(|flags| INPUT {
-                r#type: INPUT_KEYBOARD,
-                Anonymous: INPUT_0 {
-                    ki: KEYBDINPUT {
-                        wVk: VK_SNAPSHOT,
-                        dwFlags: flags,
-                        ..unsafe { std::mem::zeroed() }
-                    },
-                },
-            });
-            assert_eq!(
-                unsafe {
-                    SendInput(
-                        events.len() as u32,
-                        events.as_ptr(),
-                        size_of::<INPUT>() as i32,
-                    )
-                },
-                3
-            );
-            activated = matches!(
-                tokio::time::timeout(std::time::Duration::from_secs(3), receiver.recv()).await,
-                Ok(Some(Event::Action(Action::Capture, _)))
-            );
-            repeated = tokio::time::timeout(std::time::Duration::from_millis(80), receiver.recv())
-                .await
-                .is_ok();
-        }
         cancel.send(true).ok();
         tokio::time::timeout(std::time::Duration::from_secs(3), task)
             .await
             .unwrap()
             .unwrap();
-        (result, activated, repeated)
+        result
     });
     stop.send(()).unwrap();
     owner.join().unwrap();
@@ -106,13 +291,5 @@ fn occupied_print_screen_still_registers_and_releases() {
             Ok(Some(Event::Status(_, true, Registration::Registered(_))))
         ),
         "PrintScreen collision must use its dedicated hook fallback"
-    );
-    assert!(
-        activated,
-        "PrintScreen did not deliver the screenshot action"
-    );
-    assert!(
-        !repeated,
-        "key repeat delivered more than one screenshot action"
     );
 }

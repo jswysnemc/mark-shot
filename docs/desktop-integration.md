@@ -59,8 +59,8 @@ screenshot_shortcut = "Ctrl+Shift+S"
 | --- | --- | --- |
 | Linux X11 | Registered directly; a conflict is reported as a failure | StatusNotifierItem |
 | Linux Wayland | XDG GlobalShortcuts portal; the desktop may ask for confirmation and decides the final combination | StatusNotifierItem |
-| Windows | Registered directly; a conflict is reported as a failure | Notification area |
 | macOS | Registered directly | Menu bar |
+| Windows | Registered directly; system-reserved keys use a low-level keyboard hook | Notification area |
 
 The settings window shows whether registration succeeded. Notes:
 
@@ -79,6 +79,37 @@ The switches work independently.
 Global shortcuts use Control (`⌃`). The defaults are `⌃⇧4` for a screenshot, `⌃⇧3` for the active
 window, `⌃⇧R` to select a recording region and `⌃⇧E` to stop and save. In the editor,
 the corresponding recording shortcuts are `⇧⌘R` and `⇧⌘E`.
+
+### Windows-reserved keys (Win+Shift+S and Print Screen)
+
+Windows reserves `Win+Shift+S` and bare `Print Screen` for the Snipping Tool, so
+`RegisterHotKey` cannot claim them, and setting the global shortcut to `Win+Shift+S` alone still
+opens the Snipping Tool. Two independent toggles in **Settings → Shortcuts** opt in to taking
+them over:
+
+- **Use Mark Shot for Win+Shift+S** maps `Win+Shift+S` to a capture.
+- **Use Mark Shot for Print Screen** maps bare `Print Screen` to a capture. `Alt+PrintScreen`
+  is never claimed and still reaches the active-window shortcut.
+
+Both are off by default and only add system keys on top of the configured shortcut. When the
+configured shortcut itself is one of these reserved keys, Mark Shot already uses the hook for it.
+They are implemented with a low-level keyboard hook and only act while Mark Shot is running:
+
+- The hook is not delivered while an elevated window has focus (UIPI), so the Snipping Tool may
+  still appear there.
+- Some security tools flag keyboard hooks.
+- While a shortcut field in Settings is being edited the background service is paused, so the
+  system tool can appear; use the toggles for everyday use.
+- When another application is full screen in the foreground, such as a remote-desktop client,
+  both keys are passed through instead of being captured, so the other tool keeps receiving
+  them exactly as it did with the Snipping Tool. On an ordinary desktop or with windowed apps
+  the toggles still capture them.
+
+```toml
+[desktop]
+take_over_win_shift_s = false
+take_over_print_screen = false
+```
 
 ## Background service
 
