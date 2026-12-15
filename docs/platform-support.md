@@ -101,6 +101,12 @@ desktop-specific source.
   Mixed-DPI layouts place each monitor by its own scale; global logical positions on Windows are
   approximate, so selections spanning two differently scaled monitors can be off by a small
   amount.
+- Notifications are native WinRT toasts. They appear under **Mark Shot** with the app icon and are
+  grouped in the notification centre; the app registers its identity under the current user, so a
+  Start-menu shortcut is not required. When **Notification thumbnails** is enabled, a bounded PNG
+  preview is attached (only for image files). Toast image files are cached under the user cache
+  directory. Clicking a saved-screenshot toast opens the image in the editor; the click handler is
+  re-registered from the current executable path on every toast so a moved executable recovers.
 - Window snapping uses the window list, DWM frame bounds and UI Automation.
 - Control selection uses cached UI Automation paths, with a separate worker for slow-provider
   refinement. `Tab` selects the whole window; the wheel selects enclosing or nested controls.

@@ -36,7 +36,7 @@ pub fn initialize_clipboard() -> Box<dyn ClipboardProvider> {
     Box::new(windows::clipboard::Provider)
 }
 
-/// 【Windows平台】【通知】无参数，返回已有标准错误通知提供者，界面内反馈仍使用共享Toast
+/// 【Windows平台】【通知】无参数，返回系统通知提供者，失败时由共享发送路径退回标准错误
 pub fn initialize_notifier() -> Box<dyn Notifier> {
-    Box::new(crate::backend::notify::StderrNotifier)
+    Box::new(crate::backend::notify::windows::WindowsNotifier)
 }

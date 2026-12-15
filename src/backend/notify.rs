@@ -2,6 +2,8 @@
 pub mod freedesktop;
 #[cfg(target_os = "linux")]
 mod temp;
+#[cfg(target_os = "windows")]
+pub mod windows;
 
 use log::info;
 use std::error::Error;
@@ -13,10 +15,14 @@ use async_trait::async_trait;
 use crate::backend::{Notifier, initialize_notifier};
 
 /// duration to wait for the desktop notification daemon via DBus.
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 const TIMEOUT: Duration = Duration::from_millis(500);
 #[cfg(target_os = "macos")]
 const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Windows 首次发送需要初始化 WinRT 并渲染通知图标，允许比 DBus 更长的等待。
+#[cfg(target_os = "windows")]
+const TIMEOUT: Duration = Duration::from_secs(2);
 
 pub const NO_NOTIFY_ARG: &str = "--nonotify";
 
@@ -125,8 +131,13 @@ impl<'a> Notice<'a> {
             Notice::Failed(e) => ("Screenshot failed", e, true, None),
             Notice::TextCopied(text) => ("Text copied", preview(&text), false, None),
             Notice::ImageUrlCopied => ("Image URL copied", String::new(), false, None),
+            // 1. 【文字识别通知】【平台粘贴】Windows 没有独立主选择区，实际复制到系统剪贴板
             Notice::TextInPrimary(text) => (
-                "Text ready to paste with the middle click",
+                if cfg!(target_os = "windows") {
+                    "Text copied"
+                } else {
+                    "Text ready to paste with the middle click"
+                },
                 preview(&text),
                 false,
                 None,

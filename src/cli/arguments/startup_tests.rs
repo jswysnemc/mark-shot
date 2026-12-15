@@ -96,6 +96,27 @@ fn pin_edit_snapshot_uses_its_own_command() {
     );
 }
 
+/// 【命令行回归】【通知点击】无参数，通知协议 URI 还原成图片路径并打开编辑器
+#[test]
+fn toast_protocol_uri_opens_the_encoded_image() {
+    let launch = launch(&["mark-shot-toast://open?path=C%3A%5CUsers%5Cme%5Cshot.png"]);
+    assert_eq!(launch.image, Some(PathBuf::from("C:\\Users\\me\\shot.png")));
+}
+
+/// 【命令行回归】【协议边界】无参数，网络共享、上级目录和选项样式路径不还原，避免任意协议调用读取本地或远程文件
+#[test]
+fn toast_protocol_rejects_untrusted_paths() {
+    for uri in [
+        "mark-shot-toast://open?path=%5C%5Cevil%5Cshare%5Cshot.png",
+        "mark-shot-toast://open?path=%2F%2Fevil%2Fshare%2Fshot.png",
+        "mark-shot-toast://open?path=C%3A%5Cshots%5C..%5CWindows%5Cx.png",
+        "mark-shot-toast://open?path=-flag",
+    ] {
+        let launch = launch(&[uri]);
+        assert_eq!(launch.image, Some(PathBuf::from(uri)));
+    }
+}
+
 /// 【命令行回归】【旧版托盘】兼容 Qt 时代自启动残留的 --tray 参数，直接映射到后台常驻入口，无参数、无返回值
 #[test]
 fn legacy_tray_flag_maps_to_background_service() {

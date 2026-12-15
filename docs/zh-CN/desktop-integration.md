@@ -129,4 +129,5 @@ mark-shot picture.png
 ## 通知
 
 截图保存成功或失败时，Mark Shot 会发送桌面通知。可以在设置窗口或 `[notifications]`
-中关闭通知，也可以用 `--nonotify` 仅对本次运行关闭。
+中关闭通知，也可以用 `--nonotify` 仅对本次运行关闭。在 Windows 上通知使用原生 Toast，
+点击截图保存通知会在编辑器中打开对应图片。
