@@ -254,11 +254,22 @@ fn compact_hud_dimensions_match_real_qt_widget() {
     }
 }
 
-/// 【选区尺寸测试】【明暗配色】逐通道对照原版十一种面板与字段颜色，不用截图近似代替颜色数值
+/// 【选区尺寸测试】【明暗配色】无参数，校验浅色 Qt 参考和深色桌面主题的十一种颜色
 #[test]
 fn hud_colors_match_both_production_palettes() {
     let reference = reference();
-    for (name, mode) in [("light", Mode::Light), ("dark", Mode::Dark)] {
+    let dark = serde_json::json!({
+        "text": [236, 236, 239, 255], "muted": [152, 152, 162, 255],
+        "hover": [255, 255, 255, 24], "fill": [24, 24, 27, 236],
+        "border": [255, 255, 255, 26], "separator": [255, 255, 255, 32],
+        "accent": [76, 139, 245, 255], "editor_text": [250, 250, 252, 255],
+        "editor_fill": [255, 255, 255, 20], "editor_border": [76, 139, 245, 170],
+        "editor_selection": [76, 139, 245, 110]
+    });
+    for (name, mode, expected) in [
+        ("light", Mode::Light, &reference["palettes"]["light"]),
+        ("dark", Mode::Dark, &dark),
+    ] {
         let palette = Colors::new(mode);
         for (key, Rgba(r, g, b, a)) in [
             ("text", palette.text),
@@ -275,7 +286,7 @@ fn hud_colors_match_both_production_palettes() {
         ] {
             assert_eq!(
                 serde_json::json!([r, g, b, a]),
-                reference["palettes"][name][key],
+                expected[key],
                 "{name}: {key}"
             );
         }

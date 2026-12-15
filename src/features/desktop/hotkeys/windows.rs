@@ -203,7 +203,7 @@ pub(super) async fn run(
                 hook_bindings.push(item);
                 seen.push(chord);
             }
-            Err(error) => log::warn!("【Windows快捷键】【接管组合】{chord:?}: {error}"),
+            Err(error) => log::error!("【Windows快捷键】【接管组合】{chord:?}: {error}"),
         }
     }
     native_thread::run(cancelled, move |ready| unsafe {

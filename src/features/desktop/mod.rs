@@ -378,7 +378,9 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                         active_window: next.active_window_shortcut.clone(),
                         record: record_shortcut.clone(),
                         stop: stop_shortcut.clone(),
+                        #[cfg(windows)]
                         take_over_win_shift_s: next.take_over_win_shift_s,
+                        #[cfg(windows)]
                         take_over_print_screen: next.take_over_print_screen,
                     };
                     let menu = menu_state.subscribe();
