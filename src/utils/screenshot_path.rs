@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// 【截图保存】【默认目标】按 directory 覆盖或保存配置规划 PNG 路径；返回路径，不创建目录或文件
+/// 【截图保存】【默认目标】按 directory 和保存格式规划截图路径，返回路径，不创建目录或文件
 pub fn planned(directory: Option<&Path>) -> io::Result<PathBuf> {
     let now = chrono::Local::now();
     let save = &crate::config::preferences::current().save;
@@ -22,7 +22,11 @@ pub fn planned(directory: Option<&Path>) -> io::Result<PathBuf> {
             .join(&save.directory)
             .join(now.format(&save.month_format).to_string()),
     };
-    std::path::absolute(root.join(format!("{}.png", now.format(&save.filename_format))))
+    std::path::absolute(root.join(format!(
+        "{}.{}",
+        now.format(&save.filename_format),
+        save.format.extension()
+    )))
 }
 
 #[cfg(test)]

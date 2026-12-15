@@ -70,6 +70,8 @@ impl Entry {
             return label;
         }
         match (self.section, self.key, value) {
+            ("save", "format", "png") => "PNG",
+            ("save", "format", "jxl") => "JPEG XL",
             ("save", "month_format", "") => {
                 if chinese {
                     "不使用子目录"

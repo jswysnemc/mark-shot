@@ -7,7 +7,9 @@ int ms_save_panel(const char *directory, const char *filename, char **path) {
         [NSApplication sharedApplication];
         NSSavePanel *panel = NSSavePanel.savePanel;
         if (!panel) return -1;
-        panel.allowedContentTypes = @[UTTypePNG];
+        UTType *jxl = [UTType typeWithFilenameExtension:@"jxl"];
+        BOOL preferJxl = [@(filename).pathExtension.lowercaseString isEqualToString:@"jxl"];
+        panel.allowedContentTypes = jxl ? (preferJxl ? @[jxl, UTTypePNG] : @[UTTypePNG, jxl]) : @[UTTypePNG];
         panel.canCreateDirectories = YES;
         panel.nameFieldStringValue = @(filename);
         if (directory) panel.directoryURL = [NSURL fileURLWithPath:@(directory) isDirectory:YES];

@@ -63,10 +63,11 @@ const fn libc_o_nofollow() -> i32 {
     nix::libc::O_NOFOLLOW
 }
 
-/// 【截图另存为】【PNG落盘】把冻结的 png 字节安全写入门户授权的 path，失败返回具体 IO 错误
+/// 【截图另存为】【文件写入】按授权目标 path 的格式保存冻结的 png，失败返回具体 IO 错误
 pub fn write_png(png: &[u8], path: &Path) -> io::Result<()> {
     // 1. 先拦截符号链接与非法目录目标，防止覆盖外部敏感文件
     validate_existing_target(path)?;
+    let data = crate::utils::screenshot_encoding::for_path(png, path)?;
     let parent = path
         .parent()
         .filter(|dir| !dir.as_os_str().is_empty())
@@ -75,7 +76,7 @@ pub fn write_png(png: &[u8], path: &Path) -> io::Result<()> {
     // 2. 优先在父目录创建临时文件并原子替换，若处于受限文档门户 FUSE 目录则回退安全直写
     match tempfile::NamedTempFile::new_in(parent) {
         Ok(mut temporary) => {
-            temporary.write_all(png)?;
+            temporary.write_all(&data)?;
             temporary.as_file().sync_all()?;
             validate_existing_target(path)?;
             temporary.persist(path).map_err(|err| err.error)?;
@@ -91,7 +92,7 @@ pub fn write_png(png: &[u8], path: &Path) -> io::Result<()> {
                 io::ErrorKind::PermissionDenied | io::ErrorKind::Unsupported
             ) || super::portal::is_document_portal_path(path) =>
         {
-            write_direct_regular(png, path)
+            write_direct_regular(&data, path)
         }
         Err(err) => Err(err),
     }

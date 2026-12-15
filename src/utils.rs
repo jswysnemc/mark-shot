@@ -4,6 +4,7 @@ pub(crate) mod memory;
 pub(crate) mod platform;
 pub(crate) mod png_preview;
 pub(crate) mod process_group;
+pub(crate) mod screenshot_encoding;
 pub(crate) mod screenshot_path;
 pub(crate) mod self_executable;
 pub(crate) mod shell;
@@ -121,7 +122,14 @@ pub fn save_to_file(
         .and_then(|name| name.to_str())
         .ok_or("invalid screenshot filename")?;
     std::fs::create_dir_all(directory)?;
-    Ok(write_unique(directory, stem, png_data, 0o666)?)
+    let data = screenshot_encoding::for_path(png_data, &path)?;
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .ok_or("invalid screenshot format")?;
+    Ok(write_unique_image(
+        directory, stem, extension, &data, 0o666,
+    )?)
 }
 
 /// Writes `<stem>.png`, or `<stem>_N.png` if taken, never overwriting a file.
@@ -132,14 +140,25 @@ pub fn write_unique(
     data: &[u8],
     mode: u32,
 ) -> std::io::Result<PathBuf> {
+    write_unique_image(dir, stem, "png", data, mode)
+}
+
+/// 【截图保存】【独占创建】在 dir 以 stem 和 extension 创建文件，按 mode 写入 data，返回避开同名文件的路径
+fn write_unique_image(
+    dir: &std::path::Path,
+    stem: &str,
+    extension: &str,
+    data: &[u8],
+    mode: u32,
+) -> std::io::Result<PathBuf> {
     #[cfg(unix)]
     use std::os::unix::fs::OpenOptionsExt;
 
     let mut n = 0;
     loop {
         let filename = match n {
-            0 => format!("{stem}.png"),
-            n => format!("{stem}_{n}.png"),
+            0 => format!("{stem}.{extension}"),
+            n => format!("{stem}_{n}.{extension}"),
         };
         let path = dir.join(filename);
         let mut options = std::fs::OpenOptions::new();

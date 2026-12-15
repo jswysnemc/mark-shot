@@ -10,12 +10,30 @@ section!(General {
 });
 
 section!(Save {
+    format: ScreenshotFormat = ScreenshotFormat::Png,
     directory: String = "screenshots".into(),
     month_format: String = "%Y-%m".into(),
     filename_format: String = "%Y-%m-%d_%H-%M".into(),
     #[serde(alias = "rememberLastDir")]
     remember_last_dir: bool = true,
 });
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScreenshotFormat {
+    Png,
+    Jxl,
+}
+
+impl ScreenshotFormat {
+    /// 【截图保存】【文件扩展名】返回当前保存格式对应的固定后缀，无参数
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Png => "png",
+            Self::Jxl => "jxl",
+        }
+    }
+}
 
 section!(Pinned {
     file_paths_to_image: bool = true,

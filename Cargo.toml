@@ -27,6 +27,8 @@ regex = "1.13"
 sys-locale = "0.3.2"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff", "pnm", "ico"] }
 png = "0.18.1"
+zune-core = "0.5.5"
+zune-jpegxl = "0.5.4"
 crc32fast = "1.5"
 resvg = "0.48.1"
 tiny-skia = "0.12.0"

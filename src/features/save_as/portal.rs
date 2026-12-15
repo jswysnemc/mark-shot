@@ -54,10 +54,15 @@ pub(super) fn parse_selected_uri(uri: &str) -> crate::AppResult<PathBuf> {
     Ok(normalize_selected_path(path))
 }
 
-/// 【截图另存为】【后缀规范化】为非文档门户且无扩展名的目标路径自动补充 png 扩展名，返回最终路径
+/// 【截图另存为】【后缀规范化】按保存设置补齐 path 的扩展名，返回最终路径，文档门户保留授权原名
 pub(super) fn normalize_selected_path(path: PathBuf) -> PathBuf {
     if path.extension().is_none() && !is_document_portal_path(&path) {
-        path.with_extension("png")
+        path.with_extension(
+            crate::config::preferences::current()
+                .save
+                .format
+                .extension(),
+        )
     } else {
         path
     }
@@ -89,6 +94,7 @@ pub fn choose_save_path(initial_path: &Path) -> crate::AppResult<Option<PathBuf>
     };
     let folder = resolve_initial_folder(initial_path);
     let current_name = resolve_initial_name(initial_path);
+    let prefer_jxl = crate::utils::screenshot_encoding::is_jxl(initial_path);
 
     // 1. 【截图另存为】【运行时隔离】在独立线程驱动门户请求，允许调用方已有 Tokio 运行时
     let outcome = super::runtime::block_on(async move {
@@ -97,6 +103,9 @@ pub fn choose_save_path(initial_path: &Path) -> crate::AppResult<Option<PathBuf>
         let png_filter = FileFilter::new(filter_label)
             .glob("*.png")
             .mimetype("image/png");
+        let jxl_filter = FileFilter::new("JPEG XL (*.jxl)")
+            .glob("*.jxl")
+            .mimetype("image/jxl");
         let mut request = SelectedFiles::save_file()
             .connection(Some(connection))
             .title(title)
@@ -104,7 +113,8 @@ pub fn choose_save_path(initial_path: &Path) -> crate::AppResult<Option<PathBuf>
             .modal(true)
             .current_name(current_name.as_str())
             .filter(png_filter.clone())
-            .current_filter(png_filter);
+            .filter(jxl_filter.clone())
+            .current_filter(if prefer_jxl { jxl_filter } else { png_filter });
         if let Some(dir) = folder.as_deref() {
             request = request.current_folder(dir)?;
         }
@@ -164,7 +174,10 @@ pub fn choose_save_path(initial_path: &Path) -> crate::AppResult<Option<PathBuf>
         "PNG Image (*.png)"
     }));
     let filter_spec = wide_null(std::ffi::OsStr::new("*.png"));
-    let default_ext = wide_null(std::ffi::OsStr::new("png"));
+    let prefer_jxl = crate::utils::screenshot_encoding::is_jxl(initial_path);
+    let jxl_name = wide_null(std::ffi::OsStr::new("JPEG XL (*.jxl)"));
+    let jxl_spec = wide_null(std::ffi::OsStr::new("*.jxl"));
+    let default_ext = wide_null(std::ffi::OsStr::new(if prefer_jxl { "jxl" } else { "png" }));
     let current_name = wide_null(std::ffi::OsStr::new(&resolve_initial_name(initial_path)));
     let folder = resolve_initial_folder(initial_path);
 
@@ -183,12 +196,18 @@ pub fn choose_save_path(initial_path: &Path) -> crate::AppResult<Option<PathBuf>
             dialog.SetTitle(PCWSTR(title.as_ptr()))?;
             dialog.SetFileName(PCWSTR(current_name.as_ptr()))?;
             dialog.SetDefaultExtension(PCWSTR(default_ext.as_ptr()))?;
-            let specs = [COMDLG_FILTERSPEC {
-                pszName: PCWSTR(filter_name.as_ptr()),
-                pszSpec: PCWSTR(filter_spec.as_ptr()),
-            }];
+            let specs = [
+                COMDLG_FILTERSPEC {
+                    pszName: PCWSTR(filter_name.as_ptr()),
+                    pszSpec: PCWSTR(filter_spec.as_ptr()),
+                },
+                COMDLG_FILTERSPEC {
+                    pszName: PCWSTR(jxl_name.as_ptr()),
+                    pszSpec: PCWSTR(jxl_spec.as_ptr()),
+                },
+            ];
             dialog.SetFileTypes(&specs)?;
-            dialog.SetFileTypeIndex(1)?;
+            dialog.SetFileTypeIndex(if prefer_jxl { 2 } else { 1 })?;
             if let Some(dir) = folder.as_deref() {
                 let dir_wide = wide_null(dir.as_os_str());
                 if let Ok(item) =

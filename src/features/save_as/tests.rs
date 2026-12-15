@@ -46,6 +46,41 @@ fn portal_uri_decoding_handles_spaces_unicode_and_default_extension() {
     assert_eq!(portal::normalize_selected_path(fuse_doc.clone()), fuse_doc);
 }
 
+/// 【截图另存为测试】【无损格式】无参数，确认编码失败不会覆盖原件，大小写后缀均生成 JPEG XL 码流
+#[test]
+fn jxl_save_preserves_existing_file_on_invalid_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sample.JXL");
+    writer::write_png(&png(), &path).unwrap();
+    let original = std::fs::read(&path).unwrap();
+    assert!(original.starts_with(&[0xff, 0x0a]));
+    assert!(writer::write_png(b"invalid", &path).is_err());
+    assert_eq!(std::fs::read(path).unwrap(), original);
+}
+
+/// 【截图另存为测试】【像素核对】无参数，使用独立解码器核对透明截图所有通道
+#[test]
+#[ignore = "requires djxl"]
+fn jxl_rgba_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let jxl = dir.path().join("sample.jxl");
+    let decoded = dir.path().join("result.png");
+    let input = png();
+    writer::write_png(&input, &jxl).unwrap();
+    assert!(
+        std::process::Command::new("djxl")
+            .arg(&jxl)
+            .arg(&decoded)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(
+        image::open(decoded).unwrap().into_rgba8(),
+        image::load_from_memory(&input).unwrap().into_rgba8()
+    );
+}
+
 /// 【截图另存为测试】【原子保存与覆盖】正常目录可新建或覆盖普通文件，缺失父目录返回错误
 #[test]
 fn writer_saves_and_overwrites_regular_files_while_reporting_missing_parent() {

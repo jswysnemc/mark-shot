@@ -176,6 +176,10 @@ impl Entry {
                 "按 Enter 时执行此操作；双击动作单独配置",
                 "Action on Enter; double-click has its own setting",
             ),
+            ("save", "format") => (
+                "选择无损截图文件格式，剪贴板和历史记录保持 PNG",
+                "Lossless screenshot format. Clipboard and history keep PNG",
+            ),
             ("save", "directory") => (
                 "绝对路径，或图片目录下的相对路径",
                 "Absolute path, or relative to your Pictures folder",
@@ -370,6 +374,14 @@ pub(super) const BASE: &[Entry] = &[
         "截图保存目录",
         "Screenshot directory",
         Kind::Text
+    ),
+    entry!(
+        Storage,
+        "save",
+        "format",
+        "截图格式",
+        "Screenshot format",
+        Kind::Segments(&["png", "jxl"])
     ),
     entry!(
         Storage,

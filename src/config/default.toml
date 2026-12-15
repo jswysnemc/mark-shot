@@ -100,6 +100,8 @@ enabled = true
 enabled = true
 
 [save]
+# 【截图保存】【文件格式】png 或 jxl，剪贴板和历史记录保持 PNG
+format = "png"
 directory = "screenshots"
 month_format = "%Y-%m"
 filename_format = "%Y-%m-%d_%H-%M"
