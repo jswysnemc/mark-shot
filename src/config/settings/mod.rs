@@ -242,6 +242,17 @@ impl Entry {
         if value.is_null() {
             return Ok(());
         }
+        if self.section == "recording"
+            && self.key == "ffmpeg_args"
+            && let Some(text) = value.as_str()
+        {
+            super::recording::Recording {
+                ffmpeg_args: text.into(),
+                ..Default::default()
+            }
+            .av1_options()
+            .map_err(io::Error::other)?;
+        }
         let valid = match self.kind {
             Kind::Toggle => value.is_boolean(),
             Kind::Choice(choices) | Kind::Segments(choices) => {

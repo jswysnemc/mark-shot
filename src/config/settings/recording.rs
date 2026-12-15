@@ -21,6 +21,16 @@ pub(super) fn entries() -> Vec<Entry> {
             ("视频编码", "Video encoding"),
             Kind::Choice(&["auto", "hardware", "software"]),
         ),
+        (
+            "video_codec",
+            ("成品视频编码", "Output video codec"),
+            Kind::Segments(&["h264", "av1"]),
+        ),
+        (
+            "ffmpeg_args",
+            ("AV1 编码参数", "AV1 FFmpeg options"),
+            Kind::Text,
+        ),
         ("fps", ("视频帧率", "Video FPS"), Kind::Text),
         ("gif_fps", ("GIF 帧率", "GIF FPS"), Kind::Text),
         (
@@ -64,6 +74,8 @@ pub(super) fn entries() -> Vec<Entry> {
 /// 【录制设置】【选项显示】按 key、value 和 chinese 返回有业务语义的名称，未知选项返回空值
 pub(super) fn label(key: &str, value: &str, chinese: bool) -> Option<&'static str> {
     let pair = match (key, value) {
+        ("video_codec", "h264") => ("H.264", "H.264"),
+        ("video_codec", "av1") => ("AV1", "AV1"),
         ("quality", "balanced") => ("均衡", "Balanced"),
         ("quality", "high") => ("高质量", "High quality"),
         ("quality", "efficient") => ("较小文件", "Smaller file"),

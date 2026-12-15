@@ -90,6 +90,14 @@ impl Entry {
                 "自动优先硬件编码；失败会显示原因，软件模式可能增加占用",
                 "Automatic prefers hardware; errors show details. Software may use more CPU",
             ),
+            ("recording", "video_codec") => (
+                "AV1 在停止后用系统 FFmpeg 的 libaom-av1 转换 MP4 或 MKV，失败保留原视频",
+                "AV1 converts MP4 or MKV after stopping with system FFmpeg (libaom-av1). Failures retain the original",
+            ),
+            ("recording", "ffmpeg_args") => (
+                "仅用于 AV1，例如 -crf 28 -cpu-used 6。支持 -b:v、-threads、-g 和 -row-mt",
+                "AV1 only, e.g. -crf 28 -cpu-used 6. Also supports -b:v, -threads, -g and -row-mt",
+            ),
             ("recording", "format") => (
                 "GIF 在停止后转换，不含音频；转换失败保留原始视频",
                 "GIF is converted after stopping, without audio; failed exports keep the video",

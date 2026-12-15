@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+mod av1;
+
 #[cfg(test)]
 #[path = "tests/recording.rs"]
 mod tests;
@@ -12,6 +14,8 @@ pub struct Recording {
     pub format: String,
     pub quality: String,
     pub encoder: String,
+    pub video_codec: String,
+    pub ffmpeg_args: String,
     pub fps: u32,
     pub gif_fps: u32,
     pub countdown: u32,
@@ -31,6 +35,8 @@ impl Default for Recording {
             format: "mp4".into(),
             quality: "balanced".into(),
             encoder: "auto".into(),
+            video_codec: "h264".into(),
+            ffmpeg_args: String::new(),
             fps: 30,
             gif_fps: 12,
             countdown: 3,
@@ -57,6 +63,11 @@ impl Recording {
         for (value, choices, field) in [
             (self.format.as_str(), &["mp4", "mkv", "gif"][..], "format"),
             (
+                self.video_codec.as_str(),
+                &["h264", "av1"][..],
+                "video_codec",
+            ),
+            (
                 self.quality.as_str(),
                 &["balanced", "high", "efficient"][..],
                 "quality",
@@ -73,6 +84,9 @@ impl Recording {
                     "recording.{field}: invalid option / 无效选项: {value}"
                 ));
             }
+        }
+        if self.export_av1() {
+            self.av1_options()?;
         }
         if !(1..=60).contains(&self.fps) || !(1..=30).contains(&self.gif_fps) || self.countdown > 10
         {

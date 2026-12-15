@@ -1,4 +1,6 @@
-//! 【录制导出】【进程内转换】录制结束后在同一工作线程完成封装或 GIF 导出，无媒体子进程
+//! 【录制导出】【成品转换】默认在进程内封装或导出 GIF，仅显式选择 AV1 时调用系统 FFmpeg
+
+mod av1;
 
 use super::{
     Command,
@@ -14,6 +16,13 @@ pub(super) fn finish(
     commands: &Receiver<Command>,
     status: &Shared,
 ) -> Result<(), String> {
+    if config.export_av1() {
+        let elapsed = status.lock().unwrap().elapsed_ms;
+        backend::publish(status, "saving", "AV1 · FFmpeg", elapsed);
+        return av1::convert(config, output, commands).map_err(|error| {
+            format!("AV1 导出失败，保留原视频 / AV1 export failed; video retained: {error}")
+        });
+    }
     if config.format == "mp4" {
         return output.publish(&output.video);
     }

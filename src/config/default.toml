@@ -35,6 +35,10 @@ take_over_print_screen = false
 format = "mp4"
 quality = "balanced"
 encoder = "auto"
+# 【屏幕录制】【成品编码】h264 或 av1，AV1 需要系统 FFmpeg 支持 libaom-av1
+video_codec = "h264"
+# 【屏幕录制】【AV1 参数】示例 -crf 28 -cpu-used 6，支持 -b:v、-g、-threads 和 -row-mt
+ffmpeg_args = ""
 fps = 30
 gif_fps = 12
 countdown = 3
