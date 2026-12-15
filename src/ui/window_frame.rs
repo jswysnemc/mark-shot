@@ -15,7 +15,7 @@ fn border_color() -> Rgba {
     if crate::theme::Mode::current() == crate::theme::Mode::Light {
         Rgba(148, 163, 184, 255)
     } else {
-        Rgba(100, 116, 139, 255)
+        Rgba(72, 72, 82, 255)
     }
 }
 

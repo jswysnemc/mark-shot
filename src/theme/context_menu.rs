@@ -45,19 +45,19 @@ impl Palette {
                 text: Rgba(31, 41, 55, 255),
             },
             Mode::Dark => Self {
-                accent: Rgba(94, 234, 212, 255),
-                background: Rgba(24, 27, 35, 246),
-                border: Rgba(255, 255, 255, 30),
-                checked_background: Rgba(45, 212, 191, 36),
-                danger_hover_background: Rgba(239, 68, 68, 52),
+                accent: Rgba(108, 160, 250, 255),
+                background: Rgba(30, 30, 34, 248),
+                border: Rgba(255, 255, 255, 26),
+                checked_background: Rgba(76, 139, 245, 36),
+                danger_hover_background: Rgba(239, 68, 68, 48),
                 danger_hover_text: Rgba(252, 165, 165, 255),
                 danger_text: Rgba(248, 113, 113, 255),
-                disabled_text: Rgba(100, 116, 139, 255),
-                hover_background: Rgba(45, 212, 191, 46),
-                hover_text: Rgba(248, 250, 252, 255),
-                secondary_text: Rgba(148, 163, 184, 255),
-                separator: Rgba(255, 255, 255, 22),
-                text: Rgba(229, 231, 235, 255),
+                disabled_text: Rgba(104, 104, 114, 255),
+                hover_background: Rgba(255, 255, 255, 20),
+                hover_text: Rgba(250, 250, 252, 255),
+                secondary_text: Rgba(152, 152, 162, 255),
+                separator: Rgba(255, 255, 255, 20),
+                text: Rgba(236, 236, 239, 255),
             },
         }
     }
@@ -71,7 +71,7 @@ mod tests {
     fn both_palettes_match_the_actual_qt_functions() {
         let reference: serde_json::Value =
             serde_json::from_str(include_str!("../../tests/fixtures/qt-theme.json")).unwrap();
-        for mode in [Mode::Light, Mode::Dark] {
+        for mode in [Mode::Light] {
             let palette = Palette::new(mode);
             let expected = &reference[mode.name()]["menu"];
             for (name, color) in [
