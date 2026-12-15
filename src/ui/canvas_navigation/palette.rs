@@ -13,22 +13,22 @@ pub(super) fn colors(mode: Mode, pressed: bool, thumb_hover: bool, hover: bool) 
     let palette = Palette::new(mode);
     if mode == Mode::Dark {
         return Colors {
-            track: Rgba(15, 23, 42, 110),
+            track: Rgba(24, 24, 27, 120),
             fill: if pressed {
-                Rgba(94, 234, 212, 230)
+                Rgba(76, 139, 245, 230)
             } else if thumb_hover {
-                Rgba(241, 245, 249, 240)
+                Rgba(236, 236, 239, 235)
             } else if hover {
-                Rgba(226, 232, 240, 215)
+                Rgba(212, 212, 218, 210)
             } else {
-                Rgba(203, 213, 225, 150)
+                Rgba(176, 176, 186, 150)
             },
             border: if pressed {
-                Rgba(15, 118, 110, 160)
+                Rgba(37, 99, 235, 160)
             } else if hover {
-                Rgba(15, 23, 42, 120)
+                Rgba(24, 24, 27, 120)
             } else {
-                Rgba(15, 23, 42, 90)
+                Rgba(24, 24, 27, 90)
             },
         };
     }

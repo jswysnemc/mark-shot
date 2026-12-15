@@ -45,19 +45,19 @@ impl Palette {
             }
         } else {
             Self {
-                window: Rgba(15, 23, 42, 255),
-                base: Rgba(15, 23, 42, 255),
-                error: Rgba(252, 165, 165, 255),
-                text: Rgba(241, 245, 249, 255),
-                muted: Rgba(148, 163, 184, 255),
-                border: Rgba(51, 65, 85, 255),
-                alternate: Rgba(30, 41, 59, 255),
-                accent: Rgba(94, 234, 212, 255),
-                on_accent: Rgba(15, 23, 42, 255),
-                pressed: Rgba(22, 61, 64, 255),
-                segment: Rgba(45, 45, 45, 255),
-                selected_segment: Rgba(71, 71, 71, 255),
-                more_icon: Rgba(203, 213, 225, 255),
+                window: Rgba(24, 24, 27, 255),
+                base: Rgba(34, 34, 38, 255),
+                error: Rgba(248, 113, 113, 255),
+                text: Rgba(236, 236, 239, 255),
+                muted: Rgba(152, 152, 162, 255),
+                border: Rgba(56, 56, 64, 255),
+                alternate: Rgba(46, 46, 52, 255),
+                accent: Rgba(76, 139, 245, 255),
+                on_accent: Rgba(255, 255, 255, 255),
+                pressed: Rgba(30, 46, 71, 255),
+                segment: Rgba(42, 42, 48, 255),
+                selected_segment: Rgba(61, 61, 70, 255),
+                more_icon: Rgba(196, 196, 204, 255),
             }
         }
     }
