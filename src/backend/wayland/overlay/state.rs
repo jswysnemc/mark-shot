@@ -57,7 +57,8 @@ pub struct OverlayState {
     pub probe: Option<Probe>,
     pub(crate) recording_edges: Vec<crate::backend::recording_frame::wayland::Edge>,
     // ── pointer ──────────────────────────────────────────────────────────────────
-    pub cursor: Option<cursor::Pointer>,
+    pub cursors: HashMap<wayland_client::protocol::wl_seat::WlSeat, cursor::Pointer>,
+    pub pointer_seat: Option<wayland_client::protocol::wl_seat::WlSeat>,
     pub pointer_enter_serial: u32,
     pub pointer_surface_idx: Option<usize>,
     // current cursor shape, and flag is it applied for last enter
@@ -189,7 +190,8 @@ impl OverlayState {
             probe: None,
             recording_edges: Vec::new(),
 
-            cursor: None,
+            cursors: HashMap::new(),
+            pointer_seat: None,
             current_cursor_icon: CursorIcon::default(),
             cursor_applied_since_enter: false,
             outputs: Vec::new(),

@@ -2,7 +2,7 @@
 
 use super::{State, global, noop};
 use wayland_protocols::{
-    wp::cursor_shape::v1::server::wp_cursor_shape_manager_v1,
+    wp::cursor_shape::v1::server::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1},
     xdg::shell::server::{xdg_surface, xdg_toplevel, xdg_wm_base},
 };
 use wayland_protocols_wlr::layer_shell::v1::server::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
@@ -98,4 +98,25 @@ impl Dispatch<zwlr_layer_shell_v1::ZwlrLayerShellV1, ()> for State {
 
 noop!(xdg_toplevel::XdgToplevel);
 noop!(zwlr_layer_surface_v1::ZwlrLayerSurfaceV1);
-noop!(wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
+noop!(wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
+
+impl Dispatch<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1, ()> for State {
+    /// 【输入测试】【光标设备】按 request 为每个指针建立独立的形状设备，无返回值
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+        request: wp_cursor_shape_manager_v1::Request,
+        _: &(),
+        _: &DisplayHandle,
+        data: &mut DataInit<'_, Self>,
+    ) {
+        if let wp_cursor_shape_manager_v1::Request::GetPointer {
+            cursor_shape_device,
+            ..
+        } = request
+        {
+            data.init(cursor_shape_device, ());
+        }
+    }
+}

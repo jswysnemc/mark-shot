@@ -1,5 +1,6 @@
 //! 【共享内存测试】【私有协议服务】通过独立套接字控制真实缓冲释放，不连接桌面或图形驱动
 
+mod seats;
 mod shell;
 
 use std::{
@@ -21,6 +22,8 @@ pub(crate) struct Snapshot {
     pub buffer_offsets: Vec<i32>,
     pub destroyed_buffers: Vec<usize>,
     pub attached_buffers: Vec<usize>,
+    pub bound_pointers: Vec<usize>,
+    pub released_pointers: Vec<usize>,
 }
 
 #[derive(Default)]
@@ -47,6 +50,11 @@ pub(crate) struct Server {
 impl Server {
     /// 【共享内存测试】【服务创建】无参数，返回仅相互连接的私有服务和客户端连接
     pub(crate) fn new() -> (Self, wayland_client::Connection) {
+        Self::with_seats(0)
+    }
+
+    /// 【输入测试】【多座席】按 count 公布独立指针座席，返回服务端和测试连接
+    pub(crate) fn with_seats(count: usize) -> (Self, wayland_client::Connection) {
         let (client_socket, server_socket) = UnixStream::pair().unwrap();
         client_socket
             .set_read_timeout(Some(Duration::from_secs(5)))
@@ -59,6 +67,10 @@ impl Server {
             handle.create_global::<State, wl_shm::WlShm, _>(1, ());
             handle.create_global::<State, wl_compositor::WlCompositor, _>(6, ());
             shell::globals(&handle);
+            for index in 0..count {
+                handle
+                    .create_global::<State, wayland_server::protocol::wl_seat::WlSeat, _>(7, index);
+            }
             let mut state = State::default();
             loop {
                 // 1. 【共享内存测试】【请求分派】分派客户端请求后处理测试指令，释放时机只由测试决定

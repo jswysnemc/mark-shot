@@ -4,7 +4,7 @@
 // instead of sending them one by one
 
 use smithay_client_toolkit::seat::pointer::{
-    AxisScroll, PointerEvent, PointerEventKind, PointerHandler,
+    AxisScroll, PointerData, PointerEvent, PointerEventKind, PointerHandler,
 };
 use wayland_client::protocol::wl_pointer;
 use wayland_client::{Connection, QueueHandle};
@@ -22,7 +22,20 @@ impl PointerHandler for OverlayState {
         pointer: &wl_pointer::WlPointer,
         events: &[PointerEvent],
     ) {
+        let Some(data) = wayland_client::Proxy::data::<PointerData<()>>(pointer) else {
+            return;
+        };
         for event in events {
+            // 1. 【Wayland输入】【焦点切换】弹层和画布都只向发出进入事件的座席提交光标
+            if matches!(event.kind, PointerEventKind::Enter { .. }) {
+                self.pointer_seat = Some(data.seat().clone());
+            } else if matches!(event.kind, PointerEventKind::Leave { .. }) {
+                if self.pointer_seat.as_ref() != Some(data.seat()) {
+                    continue;
+                }
+                self.pointer_enter_serial = 0;
+                self.pointer_seat = None;
+            }
             if self
                 .popup
                 .as_ref()
@@ -38,9 +51,6 @@ impl PointerHandler for OverlayState {
                     ..
                 } = event.kind
                 && let Some(core) = &self.clipboard
-                && let Some(data) = wayland_client::Proxy::data::<
-                    smithay_client_toolkit::seat::pointer::PointerData<()>,
-                >(pointer)
             {
                 core.borrow_mut().input(data.seat().clone(), serial, false);
             }
@@ -81,7 +91,7 @@ impl PointerHandler for OverlayState {
                 }
 
                 PointerEventKind::Motion { .. } => {
-                    if let Some(idx) = self.pointer_surface_idx {
+                    if let Some(idx) = monitor_idx {
                         self.events.push_back(OverlayEvent::PointerMove {
                             monitor_idx: idx,
                             x: position.0,
@@ -105,12 +115,7 @@ impl PointerHandler for OverlayState {
                     }
                     let serial = match event.kind {
                         PointerEventKind::Press { serial, .. } => {
-                            if let Some(data) = wayland_client::Proxy::data::<
-                                smithay_client_toolkit::seat::pointer::PointerData<()>,
-                            >(pointer)
-                            {
-                                self.popup_grabs.push_back((serial, data.seat().clone()));
-                            }
+                            self.popup_grabs.push_back((serial, data.seat().clone()));
                             Some(serial)
                         }
                         _ => None,
@@ -124,9 +129,6 @@ impl PointerHandler for OverlayState {
                         _ => continue,
                     };
                     // 2. 【主选择区】【释放授权】每个应用按钮保留独立座席序列，菜单 serial 仍仅限按下事件
-                    if let Some(data) = wayland_client::Proxy::data::<
-                        smithay_client_toolkit::seat::pointer::PointerData<()>,
-                    >(pointer)
                     {
                         let serial = match event.kind {
                             PointerEventKind::Press { serial, .. }

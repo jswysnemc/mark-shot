@@ -108,7 +108,8 @@ impl OverlayState {
         }
         self.current_cursor_icon = icon;
         if self.pointer_enter_serial != 0
-            && let Some(pointer) = &self.cursor
+            && let Some(seat) = &self.pointer_seat
+            && let Some(pointer) = self.cursors.get(seat)
             && pointer.apply(self.pointer_enter_serial, icon)
         {
             self.cursor_applied_since_enter = true;

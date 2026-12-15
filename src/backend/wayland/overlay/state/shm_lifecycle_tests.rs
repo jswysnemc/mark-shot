@@ -16,6 +16,29 @@ fn sync(runtime: &mut OverlayRunTime) {
     runtime.event_queue.roundtrip(&mut runtime.state).unwrap();
 }
 
+/// 【截图覆盖层测试】【多座席】无参数，验证第二个指针绑定和移除时首个指针仍然有效
+#[test]
+fn second_seat_keeps_the_first_pointer_alive() {
+    use smithay_client_toolkit::seat::{Capability, SeatHandler};
+    let (server, connection) = Server::with_seats(2);
+    let mut runtime = OverlayRunTime::new(&connection).unwrap();
+    sync(&mut runtime);
+    assert_eq!(server.snapshot().bound_pointers, [0, 1]);
+    assert!(server.snapshot().released_pointers.is_empty());
+    let seats: Vec<_> = runtime.state.seat.seats().collect();
+    let qh = runtime.event_queue.handle();
+    runtime
+        .state
+        .remove_capability(&connection, &qh, seats[1].clone(), Capability::Pointer);
+    sync(&mut runtime);
+    assert_eq!(server.snapshot().released_pointers, [1]);
+    runtime
+        .state
+        .remove_seat(&connection, &qh, seats[0].clone());
+    sync(&mut runtime);
+    assert_eq!(server.snapshot().released_pointers, [1, 0]);
+}
+
 /// 【截图覆盖层测试】【探测占用】无参数，验证探测像素提交后保持活动，所有者丢弃时等待真实释放，无返回值
 #[test]
 fn monitor_probe_registers_its_buffer_until_release() {

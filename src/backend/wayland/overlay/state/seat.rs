@@ -9,6 +9,21 @@ use wayland_client::{Connection, QueueHandle};
 
 use crate::backend::wayland::overlay::state::OverlayState;
 
+impl OverlayState {
+    /// 【Wayland输入】【指针移除】释放 seat 的指针，仅在它持有焦点时重置光标，无返回值
+    fn remove_pointer(&mut self, seat: &wl_seat::WlSeat) {
+        if self.cursors.remove(seat).is_some() {
+            self.pending_flush = true;
+        }
+        if self.pointer_seat.as_ref() == Some(seat) {
+            self.pointer_seat = None;
+            self.pointer_enter_serial = 0;
+            self.pointer_surface_idx = None;
+            self.cursor_applied_since_enter = false;
+        }
+    }
+}
+
 impl SeatHandler for OverlayState {
     fn seat_state(&mut self) -> &mut smithay_client_toolkit::seat::SeatState {
         &mut self.seat
@@ -23,7 +38,11 @@ impl SeatHandler for OverlayState {
     ) {
         match capability {
             Capability::Pointer => {
-                self.cursor = super::cursor::Pointer::new(self, connection, qh, &seat);
+                if !self.cursors.contains_key(&seat)
+                    && let Some(pointer) = super::cursor::Pointer::new(self, connection, qh, &seat)
+                {
+                    self.cursors.insert(seat.clone(), pointer);
+                }
             }
             Capability::Keyboard => {
                 // Initialize keyboard
@@ -50,8 +69,7 @@ impl SeatHandler for OverlayState {
         capability: smithay_client_toolkit::seat::Capability,
     ) {
         if capability == Capability::Pointer {
-            self.cursor = None;
-            self.cursor_applied_since_enter = false;
+            self.remove_pointer(&seat);
         }
         if capability == Capability::Keyboard {
             if let Some(focus) = self.text_input.remove(&seat) {
@@ -63,6 +81,7 @@ impl SeatHandler for OverlayState {
     }
     /// 【输入法】【设备释放】移除 seat 的输入法对象并交付失焦，其他参数来自协议，无返回值
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        self.remove_pointer(&seat);
         self.primary_selection.remove(&seat);
         if let Some(focus) = self.text_input.remove(&seat) {
             self.events
