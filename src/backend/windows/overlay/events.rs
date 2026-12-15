@@ -33,10 +33,28 @@ impl Overlay {
             .popup
             .as_ref()
             .filter(|entry| entry.2.id() == id)
-            .map(|entry| entry.0);
+            .map(|entry| (entry.0, entry.1));
         let monitor = self.surfaces.iter().position(|entry| entry.1.id() == id);
         if popup.is_none() && monitor.is_none() {
             return;
+        }
+        // 1. 【Windows覆盖层】【DPI变化】按窗口新DPI更新所属输出比例，后续像素仍由系统按物理网格换算
+        if let native::Event::Dpi { dpi, .. } = event
+            && let Some(output) = popup
+                .map(|(_, parent)| parent)
+                .or(monitor)
+                .and_then(|index| self.surfaces.get(index))
+                .map(|entry| entry.0)
+        {
+            self.outputs[output].native.dpi = dpi;
+        }
+        // 2. 【Windows图片窗口】【物理网格】记录客户区像素尺寸，逻辑尺寸由解码器按新比例换算
+        if let native::Event::Resize { size, .. } = event
+            && popup.is_none()
+            && monitor.is_some()
+            && self.image_size.is_some()
+        {
+            self.image_pixels = Some(size);
         }
         if let native::Event::Key { modifiers, .. } = &event {
             self.pending.push_back(OverlayEvent::ModifiersChanged {
@@ -83,10 +101,17 @@ impl Overlay {
         } else {
             None
         };
-        let Some(event) = self.decoder.event(event, 1.0) else {
+        // 3. 【Windows覆盖层】【逻辑输入】按来源窗口所属显示器比例换算指针、滚轮与尺寸
+        let scale = popup
+            .map(|(_, parent)| parent)
+            .or(monitor)
+            .and_then(|index| self.surfaces.get(index))
+            .and_then(|entry| self.outputs.get(entry.0))
+            .map_or(1.0, |output| output.scale());
+        let Some(event) = self.decoder.event(event, scale) else {
             return;
         };
-        if let Some(id) = popup {
+        if let Some((id, _)) = popup {
             let event = match event {
                 WindowEvent::PointerMove { position } => PopupEvent::Pointer {
                     x: position.0,

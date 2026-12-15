@@ -20,6 +20,7 @@ impl CaptureMethod for Method {
             let bounds = monitor.native.bounds;
             let mut pixels = native::capture(bounds, self.include_cursor)?;
             crate::utils::to_rgba(&mut pixels, true, false);
+            // 1. 【Windows截图】【逻辑描述】帧像素仍是物理网格，StreamInfo 使用逻辑尺寸与逻辑位置匹配界面比例
             frames.push(MonitorFrame {
                 output,
                 pixels,
@@ -28,8 +29,8 @@ impl CaptureMethod for Method {
                 pw_stride: bounds.width * 4,
                 info: StreamInfo {
                     node_id: 0,
-                    size: Some((bounds.width as i32, bounds.height as i32)),
-                    position: Some((bounds.left, bounds.top)),
+                    size: monitor.logical_size(),
+                    position: monitor.info.logical_position,
                 },
             });
         }

@@ -13,7 +13,7 @@ use windows_sys::Win32::{
     Foundation::{HWND, POINT, SIZE},
     Graphics::Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, InvalidateRect, UpdateWindow},
     System::LibraryLoader::GetModuleHandleW,
-    UI::WindowsAndMessaging::*,
+    UI::WindowsAndMessaging::{CreateIcon, HICON, *},
 };
 
 pub struct Options {
@@ -24,6 +24,8 @@ pub struct Options {
     pub topmost: bool,
     pub activate: bool,
     pub layered: bool,
+    /// 不在任务栏和 Alt+Tab 显示，用于全屏截图与滚动面板等辅助窗口
+    pub tool_window: bool,
     pub owner: isize,
 }
 
@@ -56,15 +58,54 @@ const CLASS: &[u16] = &[
     101, 46, 86, 49, 0,
 ];
 
+/// 【Windows窗口】【应用图标】按 size 栅格化内置 SVG 并创建 HICON，返回空值表示无法分配
+fn create_icon(size: i32) -> Option<HICON> {
+    let tree = usvg::Tree::from_str(
+        include_str!("../../../../assets/hicolor/scalable/apps/mark-shot.svg"),
+        &usvg::Options::default(),
+    )
+    .ok()?;
+    let mut image = tiny_skia::Pixmap::new(size as u32, size as u32)?;
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(
+            size as f32 / tree.size().width(),
+            size as f32 / tree.size().height(),
+        ),
+        &mut image.as_mut(),
+    );
+    let mut pixels = image.take();
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    let mask = vec![0_u8; (((size * size) as usize).div_ceil(32) * 4).max(4)];
+    let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
+    let icon = unsafe { CreateIcon(instance, size, size, 1, 32, mask.as_ptr(), pixels.as_ptr()) };
+    (!icon.is_null()).then_some(icon)
+}
+
+/// 【Windows窗口】【图标缓存】无参数，返回大、小两种任务栏图标，进程内只渲染一次且不主动销毁
+fn icons() -> (HICON, HICON) {
+    static ICONS: OnceLock<(usize, usize)> = OnceLock::new();
+    let (big, small) = ICONS.get_or_init(|| {
+        let big = create_icon(32).map_or(0, |icon| icon as usize);
+        let small = create_icon(16).map_or(0, |icon| icon as usize);
+        (big, small)
+    });
+    (*big as HICON, *small as HICON)
+}
+
 /// 【Windows窗口】【类型登记】无参数，在进程中登记唯一原生表面类型，返回系统结果，不创建窗口
 fn register() -> io::Result<()> {
     static RESULT: OnceLock<Result<(), u32>> = OnceLock::new();
     match RESULT.get_or_init(|| {
-        let mut class: WNDCLASSW = unsafe { std::mem::zeroed() };
+        let mut class: WNDCLASSEXW = unsafe { std::mem::zeroed() };
+        class.cbSize = size_of::<WNDCLASSEXW>() as u32;
         class.lpfnWndProc = Some(super::window_state::procedure);
         class.hInstance = unsafe { GetModuleHandleW(std::ptr::null()) };
         class.lpszClassName = CLASS.as_ptr();
-        if unsafe { RegisterClassW(&class) } == 0 {
+        (class.hIcon, class.hIconSm) = icons();
+        if unsafe { RegisterClassExW(&class) } == 0 {
             Err(unsafe { windows_sys::Win32::Foundation::GetLastError() })
         } else {
             Ok(())
@@ -114,7 +155,12 @@ impl Window {
             } else {
                 0
             }
-            | if options.layered { WS_EX_LAYERED } else { 0 };
+            | if options.layered { WS_EX_LAYERED } else { 0 }
+            | if options.tool_window {
+                WS_EX_TOOLWINDOW
+            } else {
+                0
+            };
         let bounds = options.bounds;
         let hwnd = unsafe {
             CreateWindowExW(
@@ -567,6 +613,7 @@ mod tests {
                 topmost: true,
                 activate: true,
                 layered: false,
+                tool_window: false,
                 owner: 0,
             },
             queue.clone(),

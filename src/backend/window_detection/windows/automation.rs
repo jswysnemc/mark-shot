@@ -6,11 +6,12 @@ use crate::{
     },
     features::region_detection::PixelRect,
 };
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, ffi::c_void, time::Duration};
 use windows::{
     Win32::{Foundation::HWND, System::Com::*, UI::Accessibility::*},
     core::{Error, Interface, Result},
 };
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 
 struct Apartment;
 impl Drop for Apartment {
@@ -25,6 +26,7 @@ struct NativeProvider {
     request: IUIAutomationCacheRequest,
     automation: IUIAutomation2,
     calls: usize,
+    scale: f32,
     _apartment: Apartment,
 }
 pub(super) struct Automation {
@@ -74,6 +76,7 @@ impl Automation {
                     request,
                     automation,
                     calls: 0,
+                    scale: 1.0,
                     _apartment: apartment,
                 },
                 #[cfg(test)]
@@ -91,7 +94,9 @@ impl Automation {
         cancelled: impl Fn() -> bool,
         mut publish: impl FnMut(Vec<PixelRect>),
     ) -> ResultPath {
-        // 1. 【Windows控件识别】【缓存容量】会话内最多保存六十四个访问过的窗口，避免遍历整个桌面后持续积累原生对象
+        // 1. 【Windows控件识别】【坐标空间】系统控件返回物理屏幕矩形，按窗口DPI换算到与指针、窗口一致的逻辑空间
+        self.provider.scale = window_scale(handle);
+        // 2. 【Windows控件识别】【缓存容量】会话内最多保存六十四个访问过的窗口，避免遍历整个桌面后持续积累原生对象
         if self.roots.len() >= 64 && !self.roots.contains_key(&handle) {
             self.roots.clear();
         }
@@ -139,6 +144,7 @@ impl Provider for NativeProvider {
                     .ElementFromHandleBuildCache(HWND(handle as *mut _), &self.request)
             }
             .map_err(stop)?,
+            self.scale,
         )
     }
     /// 【Windows控件识别】【后代批次】按element与limit更新其子节点缓存，返回本地批次或停止原因
@@ -149,16 +155,20 @@ impl Provider for NativeProvider {
     ) -> std::result::Result<NativeBatch, Stop> {
         self.calls += 1;
         self.timeouts(limit).map_err(stop)?;
-        NativeBatch::new(unsafe { element.BuildUpdatedCache(&self.request) }.map_err(stop)?)
+        NativeBatch::new(
+            unsafe { element.BuildUpdatedCache(&self.request) }.map_err(stop)?,
+            self.scale,
+        )
     }
 }
 struct NativeBatch {
     array: Option<IUIAutomationElementArray>,
     count: usize,
+    scale: f32,
 }
 impl NativeBatch {
     /// 【Windows控件识别】【空批次兼容】按element读取缓存子节点，返回本地批次，系统返回成功与空指针时视为空集合
-    fn new(element: IUIAutomationElement) -> std::result::Result<Self, Stop> {
+    fn new(element: IUIAutomationElement, scale: f32) -> std::result::Result<Self, Stop> {
         let mut raw = std::ptr::null_mut();
         unsafe {
             (element.vtable().GetCachedChildren)(element.as_raw(), &mut raw)
@@ -174,7 +184,11 @@ impl NativeBatch {
             Some(array) => unsafe { array.Length().map_err(stop)? }.max(0) as usize,
             None => 0,
         };
-        Ok(Self { array, count })
+        Ok(Self {
+            array,
+            count,
+            scale,
+        })
     }
 }
 impl Batch for NativeBatch {
@@ -193,16 +207,15 @@ impl Batch for NativeBatch {
                 .GetElement(index as i32)
                 .map_err(stop)?;
             let offscreen = element.CachedIsOffscreen().map_err(stop)?.as_bool();
-            let bounds = if offscreen {
-                Default::default()
+            let rect = if offscreen {
+                PixelRect::new(0, 0, 0, 0)
             } else {
-                element.CachedBoundingRectangle().map_err(stop)?
-            };
-            let rect = PixelRect {
-                left: bounds.left,
-                top: bounds.top,
-                right: bounds.right,
-                bottom: bounds.bottom,
+                let bounds = element.CachedBoundingRectangle().map_err(stop)?;
+                // 1. 【Windows控件识别】【物理换算】系统矩形以物理屏幕像素返回，除以窗口DPI比例后与冻结窗口和指针单位一致
+                scale_rect(
+                    (bounds.left, bounds.top, bounds.right, bounds.bottom),
+                    self.scale,
+                )
             };
             let structural = element
                 .CachedControlType()
@@ -216,6 +229,27 @@ impl Batch for NativeBatch {
         }
     }
 }
+/// 【Windows控件识别】【窗口比例】按窗口句柄读取DPI比例，返回受限比例，异常句柄按100%处理
+fn window_scale(handle: usize) -> f32 {
+    let dpi = unsafe { GetDpiForWindow(handle as *mut c_void) };
+    if dpi == 0 {
+        1.0
+    } else {
+        (dpi as f32 / 96.0).clamp(0.25, 8.0)
+    }
+}
+
+/// 【Windows控件识别】【矩形换算】按物理屏幕矩形与比例返回逻辑矩形，四边独立四舍五入避免宽度漂移
+fn scale_rect(bounds: (i32, i32, i32, i32), scale: f32) -> PixelRect {
+    let convert = |value: i32| (value as f32 / scale).round() as i32;
+    PixelRect {
+        left: convert(bounds.0),
+        top: convert(bounds.1),
+        right: convert(bounds.2),
+        bottom: convert(bounds.3),
+    }
+}
+
 /// 【Windows控件识别】【停止分类】按error区分接口超时和失败，返回查询停止原因
 fn stop(error: Error) -> Stop {
     if error.code().0 as u32 == UIA_E_TIMEOUT || error.code().0 as u32 == 0x800705b4 {
@@ -246,4 +280,19 @@ fn timeout(stage: &str, requested: u32, apply: impl Fn(u32) -> Result<()>) -> Re
         stage,
         failure.expect("timeout candidates attempted"),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scale_rect;
+
+    /// 【Windows控件识别测试】【物理换算】无参数，150%显示器上的系统物理矩形转为逻辑矩形
+    #[test]
+    fn physical_rectangles_scale_into_logical_space() {
+        let rect = scale_rect((2020, 100, 2320, 250), 1.5);
+        assert_eq!(
+            (rect.left, rect.top, rect.right, rect.bottom),
+            (1347, 67, 1547, 167)
+        );
+    }
 }

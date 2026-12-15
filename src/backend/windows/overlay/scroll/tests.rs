@@ -24,15 +24,18 @@ fn panel() -> Overlay {
 /// 【Windows长截图测试】【面板提交】向overlay提交已配置区域的原生像素，无返回值
 fn paint(overlay: &mut Overlay) {
     let rect = overlay.scroll.rect.unwrap();
+    let scale = overlay.outputs[0].scale();
+    let size = crate::types::px_size((200, 80), scale);
+    let pixels = vec![255; (size.0 * size.1 * 4) as usize];
     overlay
         .stage_scroll_panel(
             0,
             &ScrollPanelFrame {
-                pixels: &[255; 200 * 80 * 4],
-                size: (200, 80),
+                pixels: &pixels,
+                size,
                 bounds: rect.round_out().unwrap(),
                 region: tiny_skia::Rect::from_xywh(100.0, 120.0, 300.0, 300.0).unwrap(),
-                scale: 1.0,
+                scale,
                 border: tiny_skia::Color::BLACK,
             },
         )
@@ -46,20 +49,22 @@ fn selected_region_starts_scroll_panel_on_its_original_output() {
     let mut overlay = Overlay::new().unwrap();
     overlay.present(&[0]).unwrap();
     let original = overlay.surface_output(0).unwrap().native.bounds;
+    let scale = overlay.outputs[0].scale();
     let rect = tiny_skia::Rect::from_xywh(420.0, 120.0, 200.0, 80.0).unwrap();
     overlay.configure_scroll_panel(rect, false).unwrap();
     overlay.begin_scroll(0).unwrap();
     assert!(overlay.is_scroll_window());
-    let pixels = vec![255; 200 * 80 * 4];
+    let size = crate::types::px_size((200, 80), scale);
+    let pixels = vec![255; (size.0 * size.1 * 4) as usize];
     overlay
         .stage_scroll_panel(
             0,
             &ScrollPanelFrame {
                 pixels: &pixels,
-                size: (200, 80),
+                size,
                 bounds: rect.round_out().unwrap(),
                 region: tiny_skia::Rect::from_xywh(100.0, 120.0, 300.0, 300.0).unwrap(),
-                scale: 1.0,
+                scale,
                 border: tiny_skia::Color::BLACK,
             },
         )
@@ -68,9 +73,12 @@ fn selected_region_starts_scroll_panel_on_its_original_output() {
     let bounds = overlay.surfaces[0].1.bounds().unwrap();
     assert_eq!(
         (bounds.left, bounds.top),
-        (original.left + 420, original.top + 120)
+        (
+            original.left + (420.0 * scale).round() as i32,
+            original.top + (120.0 * scale).round() as i32
+        )
     );
-    assert_eq!((bounds.width, bounds.height), (200, 80));
+    assert_eq!((bounds.width, bounds.height), size);
     assert_eq!(overlay.surface_output(0).unwrap().native.bounds, original);
 }
 
@@ -103,14 +111,17 @@ fn panel_pointer_is_translated_to_the_original_output() {
             12 | (18 << 16),
         );
     }
+    // 1. 【Windows长截图测试】【逻辑指针】原生消息是物理像素，除以显示器比例后叠加面板逻辑偏移
+    let scale = f64::from(overlay.outputs[0].scale());
     assert!(matches!(
         Some(overlay.next_event(Some(std::time::Duration::ZERO)).unwrap()),
         Some(crate::types::OverlayEvent::PointerMove {
             monitor_idx: 0,
-            x: 432.0,
-            y: 138.0,
+            x,
+            y,
             ..
-        })
+        }) if (x - (420.0 + 12.0 / scale)).abs() < 0.01
+            && (y - (120.0 + 18.0 / scale)).abs() < 0.01
     ));
 }
 
@@ -156,5 +167,8 @@ fn suspension_preserves_the_scroll_panel_identity_and_size() {
     assert!(overlay.is_scroll_window());
     assert_eq!(overlay.surfaces[0].1.id(), original);
     let bounds = overlay.surfaces[0].1.bounds().unwrap();
-    assert_eq!((bounds.width, bounds.height), (200, 80));
+    assert_eq!(
+        (bounds.width, bounds.height),
+        crate::types::px_size((200, 80), overlay.outputs[0].scale())
+    );
 }

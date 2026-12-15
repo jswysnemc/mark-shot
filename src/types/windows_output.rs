@@ -26,21 +26,30 @@ pub struct Output {
 }
 
 impl Output {
-    /// 【Windows输出】【设备投影】按native构造共享捕获描述，返回物理像素布局，避免混合DPI桌面交叠或空隙
+    /// 【Windows输出】【设备投影】按native构造共享捕获描述，返回按DPI换算的逻辑布局和独立物理像素网格
     pub fn new(native: Monitor) -> Self {
         let bounds = native.bounds;
-        let size = (bounds.width as i32, bounds.height as i32);
+        let physical = (bounds.width as i32, bounds.height as i32);
+        let scale = f64::from(scale_of(native.dpi));
+        let logical_position = (
+            (f64::from(bounds.left) / scale).round() as i32,
+            (f64::from(bounds.top) / scale).round() as i32,
+        );
+        let logical_size = (
+            (f64::from(bounds.width) / scale).round().max(1.0) as i32,
+            (f64::from(bounds.height) / scale).round().max(1.0) as i32,
+        );
         Self {
             info: Info {
                 id: native.handle,
                 name: Some(native.name.clone()),
                 description: Some(native.name.clone()),
                 location: (bounds.left, bounds.top),
-                logical_position: Some((bounds.left, bounds.top)),
-                logical_size: Some(size),
+                logical_position: Some(logical_position),
+                logical_size: Some(logical_size),
                 modes: vec![Mode {
                     current: true,
-                    dimensions: size,
+                    dimensions: physical,
                 }],
             },
             native,
@@ -58,8 +67,40 @@ impl Output {
         })
     }
 
-    /// 【Windows输出】【像素比例】无参数，返回统一物理桌面坐标比例，原图捕获与导出不经过DPI重采样
+    /// 【Windows输出】【像素比例】无参数，返回该显示器DPI对应的界面比例，原图捕获与导出仍使用物理像素
     pub fn scale(&self) -> f32 {
-        1.0
+        scale_of(self.native.dpi)
+    }
+}
+
+/// 【Windows输出】【比例换算】按dpi返回受限的界面比例，避免异常DPI放大或缩小到不可用尺寸
+fn scale_of(dpi: u32) -> f32 {
+    (dpi as f32 / 96.0).clamp(0.25, 8.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::windows::native::Bounds;
+
+    /// 【Windows输出测试】【逻辑布局】无参数，验证150%显示器使用逻辑尺寸、物理模式与换算位置
+    #[test]
+    fn logical_geometry_follows_monitor_dpi() {
+        let output = Output::new(Monitor {
+            handle: 1,
+            name: "DISPLAY1".into(),
+            bounds: Bounds {
+                left: 1920,
+                top: 0,
+                width: 2880,
+                height: 1620,
+            },
+            dpi: 144,
+            primary: true,
+        });
+        assert_eq!(output.scale(), 1.5);
+        assert_eq!(output.info.logical_position, Some((1280, 0)));
+        assert_eq!(output.logical_size(), Some((1920, 1080)));
+        assert_eq!(output.info.modes[0].dimensions, (2880, 1620));
     }
 }

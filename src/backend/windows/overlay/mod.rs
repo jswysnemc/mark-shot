@@ -28,6 +28,7 @@ pub struct Overlay {
     focus: Option<crate::types::text_input::Focus>,
     popup: Option<(u64, usize, native::Window)>,
     image_size: Option<(u32, u32)>,
+    image_pixels: Option<(u32, u32)>,
     image_minimum: (u32, u32),
     scroll: scroll::State,
     previous_focus: isize,
@@ -53,6 +54,7 @@ impl Overlay {
             text: None,
             focus: None,
             image_size: None,
+            image_pixels: None,
             image_minimum: (320, 240),
             scroll: Default::default(),
             previous_focus: unsafe {

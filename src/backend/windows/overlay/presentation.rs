@@ -31,15 +31,26 @@ impl ScreenOverlay for Overlay {
         self.staged[monitor_idx] = true;
         Ok(())
     }
-    /// 【Windows图片窗口】【角色配置】按 size 和 minimum 配置可调整普通窗口，返回支持状态
+    /// 【Windows图片窗口】【角色配置】按 size 和 minimum 配置可调整普通窗口，尺寸使用逻辑单位，返回支持状态
     fn configure_image_window(&mut self, size: (u32, u32), minimum: (u32, u32)) -> bool {
         self.image_size = Some(size);
+        self.image_pixels = None;
         self.image_minimum = minimum;
         true
     }
-    /// 【Windows图片窗口】【实际尺寸】无参数，返回最近窗口消息确认的物理客户区尺寸
+    /// 【Windows图片窗口】【实际尺寸】无参数，返回最近窗口消息确认的逻辑客户区尺寸
     fn image_window_size(&self) -> Option<(u32, u32)> {
         self.image_size
+    }
+    /// 【Windows图片编辑】【原生网格】无参数，返回客户区物理像素，非图片窗口返回空值
+    fn image_window_pixel_size(&self) -> Option<(u32, u32)> {
+        self.image_size?;
+        self.image_pixels.or_else(|| {
+            Some(crate::types::px_size(
+                self.image_size?,
+                self.outputs[0].scale(),
+            ))
+        })
     }
     /// 【Windows图片窗口】【系统操作】按 action 执行窗口操作，Windows 无需 serial，返回系统结果
     fn image_window_action(
@@ -94,10 +105,13 @@ impl ScreenOverlay for Overlay {
                 .ok_or("invalid Windows display target")?;
             let mut bounds = output.native.bounds;
             if let Some(size) = self.image_size {
-                bounds.left += (bounds.width as i32 - size.0 as i32).max(0) / 2;
-                bounds.top += (bounds.height as i32 - size.1 as i32).max(0) / 2;
-                bounds.width = size.0;
-                bounds.height = size.1;
+                // 1. 【Windows图片窗口】【物理布局】逻辑尺寸按显示器比例换算后在物理桌面中居中
+                let physical = crate::types::px_size(size, output.scale());
+                bounds.left += (bounds.width as i32 - physical.0 as i32).max(0) / 2;
+                bounds.top += (bounds.height as i32 - physical.1 as i32).max(0) / 2;
+                bounds.width = physical.0;
+                bounds.height = physical.1;
+                self.image_pixels = Some(physical);
             }
             let mut window = native::Window::new(
                 native::WindowOptions {
@@ -116,6 +130,8 @@ impl ScreenOverlay for Overlay {
                     topmost: self.image_size.is_none(),
                     activate: true,
                     layered: false,
+                    // 1. 【Windows覆盖层】【任务栏隐藏】全屏截图窗口只作为覆盖层，图片编辑窗口保留普通任务栏行为
+                    tool_window: self.image_size.is_none(),
                     owner: 0,
                 },
                 self.queue.clone(),
@@ -168,9 +184,9 @@ impl ScreenOverlay for Overlay {
     fn discovered_outputs(&self) -> &[Output] {
         &self.outputs
     }
-    /// 【Windows覆盖层】【物理网格】无参数，返回物理坐标模式，界面与捕获共用同一原生网格
+    /// 【Windows覆盖层】【逻辑网格】无参数，返回按显示器DPI缩放的逻辑坐标模式，捕获仍使用物理像素
     fn hidpi(&self) -> bool {
-        false
+        true
     }
     /// 【Windows覆盖层】【呈现状态】按monitor_idx返回是否存在可用原生表面，同步DIB提交不等待合成器回调
     fn ready(&self, monitor_idx: usize) -> bool {
@@ -375,6 +391,7 @@ impl ScreenOverlay for Overlay {
                     topmost: true,
                     activate: false,
                     layered: true,
+                    tool_window: true,
                     owner,
                 },
                 self.queue.clone(),

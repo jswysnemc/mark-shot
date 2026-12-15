@@ -96,6 +96,11 @@ desktop-specific source.
 
 - Capture, editing, the clipboard, saving, pinning, OCR and recording are implemented with native
   Windows interfaces.
+- The UI follows per-monitor DPI: overlay text, selection outlines, the magnifier, scroll controls
+  and image windows are scaled from logical units while captures keep full physical pixels.
+  Mixed-DPI layouts place each monitor by its own scale; global logical positions on Windows are
+  approximate, so selections spanning two differently scaled monitors can be off by a small
+  amount.
 - Window snapping uses the window list, DWM frame bounds and UI Automation.
 - Control selection uses cached UI Automation paths, with a separate worker for slow-provider
   refinement. `Tab` selects the whole window; the wheel selects enclosing or nested controls.
