@@ -257,9 +257,9 @@ unsafe extern "system" fn keyboard(code: i32, message: WPARAM, data: LPARAM) -> 
                                 Outcome::Pass
                             }
                             Press::Fire(index) => {
-                                let binding = &state.bindings[index];
                                 // 3. 【Windows快捷键】【开始菜单】记录截获的 Win 组合，随后吞掉 Win 释放，系统不会打开开始菜单
-                                state.suppress_logo_up |= binding.mods.logo;
+                                state.suppress_logo_up |= state.bindings[index].mods.logo;
+                                let binding = &state.bindings[index];
                                 Outcome::Fire(binding.action, binding.reporter.clone())
                             }
                             // 4. 【Windows快捷键】【重复】自动重复只吞掉，不再触发截图
