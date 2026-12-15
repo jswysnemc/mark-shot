@@ -36,25 +36,35 @@ impl Controller {
     }
 }
 
+/// 【Windows单实例】【启动结果】已有截图占用时直接退出，避免重复按键提示失败
+pub(crate) enum Entry {
+    Owner(Owner),
+    Forwarded,
+}
+
 pub(crate) struct Owner {
     pub controller: Arc<Controller>,
     _lock: crate::utils::fs_lock::Lock,
 }
 impl Owner {
-    /// 【Windows单实例】【范围占用】按plan占用当前配置的截图范围，返回自动释放锁，重复启动明确返回已有截图错误
-    pub fn start(plan: Plan) -> crate::AppResult<Self> {
+    /// 【Windows单实例】【范围占用】按plan占用当前配置的截图范围，返回自动释放锁；已有截图时转交并退出
+    pub fn start(plan: Plan) -> crate::AppResult<Entry> {
         let root = dirs::cache_dir()
             .ok_or("Windows cache directory is unavailable")?
             .join("mark-shot");
         std::fs::create_dir_all(&root)?;
         let file = crate::utils::platform::open_regular(&root.join("capture.instance.lock"), true)?;
-        let lock =
-            crate::utils::fs_lock::acquire(file, std::time::Duration::ZERO).map_err(|error| {
-                format!("a capture instance is already active or its lock is unavailable: {error}")
-            })?;
-        Ok(Self {
+        let lock = match crate::utils::fs_lock::acquire(file, std::time::Duration::ZERO) {
+            Ok(lock) => lock,
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                log::info!("【Windows单实例】【命令转交】已有截图会话正在运行，忽略重复启动");
+                return Ok(Entry::Forwarded);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        Ok(Entry::Owner(Self {
             controller: Arc::new(Controller { plan }),
             _lock: lock,
-        })
+        }))
     }
 }

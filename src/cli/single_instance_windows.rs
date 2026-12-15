@@ -11,7 +11,7 @@ pub(super) async fn run(
     {
         return crate::app::run(connection, launch).await;
     }
-    let owner = crate::features::single_instance::Owner::start(
+    let owner = match crate::features::single_instance::Owner::start(
         crate::features::single_instance::request::Plan {
             fullscreen: launch.fullscreen,
             all_outputs: !crate::config::preferences::current().capture.one_monitor(
@@ -21,7 +21,10 @@ pub(super) async fn run(
             ),
             deadline: launch.shot_at,
         },
-    )?;
+    )? {
+        crate::features::single_instance::Entry::Owner(owner) => owner,
+        crate::features::single_instance::Entry::Forwarded => return Ok(()),
+    };
     let _scope = crate::features::single_instance::context::enter(&owner.controller);
     crate::app::run(connection, launch).await
 }

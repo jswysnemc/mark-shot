@@ -280,9 +280,17 @@ impl Worker {
         })
     }
 
-    /// 【Windows快捷截图】【动作提交】按 action 唤醒动作线程，返回提交结果；当前截图进行时不积压重复启动
+    /// 【Windows快捷截图】【动作提交】按 action 唤醒动作线程，返回提交结果；上一次会话仍在收尾时并行启动独立进程
     pub fn submit(&self, action: Action) -> crate::AppResult {
         if self.busy.swap(true, Ordering::AcqRel) {
+            // 1. 【Windows快捷截图】【并行会话】动作线程正忙时不再丢弃按键，直接启动独立进程，与 Linux 行为一致
+            std::thread::Builder::new()
+                .name("capture-cold".into())
+                .spawn(move || {
+                    if let Err(error) = cold(action) {
+                        log::error!("【Windows快捷截图】【并行会话】{error}");
+                    }
+                })?;
             return Ok(());
         }
         if self.sender.send(Message::Action(action)).is_err() {
