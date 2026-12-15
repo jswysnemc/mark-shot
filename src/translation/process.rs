@@ -8,9 +8,9 @@ use tokio::sync::oneshot;
 
 use crate::utils::process_group::Group;
 
-/// 【翻译任务】【参数引用】按 value 返回单引号安全 shell 参数，不把用户正文直接插入命令
+/// 【翻译任务】【参数引用】按 value 返回当前平台安全 shell 参数，不把用户正文直接插入命令
 fn quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
+    crate::utils::shell::quote(value)
 }
 
 /// 【翻译任务】【命令占位符】按 template、input、target 和 config 返回参数引用结果，只解析原始模板，没有占位符时追加输入路径
@@ -175,13 +175,15 @@ pub(crate) async fn run_request(
             .arg(config);
         builder
     } else {
-        let mut builder = tokio::process::Command::new("/bin/sh");
-        builder.arg("-c").arg(command(
+        let (program, flag) = crate::utils::shell::interpreter();
+        let line = command(
             template,
             &file.path().to_string_lossy(),
             target,
             &config.to_string_lossy(),
-        ));
+        );
+        let mut builder = tokio::process::Command::new(program);
+        crate::utils::shell::apply_tokio(&mut builder, flag, &line);
         builder
     };
     crate::utils::process_group::configure(&mut builder);

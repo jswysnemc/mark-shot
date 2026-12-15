@@ -6,6 +6,7 @@ pub(crate) mod png_preview;
 pub(crate) mod process_group;
 pub(crate) mod screenshot_path;
 pub(crate) mod self_executable;
+pub(crate) mod shell;
 #[cfg(test)]
 pub(crate) mod test_files;
 pub(crate) mod transparent_pixmap;
