@@ -149,6 +149,7 @@ pub(super) async fn run(
     let (chord, key, modifiers) = binding(&shortcut)?;
     let record = parse_optional("录屏入口", bindings.record);
     let stop = parse_optional("停止录制", bindings.stop);
+    let pin = parse_optional("剪贴板贴图", bindings.pin);
     let mut seen = vec![chord];
     let mut hook_bindings = Vec::new();
     let mut hotkeys: Vec<(i32, Chord, u32, u32)> = Vec::new();
@@ -253,6 +254,9 @@ pub(super) async fn run(
         if register_optional(3, "停止录制", &stop) {
             registered.push(3);
         }
+        if register_optional(5, "剪贴板贴图", &pin) {
+            registered.push(5);
+        }
         let hook = if hook_bindings.is_empty() {
             None
         } else {
@@ -269,6 +273,7 @@ pub(super) async fn run(
             for (active, entry) in [
                 (registered.contains(&2), &record),
                 (registered.contains(&3), &stop),
+                (registered.contains(&5), &pin),
             ] {
                 if active && let Some((text, ..)) = entry {
                     status.push_str(" / ");
@@ -292,6 +297,7 @@ pub(super) async fn run(
                         2 => reporter.action(Action::RecordSelect),
                         3 => reporter.action(Action::StopRecording),
                         4 => reporter.action(Action::CaptureWindow),
+                        5 => reporter.action(Action::Pin),
                         _ => {}
                     }
                 }

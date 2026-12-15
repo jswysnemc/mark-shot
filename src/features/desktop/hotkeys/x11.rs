@@ -156,6 +156,7 @@ pub(super) async fn run(
     let mut main_grab = bind(&display, chord).map_err(|error| error.to_string())?;
     let mut record = bind_optional(&display, "录屏入口", &bindings.record);
     let mut stop = bind_optional(&display, "停止录制", &bindings.stop);
+    let mut pin = bind_optional(&display, "剪贴板贴图", &bindings.pin);
     let descriptor = display
         .connection
         .as_fd()
@@ -168,6 +169,7 @@ pub(super) async fn run(
     for (active, text) in [
         (record.is_some(), bindings.record.as_str()),
         (stop.is_some(), bindings.stop.as_str()),
+        (pin.is_some(), bindings.pin.as_str()),
     ] {
         if active {
             status.push_str(" / ");
@@ -197,6 +199,11 @@ pub(super) async fn run(
                         .is_some_and(|(_, grabbed)| grabbed.matches(event.detail, state))
                     {
                         Some(Action::StopRecording)
+                    } else if pin
+                        .as_ref()
+                        .is_some_and(|(_, grabbed)| grabbed.matches(event.detail, state))
+                    {
+                        Some(Action::Pin)
                     } else {
                         None
                     };
@@ -213,6 +220,7 @@ pub(super) async fn run(
                         .ungrab_key(0, display.screen().root, ModMask::ANY)
                         .map_err(|error| error.to_string())?;
                     main_grab = bind(&display, chord).map_err(|error| error.to_string())?;
+                    pin = bind_optional(&display, "剪贴板贴图", &bindings.pin);
                     record = record
                         .take()
                         .and_then(|(chord, _)| match bind(&display, chord) {

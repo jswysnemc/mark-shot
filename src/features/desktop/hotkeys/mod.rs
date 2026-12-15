@@ -14,6 +14,7 @@ use super::Reporter;
 pub(super) struct Bindings {
     pub capture: String,
     pub active_window: String,
+    pub pin: String,
     pub record: String,
     pub stop: String,
     /// 【Windows系统按键】【接管开关】额外接管 Win+Shift+S；其他平台忽略
@@ -54,7 +55,8 @@ pub(super) async fn run(
                 let record =
                     (!bindings.record.trim().is_empty()).then_some(bindings.record.as_str());
                 let stop = (!bindings.stop.trim().is_empty()).then_some(bindings.stop.as_str());
-                portal::run(&bindings.capture, window, record, stop, &reporter).await
+                let pin = (!bindings.pin.trim().is_empty()).then_some(bindings.pin.as_str());
+                portal::run(&bindings.capture, window, record, stop, pin, &reporter).await
             }
         }
     };

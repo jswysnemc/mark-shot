@@ -59,6 +59,13 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         page: Page::Keys,
         section: "desktop",
+        key: "pin_clipboard_shortcut",
+        labels: ("剪贴板贴图快捷键", "Pin clipboard shortcut"),
+        kind: Kind::Shortcut,
+    },
+    Entry {
+        page: Page::Keys,
+        section: "desktop",
         key: "take_over_win_shift_s",
         labels: ("接管 Win+Shift+S 截图", "Use Mark Shot for Win+Shift+S"),
         kind: Kind::Toggle,

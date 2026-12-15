@@ -97,6 +97,17 @@ fn active_window_binding_is_required_and_routes_to_window_capture() {
     assert_eq!(trigger("Alt+PrintScreen").unwrap(), "ALT+Print");
 }
 
+/// 【全局快捷键测试】【剪贴板贴图】无参数，验证已登记但未分配的快捷键和贴图动作路由
+#[test]
+fn pin_clipboard_tracks_portal_registration_and_assignment() {
+    let empty = shortcuts("pin-clipboard", "");
+    assert!(has_pin(&empty, false));
+    assert!(!has_pin(&empty, true));
+    assert!(has_pin(&shortcuts("pin-clipboard", "Ctrl+Alt+P"), true));
+    assert!(!has_pin(&shortcuts("screenshot", "F8"), false));
+    assert_eq!(action("pin-clipboard"), Some(Action::Pin));
+}
+
 /// 【全局快捷键测试】【绑定完整判断】无参数，验证普通与活动窗口快捷键的绑定完整性判定逻辑
 #[test]
 fn has_all_bindings_requires_non_empty_triggers() {

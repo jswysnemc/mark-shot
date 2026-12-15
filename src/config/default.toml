@@ -23,6 +23,8 @@ autostart = false
 # screenshot_shortcut = "PrintScreen"
 # 【全局快捷键】【活动窗口】KDE 由系统门户确认实际按键，留空禁用此项
 # active_window_shortcut = "Alt+PrintScreen"
+# 【全局快捷键】【剪贴板贴图】留空禁用，也可直接调用 mark-shot --pin-clipboard
+pin_clipboard_shortcut = ""
 # 【桌面集成】【系统占用】Windows 上额外接管 Win+Shift+S；默认关闭，需要时再开启
 take_over_win_shift_s = false
 # 【桌面集成】【系统占用】Windows 上额外接管单独的 PrintScreen；Alt+PrintScreen 不受影响

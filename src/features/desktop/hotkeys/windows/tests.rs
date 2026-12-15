@@ -266,6 +266,7 @@ fn occupied_print_screen_still_registers_and_releases() {
             super::super::Bindings {
                 capture: "PrintScreen".into(),
                 active_window: String::new(),
+                pin: String::new(),
                 record: String::new(),
                 stop: String::new(),
                 take_over_win_shift_s: false,

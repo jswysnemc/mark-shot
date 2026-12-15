@@ -329,6 +329,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                             previous.shortcuts_enabled != next.shortcuts_enabled
                                 || previous.screenshot_shortcut != next.screenshot_shortcut
                                 || previous.active_window_shortcut != next.active_window_shortcut
+                                || previous.pin_clipboard_shortcut != next.pin_clipboard_shortcut
                                 || previous.take_over_win_shift_s != next.take_over_win_shift_s
                                 || previous.take_over_print_screen != next.take_over_print_screen
                                 || record_shortcut != current_record_shortcut
@@ -376,6 +377,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     let bindings = hotkeys::Bindings {
                         capture: next.screenshot_shortcut.clone(),
                         active_window: next.active_window_shortcut.clone(),
+                        pin: next.pin_clipboard_shortcut.clone(),
                         record: record_shortcut.clone(),
                         stop: stop_shortcut.clone(),
                         #[cfg(windows)]

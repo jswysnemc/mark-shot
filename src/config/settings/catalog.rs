@@ -144,6 +144,10 @@ impl Entry {
                 "KDE Wayland 与 Windows 上截图当前活动窗口；留空禁用，KDE 的实际按键由系统确认",
                 "Captures the active window on KDE Wayland and Windows; leave empty to disable. KDE confirms the binding",
             ),
+            ("desktop", "pin_clipboard_shortcut") => (
+                "在其他应用中将剪贴板内容贴到桌面，留空禁用。也可绑定 mark-shot --pin-clipboard",
+                "Pin clipboard content from any app. Leave blank to disable or bind mark-shot --pin-clipboard",
+            ),
             ("desktop", "take_over_win_shift_s") => (
                 "Windows 专属：在 Mark Shot 运行时用 Win+Shift+S 打开 Mark Shot，而不是系统截图工具",
                 "Windows only: while Mark Shot runs, Win+Shift+S opens Mark Shot instead of the system Snipping Tool",

@@ -7,11 +7,12 @@ use tokio::sync::watch;
 #[cfg(test)]
 mod tests;
 
-const ACTIONS: [Action; 4] = [
+const ACTIONS: [Action; 5] = [
     Action::Capture,
     Action::CaptureWindow,
     Action::RecordSelect,
     Action::StopRecording,
+    Action::Pin,
 ];
 const CONFLICT: i32 = -9878;
 
@@ -71,6 +72,7 @@ fn register(bindings: &Bindings, install: impl FnOnce(&mut [Binding]) -> i32) ->
         &bindings.active_window,
         &bindings.record,
         &bindings.stop,
+        &bindings.pin,
     ];
     let mut keys = [Binding::default(); ACTIONS.len()];
     let mut failures = Vec::new();

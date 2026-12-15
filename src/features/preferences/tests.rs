@@ -128,7 +128,24 @@ fn global_shortcut_records_one_chord_without_replacing_editor_bindings() {
     );
 }
 
-#[cfg(target_os = "macos")]
+/// 【设置回归】【剪贴板贴图】无参数，非法按键不能写入，清除绑定不影响其他全局按键
+#[test]
+fn pin_clipboard_shortcut_is_optional_and_independent() {
+    let mut state = Preferences::new(false).unwrap();
+    let index = entry("desktop.pin_clipboard_shortcut");
+    assert_eq!(crate::config::settings::ENTRIES[index].default_value(), "");
+    assert!(state.save_field("desktop", "shortcuts_enabled", true.into()));
+    assert!(state.save(index, "Ctrl+Shift+V".into()));
+    assert!(!state.save(index, "Ctrl+UnknownKey".into()));
+    assert_eq!(
+        state.values["desktop"]["pin_clipboard_shortcut"],
+        "Ctrl+Shift+V"
+    );
+    state.activate(super::window::Control::Clear(index));
+    assert_eq!(state.values["desktop"]["pin_clipboard_shortcut"], "");
+    assert_eq!(state.values["desktop"]["shortcuts_enabled"], true);
+}
+
 #[test]
 fn clearing_window_capture_preserves_global_recording_and_capture() {
     let mut state = Preferences::new(false).unwrap();

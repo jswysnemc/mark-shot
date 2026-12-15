@@ -10,8 +10,9 @@ typedef struct {
 extern void ms_hotkey_pressed(const void *context, uint32_t index);
 
 static EventHandlerRef handler;
-static EventHotKeyRef shortcuts[4];
-static bool pressed[4];
+enum { ShortcutCount = 5 };
+static EventHotKeyRef shortcuts[ShortcutCount];
+static bool pressed[ShortcutCount];
 static UInt32 generation;
 static const void *reporter;
 
@@ -21,7 +22,7 @@ static OSStatus hotkeyEvent(EventHandlerCallRef next, EventRef event, void *cont
     EventHotKeyID key;
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL,
                           sizeof(key), NULL, &key) != noErr || key.signature != generation ||
-        key.id >= 4 || !shortcuts[key.id] || !reporter) return eventNotHandledErr;
+        key.id >= ShortcutCount || !shortcuts[key.id] || !reporter) return eventNotHandledErr;
     bool down = GetEventKind(event) == kEventHotKeyPressed;
     if (down && !pressed[key.id]) ms_hotkey_pressed(reporter, key.id);
     pressed[key.id] = down;
@@ -91,7 +92,7 @@ static bool systemShortcut(NSArray *reserved, UInt32 key, UInt32 modifiers) {
 }
 
 int32_t ms_hotkeys_install(const void *context, MSBinding *keys, size_t count) {
-    if (count != 4) return paramErr;
+    if (count != ShortcutCount) return paramErr;
     __block OSStatus status;
     dispatch_sync(dispatch_get_main_queue(), ^{
         EventTypeSpec types[] = {{kEventClassKeyboard, kEventHotKeyPressed},
@@ -127,7 +128,7 @@ void ms_hotkeys_remove(void) {
         reporter = NULL;
         if (handler) RemoveEventHandler(handler);
         handler = NULL;
-        for (size_t i = 0; i < 4; i++) {
+        for (size_t i = 0; i < ShortcutCount; i++) {
             if (shortcuts[i]) UnregisterEventHotKey(shortcuts[i]);
             shortcuts[i] = NULL;
             pressed[i] = false;

@@ -504,9 +504,10 @@ impl Preferences {
                 }
             }
             Control::Clear(index) => {
-                let saved = if cfg!(target_os = "macos")
-                    && ENTRIES[index].key == "active_window_shortcut"
-                {
+                let saved = if matches!(
+                    ENTRIES[index].key,
+                    "pin_clipboard_shortcut" | "active_window_shortcut"
+                ) {
                     self.save(index, "".into())
                 } else if ENTRIES[index].section == "desktop" {
                     self.save_field("desktop", "shortcuts_enabled", false.into())

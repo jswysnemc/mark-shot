@@ -85,11 +85,16 @@ pub fn write_fields(path: &Path, section: &str, fields: &[(&str, Value)]) -> io:
 
 /// 【设置窗口】【输入校验】校验 section、key 对应的 value，拒绝会导致保存路径错误的日期格式及非法快捷键
 pub(super) fn validate(section: &str, key: &str, value: &Value) -> io::Result<()> {
-    if section == "desktop" && matches!(key, "screenshot_shortcut" | "active_window_shortcut") {
+    if section == "desktop"
+        && matches!(
+            key,
+            "screenshot_shortcut" | "active_window_shortcut" | "pin_clipboard_shortcut"
+        )
+    {
         let text = value
             .as_str()
             .ok_or_else(|| io::Error::other("全局快捷键必须是一个按键组合"))?;
-        if key != "active_window_shortcut" || !text.trim().is_empty() {
+        if key == "screenshot_shortcut" || !text.trim().is_empty() {
             crate::keys::parse(text).map_err(io::Error::other)?;
         }
     }

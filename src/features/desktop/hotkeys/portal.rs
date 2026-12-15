@@ -87,13 +87,22 @@ fn should_rebind(
         || !has_registered_shortcuts(shortcuts, require_window, require_record, require_stop)
 }
 
-/// 【全局快捷键】【动作路由】按 id 返回截图、录屏或停止动作，忽略其他门户快捷键，不创建界面
+/// 【全局快捷键】【贴图绑定】按 shortcuts 判断是否已登记贴图键，assigned 为真时还要求分配实际按键
+fn has_pin(shortcuts: &[Shortcut], assigned: bool) -> bool {
+    shortcuts.iter().any(|shortcut| {
+        shortcut.id() == "pin-clipboard"
+            && (!assigned || !shortcut.trigger_description().trim().is_empty())
+    })
+}
+
+/// 【全局快捷键】【动作路由】按 id 返回截图、贴图或录制动作，忽略其他门户快捷键
 fn action(id: &str) -> Option<Action> {
     match id {
         "screenshot" => Some(Action::Capture),
         "active-window" => Some(Action::CaptureWindow),
         "record" => Some(Action::RecordSelect),
         "stop" => Some(Action::StopRecording),
+        "pin-clipboard" => Some(Action::Pin),
         _ => None,
     }
 }
@@ -132,6 +141,7 @@ pub(super) async fn run(
     window_shortcut: Option<&str>,
     record_shortcut: Option<&str>,
     stop_shortcut: Option<&str>,
+    pin_shortcut: Option<&str>,
     reporter: &Reporter,
 ) -> Result<(), String> {
     super::identity::ensure().map_err(|error| error.to_string())?;
@@ -171,6 +181,7 @@ pub(super) async fn run(
             require_record,
             require_stop,
         );
+        let rebind = rebind || (pin_shortcut.is_some() && !has_pin(&existing, false));
         let bound_shortcuts = if !rebind {
             existing
         } else {
@@ -178,6 +189,7 @@ pub(super) async fn run(
             let preferred_window = window_shortcut.map(trigger).transpose()?;
             let preferred_record = record_shortcut.map(trigger).transpose()?;
             let preferred_stop = stop_shortcut.map(trigger).transpose()?;
+            let preferred_pin = pin_shortcut.map(trigger).transpose()?;
             let mut requested = vec![NewShortcut::new("screenshot", "Mark Shot — Screenshot")
                 .preferred_trigger(preferred.as_str())];
             if let Some(preferred) = &preferred_window {
@@ -198,6 +210,12 @@ pub(super) async fn run(
                         .preferred_trigger(preferred.as_str()),
                 );
             }
+            if let Some(preferred) = &preferred_pin {
+                requested.push(
+                    NewShortcut::new("pin-clipboard", "Mark Shot — Pin clipboard")
+                        .preferred_trigger(preferred.as_str()),
+                );
+            }
             let response = portal
                 .bind_shortcuts(&session, &requested, None, Default::default())
                 .await?
@@ -208,7 +226,7 @@ pub(super) async fn run(
                 require_window,
                 require_record,
                 require_stop,
-            ) {
+            ) && (pin_shortcut.is_none() || has_pin(response.shortcuts(), true)) {
                 response.shortcuts().to_vec()
             } else {
                 match portal.list_shortcuts(&session, Default::default()).await {
@@ -225,6 +243,11 @@ pub(super) async fn run(
         };
         // 4. 【全局快捷键】【非侵入汇报】仅汇报实际绑定状态，后台启动不主动弹出系统快捷键设置窗口打扰用户
         report_binding(&bound_shortcuts, reporter);
+        if pin_shortcut.is_some() && !has_pin(&bound_shortcuts, true) {
+            reporter.status(super::super::status::Registration::Failed(
+                "请在系统设置中绑定剪贴板贴图 / Assign Pin clipboard in desktop shortcuts".into(),
+            ));
+        }
         if require_window {
             report_window_binding(&bound_shortcuts, reporter);
         }
@@ -250,6 +273,7 @@ pub(super) async fn run(
                             (*action != Action::CaptureWindow || window_shortcut.is_some())
                                 && (*action != Action::RecordSelect || record_shortcut.is_some())
                                 && (*action != Action::StopRecording || stop_shortcut.is_some())
+                                && (*action != Action::Pin || pin_shortcut.is_some())
                         }) {
                         let token = event.options().get("activation_token")
                             .and_then(|value| <&str>::try_from(value).ok()).map(str::to_owned);
