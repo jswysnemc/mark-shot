@@ -33,11 +33,13 @@ impl Surface {
         owner: isize,
     ) -> crate::AppResult<Self> {
         let monitors = native::monitors()?;
+        let initial = content.initial_position();
+        // 1. 【Windows独立窗口】【目标显示器】逻辑交接位置按所在显示器DPI换算，缩放与物理位置都使用该比例
+        let scale = crate::backend::windows::pin::display_scale(1.0, initial).clamp(0.25, 8.0);
         let monitor = monitors
             .iter()
             .find(|monitor| monitor.primary)
             .unwrap_or(&monitors[0]);
-        let scale = monitor.dpi as f32 / 96.0;
         let size = (
             (spec.size.0 as f32 * scale).round().max(1.0) as u32,
             (spec.size.1 as f32 * scale).round().max(1.0) as u32,
@@ -48,9 +50,9 @@ impl Surface {
             width: size.0,
             height: size.1,
         };
-        if let Some((left, top)) = content.initial_position() {
-            bounds.left = left;
-            bounds.top = top;
+        if let Some((x, y)) = initial {
+            bounds.left = (x as f32 * scale).round() as i32;
+            bounds.top = (y as f32 * scale).round() as i32;
         }
         content.stacking_supported(true);
         let window = native::Window::new(
@@ -312,12 +314,14 @@ pub fn run(spec: WindowSpec, content: impl WindowContent + 'static) -> crate::Ap
     let mut popups = Vec::<Popup>::new();
     loop {
         if pin {
-            // 1. 【贴图编辑】【原位替换】同步窗口物理坐标，收到替换请求时直接关闭已隐藏的旧窗口
+            // 1. 【贴图编辑】【原位替换】把窗口物理坐标换算回逻辑坐标同步，收到替换请求时直接关闭已隐藏的旧窗口
             if visibility.close_requested()? {
                 return Ok(());
             }
             let bounds = main.window.bounds()?;
-            main.content.position_changed((bounds.left, bounds.top));
+            let logical = |value: i32| (value as f32 / main.scale).round() as i32;
+            main.content
+                .position_changed((logical(bounds.left), logical(bounds.top)));
         }
         let requested = visibility.requested()?;
         if requested != hidden {
