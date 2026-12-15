@@ -123,6 +123,7 @@ fn image_argument(value: PathBuf) -> PathBuf {
     }
     url::Url::parse(&text)
         .ok()
+        .filter(|url| url.host_str() == Some("open") && url.path().is_empty())
         .and_then(|url| {
             url.query_pairs()
                 .find(|(key, _)| key == "path")
@@ -135,14 +136,11 @@ fn image_argument(value: PathBuf) -> PathBuf {
 /// 【命令行】【通知路径】按 path 判断协议传来的文件是否为本地绝对路径；协议可被任意程序唤起，拒绝 UNC、上级目录和选项样式
 fn local_path(path: &std::path::Path) -> bool {
     let text = path.to_string_lossy();
-    let has_parent = path
-        .components()
-        .any(|component| matches!(component, std::path::Component::ParentDir));
-    !text.starts_with('-')
-        && !text.starts_with("\\\\")
-        && !text.starts_with("//")
-        && !has_parent
-        && (!cfg!(windows) || path.is_absolute())
+    // 1. 【命令行】【本地路径】按 Windows 盘符和分隔符解析协议，与运行测试的平台无关
+    let bytes = text.as_bytes();
+    matches!(bytes, [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
+        && !text.split(['/', '\\']).any(|part| part == "..")
+        && !text.contains('\0')
 }
 
 /// 【命令行】【路径参数】保留系统路径编码，不把非 UTF-8 文件名转换为空字符串

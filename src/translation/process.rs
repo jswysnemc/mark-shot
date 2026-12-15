@@ -10,6 +10,9 @@ use crate::utils::process_group::Group;
 
 /// 【翻译任务】【参数引用】按 value 返回当前平台安全 shell 参数，不把用户正文直接插入命令
 fn quote(value: &str) -> String {
+    #[cfg(not(windows))]
+    return format!("'{}'", value.replace('\'', "'\\''"));
+    #[cfg(windows)]
     crate::utils::shell::quote(value)
 }
 

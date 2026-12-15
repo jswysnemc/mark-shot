@@ -111,6 +111,8 @@ fn toast_protocol_rejects_untrusted_paths() {
         "mark-shot-toast://open?path=%2F%2Fevil%2Fshare%2Fshot.png",
         "mark-shot-toast://open?path=C%3A%5Cshots%5C..%5CWindows%5Cx.png",
         "mark-shot-toast://open?path=-flag",
+        "mark-shot-toast://open?path=relative.png",
+        "mark-shot-toast://other?path=C%3A%5Cshots%5Cimage.png",
     ] {
         let launch = launch(&[uri]);
         assert_eq!(launch.image, Some(PathBuf::from(uri)));
