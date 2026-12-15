@@ -2,9 +2,16 @@
 
 use std::time::Duration;
 
-/// 【截图运行时】【构建】创建单线程异步运行时，最多四个阻塞线程，空闲二百五十毫秒后释放；返回运行时或系统错误
 pub(super) fn build() -> std::io::Result<tokio::runtime::Runtime> {
-    tokio::runtime::Builder::new_current_thread()
+    #[cfg(not(target_os = "macos"))]
+    let mut builder = tokio::runtime::Builder::new_current_thread();
+    #[cfg(target_os = "macos")]
+    let mut builder = {
+        let mut builder = tokio::runtime::Builder::new_multi_thread();
+        builder.worker_threads(1);
+        builder
+    };
+    builder
         .enable_all()
         .max_blocking_threads(4)
         .thread_keep_alive(Duration::from_millis(250))

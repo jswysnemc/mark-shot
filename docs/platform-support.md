@@ -15,6 +15,7 @@ top are separate capabilities, so one can work where another does not.
 | GNOME (Wayland) | ScreenCast portal with PipeWire | xdg-shell | Xwayland selection bridge |
 | X11 | XGetImage, RandR, XFixes for the pointer | Native X11 window | CLIPBOARD and PRIMARY |
 | Windows | GDI | Native window | System clipboard: PNG, DIBV5, Unicode text |
+| macOS 15 or later | ScreenCaptureKit | AppKit | System pasteboard |
 
 On Linux the session type decides the protocol. A Wayland session uses Wayland even when
 `DISPLAY` is set, because Xwayland cannot see the Wayland desktop. `MARK_SHOT_BACKEND` and
@@ -23,7 +24,7 @@ On Linux the session type decides the protocol. A Wayland session uses Wayland e
 
 ## Feature matrix
 
-| Feature | wlroots, niri | KDE Wayland | GNOME Wayland | X11 | Windows |
+| Feature | wlroots, niri | KDE Wayland | GNOME Wayland | X11 | Windows / macOS |
 | --- | --- | --- | --- | --- | --- |
 | Region and full-screen capture | Yes | Yes | Yes, through the portal | Yes | Yes |
 | Multi-monitor capture | Yes | Yes | Yes | Yes | Yes |
@@ -37,7 +38,7 @@ On Linux the session type decides the protocol. A Wayland session uses Wayland e
 
 Text input methods are supported through text-input-v3 on Wayland (across text annotations,
 Layer-shell overlays and single-line settings or dialog fields) and XIM on X11. **Save as** uses
-`org.freedesktop.portal.FileChooser` on Linux and `IFileSaveDialog` on Windows.
+`org.freedesktop.portal.FileChooser` on Linux, `IFileSaveDialog` on Windows and `NSSavePanel` on macOS.
 
 "Interface region detection" finds rectangles in the frozen image on every platform. Windows
 additionally uses UI Automation control boundaries and ancestor paths when both region and window
@@ -101,6 +102,13 @@ desktop-specific source.
 - Verification so far relies on automated runs under Wine and on cross-compilation checks.
   Behaviour on real Windows hardware, mixed-DPI monitor setups and system input methods has not
   been fully verified. Treat the Windows build as experimental.
+
+### macOS
+
+- Screenshots and recordings require [screen recording access](installation.md#macos).
+- `-w` captures the active window. During region selection, Mark Shot snaps to visible windows.
+- On displays with a camera notch, the mode bar sits below the notch. The full screen remains selectable.
+- Enable the menu bar icon, global shortcuts and launch at login in [desktop settings](desktop-integration.md#macos).
 
 ## Reporting a platform problem
 

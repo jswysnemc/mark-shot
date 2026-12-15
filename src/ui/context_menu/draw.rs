@@ -152,6 +152,14 @@ mod tests {
             .collect()
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_menu_shapes_command_shortcuts() {
+        let mut fonts = crate::fonts::bundled();
+        let menu = ContextMenu::new(rows(), &mut fonts, (20.0, 30.0), (400.0, 320.0), 0);
+        assert_eq!(menu.layout.text[1].shortcut.lines[0].text(), "⇧⌘Z");
+    }
+
     /// 【上下文菜单测试】【损坏一致】比例为一倍、分数和两倍时局部恢复后重绘与整帧一致，不累积透明背景，无参数、无返回值
     #[test]
     fn clipped_menu_redraw_matches_a_fresh_frame_at_fractional_scales() {

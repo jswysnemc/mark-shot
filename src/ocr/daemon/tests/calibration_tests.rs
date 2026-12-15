@@ -104,6 +104,22 @@ fn a_summary_names_the_winner_and_the_numbers() {
     assert!(broken.contains("GPU failed"), "{broken}");
 }
 
+#[cfg(not(feature = "ocr-gpu"))]
+#[test]
+fn auto_validates_the_model_on_cpu_without_gpu_support() {
+    use crate::ocr::settings::Device;
+
+    let (_dir, paths) = dir_and_paths("auto-cpu");
+    let files = testing::files("missing");
+    let auto = super::super::engine_factory(Device::Auto, paths.clone());
+    let gpu = super::super::engine_factory(Device::Gpu, paths);
+    assert!(matches!(
+        auto(&files),
+        Err(BuildError::Failed(error)) if error.contains(crate::ocr::model_integrity::IntegrityError::PREFIX)
+    ));
+    assert!(matches!(gpu(&files), Err(BuildError::NoGpu)));
+}
+
 #[test]
 #[ignore]
 fn auto_lands_on_the_device_this_machine_measured() {
@@ -120,16 +136,16 @@ fn auto_lands_on_the_device_this_machine_measured() {
     load(&paths, &files);
     assert!(wait_until(Duration::from_secs(300), || matches!(
         state(&paths),
-        Some(EngineState::Ready { .. } | EngineState::NoGpu)
+        Some(EngineState::Ready { .. } | EngineState::NoGpu | EngineState::Failed(_))
     )));
 
     match (record.verdict, state(&paths)) {
         (Verdict::Gpu, Some(EngineState::Ready { device, .. })) => {
-            assert_eq!(device, "webgpu");
-            shutdown(&paths);
+            assert!(matches!(device.as_str(), "vulkan" | "opencl"));
         }
-        (Verdict::Cpu, Some(EngineState::NoGpu)) => {}
+        (Verdict::Cpu, Some(EngineState::Ready { device, .. })) => assert_eq!(device, "cpu"),
         (verdict, reached) => panic!("measured {verdict:?} but the daemon reached {reached:?}"),
     }
+    shutdown(&paths);
     finish(server);
 }

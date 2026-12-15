@@ -1,16 +1,20 @@
 //! 【录制会话】【进程内调度】采集与编码在单个工作线程串行消费，音频使用有界队列
 
+#[cfg(target_os = "linux")]
 mod audio;
-mod clock;
+pub(super) mod clock;
 #[cfg(test)]
 mod tests;
 use super::{
-    Command, Target,
-    backend::{Shared, publish},
+    Command,
+    backend::{Input, Shared, publish},
     capture,
 };
 use crate::config::recording::Recording;
+#[cfg(target_os = "linux")]
 use audio::Audio;
+#[cfg(target_os = "macos")]
+use capture::{Source, macos::Audio};
 use clock::Clock;
 use shot_media::{Encoder, Media, Settings};
 use std::{
@@ -22,12 +26,15 @@ use std::{
 /// 【录制会话】【运行入口】按 config、target、path 录制，commands 控制暂停停止，status 交付状态和实际路径
 pub(super) fn run(
     config: &Recording,
-    target: &Target,
+    target: &Input,
     path: &Path,
     commands: &Receiver<Command>,
     status: &Shared,
 ) -> Result<(), String> {
     let media = Media::load()?;
+    #[cfg(target_os = "macos")]
+    let mut source = capture::macos::Capture::open(target, config)?;
+    #[cfg(target_os = "linux")]
     let mut source = capture::open(
         target,
         config.cursor,
@@ -44,11 +51,12 @@ pub(super) fn run(
     let mut frames = 0u64;
     let mut last_pts = -1;
     let mut dimensions = None;
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     let mut outline = None;
     let mut paused = false;
     let mut software_retry = false;
     let mut pending = false;
-    let started = Instant::now();
+    let mut last_frame = next;
     loop {
         let wait = if paused {
             Duration::from_millis(50)
@@ -62,25 +70,26 @@ pub(super) fn run(
             Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => break,
             Ok(Command::Pause) if !paused => {
                 paused = true;
+                if let Some(clock) = &mut clock {
+                    Clock::pause(clock, Instant::now());
+                }
                 source.pause(true)?;
                 pending = false;
                 if let Some(audio) = &mut audio {
                     Audio::pause(audio, true)?;
                 }
-                if let Some(clock) = &mut clock {
-                    Clock::pause(clock, Instant::now());
-                }
             }
             Ok(Command::Resume) if paused => {
                 paused = false;
-                if let Some(clock) = &mut clock {
-                    Clock::resume(clock, Instant::now());
-                }
                 source.pause(false)?;
                 if let Some(audio) = &mut audio {
                     Audio::pause(audio, false)?;
                 }
                 next = Instant::now();
+                last_frame = next;
+                if let Some(clock) = &mut clock {
+                    Clock::resume(clock, next);
+                }
             }
             _ => {}
         }
@@ -88,6 +97,8 @@ pub(super) fn run(
             audio.drain(encoder, clock)?;
         }
         if paused {
+            #[cfg(target_os = "macos")]
+            source.check()?;
             let pts = clock
                 .as_ref()
                 .and_then(|clock| clock.pts(Instant::now()))
@@ -102,6 +113,7 @@ pub(super) fn run(
             match source.next(Duration::from_millis(10))? {
                 capture::Step::Frame => pending = true,
                 capture::Step::Wait => {}
+                #[cfg(target_os = "linux")]
                 capture::Step::Ended => break,
             }
         }
@@ -119,11 +131,12 @@ pub(super) fn run(
             }
         }
         let Some(frame) = source.frame() else {
-            if frames == 0 && started.elapsed() > Duration::from_secs(15) {
+            if now.duration_since(last_frame) > Duration::from_secs(15) {
                 return Err("录制来源未提供视频帧 / No recording frames".into());
             }
             continue;
         };
+        last_frame = now;
         if dimensions.is_some_and(|size| size != frame.size) {
             return Err("录制尺寸已变化 / Recording dimensions changed".into());
         }
@@ -131,7 +144,7 @@ pub(super) fn run(
         let crop = crop(target.crop, frame.size)?;
         if encoder.is_none() {
             let settings = Settings {
-                device: frame.gpu.map(|surface| surface.device().to_owned()),
+                device: frame.device().map(ToOwned::to_owned),
                 width: crop[2],
                 height: crop[3],
                 fps: config.frame_rate(),
@@ -142,7 +155,7 @@ pub(super) fn run(
                 },
                 mode: if software_retry {
                     2
-                } else if frame.gpu.is_some() {
+                } else if frame.device().is_some() {
                     1
                 } else {
                     match config.encoder.as_str() {
@@ -155,7 +168,7 @@ pub(super) fn run(
             };
             let opened = match Encoder::open(&media, path, &settings) {
                 Ok(opened) => opened,
-                Err(error) if frame.gpu.is_some() => {
+                Err(error) if frame.device().is_some() => {
                     log::error!(
                         "【录制会话】【显存回退】显存编码器初始化失败，改用 CPU 帧路径: {error}"
                     );
@@ -170,11 +183,11 @@ pub(super) fn run(
             };
             detail = format!("{} · {} · in-process", source.name(), opened.name());
             if settings.audio {
-                audio = Some(Audio::new(
-                    &media,
-                    config.audio == "microphone",
-                    config.frame_rate(),
-                )?);
+                #[cfg(target_os = "macos")]
+                let input = source.audio();
+                #[cfg(target_os = "linux")]
+                let input = Audio::new(&media, config.audio == "microphone", config.frame_rate())?;
+                audio = Some(input);
             }
             encoder = Some(opened);
             clock = Some(Clock::new(Instant::now()));
@@ -187,7 +200,7 @@ pub(super) fn run(
         if let Err(error) = write_frame(encoder.as_mut().unwrap(), &frame, crop, pts) {
             if frames == 0 {
                 // 1. 【录制会话】【显存首帧回退】DMA-BUF 导入失败时先切到 CPU 帧加硬件上传，保留硬件编码能力
-                if frame.gpu.is_some() && source.prefer_cpu() {
+                if frame.device().is_some() && source.prefer_cpu() {
                     log::error!(
                         "【录制会话】【显存导入失败】DMA-BUF 首帧编码失败，回退到 CPU 帧采集: {error}"
                     );
@@ -213,6 +226,7 @@ pub(super) fn run(
             log::error!("【录制会话】【帧编码失败】{error}");
             return Err(error);
         }
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         // 3. 【录制边框】【首帧确认】使用编码成功的实际物理尺寸，暂停期间保留边线
         if frames == 0 {
             outline = crate::backend::recording_frame::Frame::start(
@@ -227,7 +241,11 @@ pub(super) fn run(
         next = (next + interval).max(now);
         publish(status, "recording", &detail, (pts / 1000) as u64);
     }
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     drop(outline);
+    if let Some(clock) = &mut clock {
+        clock.pause(Instant::now());
+    }
     if let (Some(frame), Some(encoder), Some(clock)) = (source.frame(), &mut encoder, &clock) {
         let pts = clock.pts(Instant::now()).unwrap_or(last_pts);
         if pts > last_pts {
@@ -240,6 +258,9 @@ pub(super) fn run(
     if let (Some(audio), Some(encoder), Some(clock)) = (&mut audio, &mut encoder, &clock) {
         audio.pause(true)?;
         audio.drain(encoder, clock)?;
+        #[cfg(target_os = "macos")]
+        audio.check_received()?;
+        #[cfg(target_os = "linux")]
         if !audio.received() {
             return Err("录音来源没有提供样本 / Audio source provided no samples".into());
         }
@@ -263,6 +284,7 @@ fn write_frame(
     crop: [u32; 4],
     pts: i64,
 ) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
     if let Some(surface) = frame.gpu {
         return encoder.dmabuf(surface, (crop[0], crop[1]), pts);
     }

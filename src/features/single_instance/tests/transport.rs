@@ -82,18 +82,19 @@ async fn incomplete_request_expires_without_invoking_capture() {
 #[tokio::test(flavor = "current_thread")]
 async fn oversized_request_is_rejected_without_business_delivery() {
     let (socket, mut client) = UnixStream::pair().unwrap();
-    client.write_all(&vec![b' '; MAX_PACKET + 1]).unwrap();
     let now = Instant::now();
     let mut peer = Peer::new(socket, nix::unistd::Uid::effective().as_raw(), now).unwrap();
     let mut calls = 0;
-    assert!(
-        !peer
+    for (start, chunk) in vec![b' '; MAX_PACKET + 1].chunks(1024).enumerate() {
+        client.write_all(chunk).unwrap();
+        let pending = peer
             .progress(now, &mut |_| {
                 calls += 1;
                 Vec::new()
             })
-            .unwrap()
-    );
+            .unwrap();
+        assert_eq!(pending, start * 1024 + chunk.len() <= MAX_PACKET);
+    }
     assert_eq!(calls, 0);
     drop(peer);
     let mut bytes = Vec::new();

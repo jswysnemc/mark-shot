@@ -26,6 +26,8 @@ pub(crate) struct State {
     pub visible: bool,
     pub show_hints: bool,
     pub recording_controls: bool,
+    #[cfg(target_os = "macos")]
+    pub safe_tops: Vec<f32>,
     pub bar_tops: Vec<f32>,
     pub checked: bool,
     pub stop_requested: bool,
@@ -45,6 +47,8 @@ impl Default for State {
             visible: false,
             show_hints: true,
             recording_controls: false,
+            #[cfg(target_os = "macos")]
+            safe_tops: Vec::new(),
             bar_tops: Vec::new(),
             checked: false,
             stop_requested: false,
@@ -60,6 +64,18 @@ impl Default for State {
 }
 
 impl State {
+    pub(crate) fn safe_top(&self, _monitor: usize) -> f32 {
+        #[cfg(target_os = "macos")]
+        if let Some(inset) = self.safe_tops.get(_monitor) {
+            return *inset;
+        }
+        0.0
+    }
+
+    pub(crate) fn initial_top(&self, monitor: usize) -> f32 {
+        self.safe_top(monitor) + 12.0
+    }
+
     /// 【截图录制】【状态查询】无参数，返回当前截图是否需要继续接收后台录制状态，文件编辑和专用识别不启用
     pub(crate) fn polls_recording(&self) -> bool {
         self.visible || self.recording_controls

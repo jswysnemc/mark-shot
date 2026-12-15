@@ -1,7 +1,5 @@
-//! Linux Wayland与Windows原生截图、标注与离线文字识别
-
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
-compile_error!("mark-shot supports Linux Wayland and Windows");
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+compile_error!("mark-shot supports Linux, Windows and macOS");
 
 pub mod app;
 pub mod backend;

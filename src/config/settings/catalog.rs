@@ -110,10 +110,22 @@ impl Entry {
                 "登录系统后自动在后台启动；关闭后移除当前用户的启动项",
                 "Starts in the background after signing in; disabling removes the current user's startup entry",
             ),
+            #[cfg(target_os = "macos")]
+            ("desktop", "tray_enabled") => (
+                "在菜单栏访问截图、贴图、录制、历史和设置",
+                "Access capture, pinning, recording, history and settings from the menu bar",
+            ),
+            #[cfg(not(target_os = "macos"))]
             ("desktop", "tray_enabled") => (
                 "后台保留截图、贴图、设置和退出菜单；需要桌面提供托盘区域",
                 "Keeps capture, pin, settings and quit actions available in the desktop tray",
             ),
+            #[cfg(target_os = "macos")]
+            ("desktop", "shortcuts_enabled") => (
+                "在其他应用中截图或控制录制，录制使用编辑器的首个按键组合",
+                "Capture or control recording from other apps using the first recording shortcut",
+            ),
+            #[cfg(not(target_os = "macos"))]
             ("desktop", "shortcuts_enabled") => (
                 "在其他应用中也能截图；Wayland 由系统授权并确认绑定",
                 "Capture from other apps; Wayland requires system shortcut approval",
@@ -122,6 +134,12 @@ impl Entry {
                 "按下组合键重新绑定；系统占用或授权失败会显示原因",
                 "Press a key combination to rebind; conflicts and permission errors are reported",
             ),
+            #[cfg(target_os = "macos")]
+            ("desktop", "active_window_shortcut") => (
+                "直接截取前台窗口，留空禁用",
+                "Capture the frontmost window. Leave blank to disable",
+            ),
+            #[cfg(not(target_os = "macos"))]
             ("desktop", "active_window_shortcut") => (
                 "仅用于 KDE Wayland，截图当前活动窗口；留空禁用，实际按键由系统确认",
                 "Captures the active window on KDE Wayland; leave empty to disable. The desktop confirms the binding",

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/hicolor/scalable/apps/mark-shot.svg" alt="Mark Shot logo" width="112" />
   <h1>Mark Shot</h1>
-  <p>Native screenshot, annotation and screen recording for Linux and Windows.</p>
+  <p>Native screenshot, annotation and screen recording for Linux, Windows and macOS.</p>
   <p><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
   <p>
     <a href="https://mark-shot.github.io/">
@@ -14,7 +14,7 @@
       <img src="https://img.shields.io/badge/gitter-join%20chat-46bc99?labelColor=4a5054&style=flat-square&logo=gitter" alt="Gitter" />
     </a>
     <img src="https://img.shields.io/badge/language-Rust-dfb56c?labelColor=4a5054&style=flat-square&logo=rust" alt="Language: Rust" />
-    <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-28c0e7?labelColor=4a5054&style=flat-square" alt="Platform: Linux, Windows" />
+    <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-28c0e7?labelColor=4a5054&style=flat-square" alt="Platform: Linux, Windows, macOS" />
     <img src="https://img.shields.io/badge/display-Wayland%20%7C%20X11-9979d9?labelColor=4a5054&style=flat-square" alt="Display: Wayland, X11" />
     <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-92d076?labelColor=4a5054&style=flat-square" alt="License: MIT OR Apache-2.0" />
   </p>
@@ -40,7 +40,7 @@ software, so it does not depend on Qt, GTK or a web view.
 | Pinning | Pin a capture, an image file or the clipboard as an always-on-top window, preserving clipboard HTML/RTF formatting: readable local images are rendered, network/unreadable images become labelled placeholders, image paragraphs become aligned rows, and `align`/centre layouts are kept (embedded RTF images and Office vector objects are not included), with OCR text selection and translation |
 | OCR | Built-in MNN local PP-OCRv5 and DeepSeek OCR API, editable result window, formula view with LaTeX copy, multi-row table selection and export to TSV, CSV, Markdown, HTML and LaTeX |
 | Translation | Bilibili Index-Translate, OpenAI, Anthropic, Gemini, Tencent, Baidu, Youdao, or a custom command |
-| Recording | MP4, MKV and GIF with pause and resume, system audio or microphone, hardware encoding where available |
+| Recording | MP4, MKV and GIF with pause and resume, system audio or microphone, [both together on macOS](docs/recording.md#settings), hardware encoding where available |
 | Extras | QR code and barcode scanning, capture history, image upload, tray icon, global shortcut, built-in update check and updater, light and dark themes |
 
 ## Platform support
@@ -52,6 +52,7 @@ software, so it does not depend on Qt, GTK or a web view.
 | Wayland: GNOME | Desktop portal with PipeWire | The portal asks for permission on first use |
 | X11 | XGetImage with RandR | Window snapping through EWMH |
 | Windows | GDI | Experimental |
+| macOS 15 or later | ScreenCaptureKit | [Build the DMG and allow screen recording](docs/installation.md#macos) |
 
 Details and known limits are in [Platform support](docs/platform-support.md).
 
@@ -169,6 +170,9 @@ mark-shot --settings         # open preferences
 Bind `mark-shot` to a key in your compositor, or enable the built-in global shortcut and tray icon
 in the settings window. In the editor, `Enter` finishes, `Ctrl+C` copies, `Ctrl+S` saves, `Ctrl+P`
 pins and `Esc` cancels.
+
+On macOS, open **Mark Shot** from Applications to start a capture. In the editor, use `⌘C` to copy,
+`⌘S` to save, `⌘P` to pin and `⌘,` to open [settings](docs/configuration.md).
 
 ## Documentation
 

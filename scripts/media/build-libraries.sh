@@ -15,13 +15,13 @@ export CFLAGS="${CFLAGS:-} -fno-lto"
 export CXXFLAGS="${CXXFLAGS:-} -fno-lto"
 export LDFLAGS="${LDFLAGS:-} -fno-lto"
 if [[ -f "$sources/SOURCE-SHA256SUMS" ]]; then
-  (cd "$sources"; sha256sum --check --status SOURCE-SHA256SUMS)
+  (cd "$sources"; sha256sum -c SOURCE-SHA256SUMS >/dev/null)
   source_bundle=true
 fi
 
 # 【媒体构建】【归档复用】按地址、路径和摘要校验缓存，只有缺失或不匹配才下载
 fetch() {
-  if [[ -f "$2" ]] && printf '%s  %s\n' "$3" "$2" | sha256sum --check --status; then return; fi
+  if [[ -f "$2" ]] && printf '%s  %s\n' "$3" "$2" | sha256sum -c - >/dev/null; then return; fi
   python3 "$task_root/scripts/ci-download.py" "$1" "$2" "$3"
 }
 
@@ -45,8 +45,10 @@ stripper="strip"
 library=libmarkshot-media.so
 link_flags=("-Wl,-z,defs" "-Wl,-Bsymbolic" "-Wl,--exclude-libs,ALL")
 native_libs=()
-if [[ "$platform" == linux ]]; then
-  native_libs=(-lgbm -ldl)
+if [[ "$platform" == macos ]]; then
+  export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
+fi
+if [[ "$platform" == linux || "$platform" == macos ]]; then
   if [[ "$source_bundle" == false ]]; then
   fetch https://codeload.github.com/cisco/openh264/tar.gz/refs/tags/v2.6.0 \
     "$build_root/openh264.tar.gz" 558544ad358283a7ab2930d69a9ceddf913f4a51ee9bf1bfb9e377322af81a69
@@ -56,19 +58,29 @@ if [[ "$platform" == linux ]]; then
   case "$(uname -m)" in
     x86_64) codec_arch=x86_64 ;;
     aarch64|arm64) codec_arch=arm64 ;;
-    *) printf 'Unsupported Linux media architecture\n' >&2; exit 1 ;;
+    *) printf 'Unsupported media architecture\n' >&2; exit 1 ;;
   esac
   make -C "$sources/openh264-2.6.0" -j"$jobs" libraries ARCH="$codec_arch" BUILDTYPE=Release ENABLEPIC=Yes
   make -C "$sources/openh264-2.6.0" install-static ARCH="$codec_arch" PREFIX="$prefix"
   cp "$sources/openh264-2.6.0/LICENSE" "$destination/licenses/OPENH264.txt"
+  flags+=(--enable-libopenh264 --enable-encoder=libopenh264)
+fi
+if [[ "$platform" == linux ]]; then
+  native_libs=(-lgbm -ldl)
   if [[ "$source_bundle" == false ]]; then
   fetch https://github.com/FFmpeg/nv-codec-headers/archive/refs/tags/n13.0.19.0.tar.gz \
     "$build_root/nv-codec-headers.tar.gz" 86d15d1a7c0ac73a0eafdfc57bebfeba7da8264595bf531cf4d8db1c22940116
   tar -xf "$build_root/nv-codec-headers.tar.gz" -C "$sources"
   fi
   make -C "$sources/nv-codec-headers-n13.0.19.0" PREFIX="$prefix" install
-  flags+=(--enable-libopenh264 "--enable-encoder=libopenh264,h264_vaapi,h264_nvenc" --enable-vaapi
+  flags+=("--enable-encoder=h264_vaapi,h264_nvenc" --enable-vaapi
     --enable-ffnvcodec --enable-nvenc --enable-cuda)
+elif [[ "$platform" == macos ]]; then
+  library=libmarkshot-media.dylib
+  flags+=(--enable-videotoolbox --enable-encoder=h264_videotoolbox)
+  link_flags=("-Wl,-install_name,@rpath/$library" "-Wl,-exported_symbol,_ms_*")
+  strip_macos_media() { strip -x "$1"; }
+  stripper=strip_macos_media
 elif [[ "$platform" == windows ]]; then
   compiler=x86_64-w64-mingw32-gcc
   stripper=x86_64-w64-mingw32-strip
@@ -96,13 +108,16 @@ fi
 objects=()
 mkdir -p "$build_root/objects"
 for source in "$task_root"/crates/shot-media/native/*.c; do
+  if [[ "$library" == *.dylib && ( "$source" == */dmabuf.c || "$source" == */pulse.c ) ]]; then
+    continue
+  fi
   object="$build_root/objects/$(basename "${source%.c}").o"
   "$compiler" -c -fPIC -O2 -fvisibility=hidden -Wall -Wextra -Werror \
     ${native_cflags[@]+"${native_cflags[@]}"} "${media_cflags[@]}" "$source" -o "$object"
   objects+=("$object")
 done
 "$compiler" -shared "${objects[@]}" "${link_flags[@]}" \
-  -o "$build_root/$library" "${media_libs[@]}" "${native_libs[@]}"
+  -o "$build_root/$library" "${media_libs[@]}" ${native_libs[@]+"${native_libs[@]}"}
 "$stripper" "$build_root/$library"
 cp "$build_root/$library" "$destination/$library"
 cp "$sources/ffmpeg-9.0/COPYING.LGPLv2.1" "$destination/licenses/FFMPEG.txt"
@@ -121,8 +136,10 @@ if [[ "$source_bundle" == true ]]; then
   (cd "$sources"; sed 's/^[^ ]*  //' SOURCE-SHA256SUMS | tar -cf - -T -) | tar -xf - -C "$bundle_sources"
 else
   tar -xf "$build_root/ffmpeg.tar.xz" -C "$bundle_sources"
+  if [[ "$platform" == linux || "$platform" == macos ]]; then
+    tar --exclude='openh264-*/res' -xf "$build_root/openh264.tar.gz" -C "$bundle_sources"
+  fi
   if [[ "$platform" == linux ]]; then
-    tar -xf "$build_root/openh264.tar.gz" -C "$bundle_sources" --exclude='openh264-*/res'
     tar -xf "$build_root/nv-codec-headers.tar.gz" -C "$bundle_sources"
   fi
 fi
@@ -133,7 +150,7 @@ tar -cJf "$destination/MEDIA-SOURCES.tar.xz" -C "$bundle" .
 cat > "$destination/NOTICES.txt" <<'NOTICE'
 Mark Shot uses FFmpeg libraries under LGPL-2.1-or-later in a replaceable shared library.
 FFmpeg: 9.0. GPL and nonfree components are disabled. No command-line media programs are included.
-Linux software H.264: OpenH264 2.6.0 (BSD-2-Clause).
+Linux and macOS software H.264: OpenH264 2.6.0 (BSD-2-Clause).
 The matching sources, wrapper and build configuration are included in MEDIA-SOURCES.tar.xz.
 System graphics drivers and desktop protocol libraries remain operating-system dependencies.
 NOTICE

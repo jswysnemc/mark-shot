@@ -34,6 +34,10 @@ pub(super) fn repository_rect(viewport: Rect) -> Rect {
 
 /// 【应用信息】【浏览器打开】无参数，用系统默认浏览器打开固定仓库地址，返回启动结果
 pub(super) fn open_repository() -> crate::AppResult {
+    #[cfg(target_os = "macos")]
+    {
+        crate::features::update::open_url(REPOSITORY_URL)
+    }
     #[cfg(target_os = "linux")]
     {
         use std::process::{Command, Stdio};
@@ -92,6 +96,10 @@ fn environment(keys: &[&str]) -> String {
 
 /// 【应用信息】【窗口管理器】无参数，返回已检测的合成器或 X11 窗口管理器名称
 fn window_manager() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        "WindowServer".into()
+    }
     #[cfg(target_os = "windows")]
     {
         "Desktop Window Manager (DWM)".into()
@@ -194,6 +202,16 @@ impl Information {
         Self {
             desktop: if cfg!(target_os = "windows") {
                 "Windows Desktop".into()
+            } else if cfg!(target_os = "macos") {
+                std::process::Command::new("/usr/bin/sw_vers")
+                    .arg("-productVersion")
+                    .output()
+                    .ok()
+                    .filter(|output| output.status.success())
+                    .map(|output| {
+                        format!("macOS {}", String::from_utf8_lossy(&output.stdout).trim())
+                    })
+                    .unwrap_or_else(|| "macOS".into())
             } else {
                 environment(&[
                     "XDG_CURRENT_DESKTOP",
@@ -204,6 +222,8 @@ impl Information {
             wm: window_manager(),
             protocol: if cfg!(target_os = "windows") {
                 "Win32".into()
+            } else if cfg!(target_os = "macos") {
+                "AppKit / Quartz".into()
             } else if std::env::var_os("WAYLAND_DISPLAY").is_some() {
                 "Wayland".into()
             } else {

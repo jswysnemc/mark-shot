@@ -121,15 +121,7 @@ impl Preferences {
             }
             return;
         }
-        let mut bindings: Vec<_> = super::shortcuts::text(&self.values, ENTRIES[index].key)
-            .split(" / ")
-            .filter(|text| !text.is_empty())
-            .map(str::to_owned)
-            .collect();
-        if !bindings.contains(&chord) {
-            bindings.push(chord);
-        }
-        let value = serde_json::json!(bindings);
+        let value = super::shortcuts::append(&self.values, ENTRIES[index].key, chord);
         if self.save(index, value) {
             self.editing = None;
             self.shortcut_pause = None;

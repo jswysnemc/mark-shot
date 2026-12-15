@@ -29,6 +29,18 @@ pub enum ApplyOutcome {
 
 /// 【版本更新】【执行升级】按 release 与 env 下载校验官方资产并按安装方式完成替换或拉起安装程序
 pub fn apply(release: &Release, env: &Environment, chinese: bool) -> Result<ApplyOutcome, String> {
+    if env.kind == InstallKind::MacOS {
+        let asset = select_asset(release, env).ok_or_else(|| env.missing_macos_package(chinese))?;
+        return Ok(ApplyOutcome::ExternallyManaged {
+            version: release.version.to_string(),
+            hint: if chinese {
+                format!("请从发布页下载并安装 {}", asset.name)
+            } else {
+                format!("Download and install {} from the release page", asset.name)
+            },
+            release_url: release.html_url.clone(),
+        });
+    }
     if env.kind.is_externally_managed() {
         let hint = env
             .kind
@@ -80,7 +92,10 @@ pub fn apply(release: &Release, env: &Environment, chinese: bool) -> Result<Appl
         InstallKind::LinuxRpm => {
             apply_linux_rpm(&downloaded, &staging, &release.version.to_string(), chinese)
         }
-        InstallKind::LinuxAur | InstallKind::LinuxFlatpak | InstallKind::LinuxNix => {
+        InstallKind::MacOS
+        | InstallKind::LinuxAur
+        | InstallKind::LinuxFlatpak
+        | InstallKind::LinuxNix => {
             let _ = fs::remove_dir_all(&staging);
             Ok(ApplyOutcome::ExternallyManaged {
                 version: release.version.to_string(),

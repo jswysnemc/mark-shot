@@ -11,7 +11,7 @@ pub(super) struct State {
     previous: Option<u32>,
     #[cfg(target_os = "windows")]
     _lock: crate::utils::fs_lock::Lock,
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     _lock: nix::fcntl::Flock<std::fs::File>,
 }
 

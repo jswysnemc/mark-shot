@@ -40,6 +40,7 @@ pub(super) fn draw(state: &mut Preferences, canvas: &mut Pixmap, scale: f32) {
     let chinese = state.chinese();
     let sidebar = layout::sidebar(state);
     let search = layout::search_rect(state);
+    let find = crate::keys::shortcut("Ctrl+F");
     let close = layout::close_rect(state);
     let hover = state.hit(state.pointer);
     let navigation: Vec<_> = Page::ALL
@@ -82,7 +83,7 @@ pub(super) fn draw(state: &mut Preferences, canvas: &mut Pixmap, scale: f32) {
     }
     .to_owned();
     state.fonts.ensure_text(&format!(
-        "{title} {description} {status} {path} {} 设置 搜索设置 逐项保存到本机 配置路径 已保存 返回 Back",
+        "{title} {description} {find} {status} {path} {} 设置 搜索设置 逐项保存到本机 配置路径 已保存 返回 Back",
         Page::ALL
             .iter()
             .map(|page| page.title(chinese))
@@ -222,11 +223,7 @@ pub(super) fn draw(state: &mut Preferences, canvas: &mut Pixmap, scale: f32) {
         if !state.search_focus && state.search.text().is_empty() {
             let badge = rect(search.right() - 52.0, search.top() + 5.0, 44.0, 20.0);
             controls::frame(&mut painter, badge, palette.base, palette.border, 4.0);
-            painter.text(
-                badge,
-                "Ctrl+F",
-                TextStyle::new(10.0, palette.muted).center(),
-            );
+            painter.text(badge, &find, TextStyle::new(10.0, palette.muted).center());
         }
         if hover == Some(Control::Close) {
             painter.fill_rounded(close, 6.0, palette.alternate);

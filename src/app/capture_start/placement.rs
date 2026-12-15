@@ -56,8 +56,10 @@ pub(super) fn sync(state: &mut EditorState, dirty: &mut u32) {
         .enumerate()
         .map(|(monitor, placement)| {
             let current = layout::toolbar(placement.size, &state.capture_start, monitor);
-            let initial = layout::rect(current.left(), 12.0, current.width(), current.height());
+            let y = state.capture_start.initial_top(monitor);
+            let initial = layout::rect(current.left(), y, current.width(), current.height());
             top(initial, &obstacles(state, monitor), placement.size.1)
+                .max(state.capture_start.safe_top(monitor))
         })
         .collect::<Vec<_>>();
     if positions == state.capture_start.bar_tops {

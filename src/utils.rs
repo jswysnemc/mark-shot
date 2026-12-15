@@ -131,7 +131,7 @@ pub fn write_unique(
     data: &[u8],
     mode: u32,
 ) -> std::io::Result<PathBuf> {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     use std::os::unix::fs::OpenOptionsExt;
 
     let mut n = 0;
@@ -143,7 +143,7 @@ pub fn write_unique(
         let path = dir.join(filename);
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         options.mode(mode);
         #[cfg(target_os = "windows")]
         let _ = mode;
@@ -472,7 +472,7 @@ pub fn spawn_self_ready(
 }
 
 struct SelfProcessOutput {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     stdout: Option<std::process::ChildStdout>,
     #[cfg(target_os = "windows")]
     stdout: Option<std::fs::File>,
@@ -499,7 +499,7 @@ fn spawn_self_with(
         command.env("XDG_ACTIVATION_TOKEN", token);
     }
     crate::config::pass_to(&mut command);
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let mut pipes = {
         use std::process::Stdio;
         command
@@ -580,18 +580,15 @@ pub fn paste_from_clipboard() -> Option<String> {
     Some(text)
 }
 
-#[cfg(target_os = "windows")]
-/// 【Windows剪贴板】【文字输出】按text直接交付系统Unicode剪贴板，返回结果，不启动后台进程
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub fn copy_to_clipboard(text: &str) -> crate::AppResult {
     crate::backend::clipboard::copy_text(text)
 }
-#[cfg(target_os = "windows")]
-/// 【Windows剪贴板】【主选择兼容】按text交付系统剪贴板，返回结果，Windows没有独立主选择区
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub fn copy_to_primary(text: &str) -> crate::AppResult {
     copy_to_clipboard(text)
 }
-#[cfg(target_os = "windows")]
-/// 【Windows剪贴板】【文字粘贴】无参数，返回系统Unicode正文或不可用状态
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub fn paste_from_clipboard() -> Option<String> {
     crate::backend::clipboard::read_text().ok()
 }
@@ -615,7 +612,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     #[test]
     fn written_file_gets_the_given_mode() {
         use std::os::unix::fs::PermissionsExt;

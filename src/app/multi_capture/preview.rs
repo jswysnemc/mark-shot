@@ -38,8 +38,8 @@ pub(in crate::app) fn draw(
             .and_then(|rect| rect.intersect(&bar.bounds))
             .is_some()
     });
-    if cn && show_hint {
-        crate::fonts::ui_fallback::ensure_text(&mut state.text.font_system, labels.0);
+    if (cn || cfg!(target_os = "macos")) && show_hint {
+        crate::fonts::ui_fallback::ensure_text(&mut state.text.font_system, &labels.0);
         crate::fonts::ui_fallback::ensure_text(&mut state.text.font_system, labels.1);
     }
     Painter::new(canvas)
@@ -79,7 +79,7 @@ pub(in crate::app) fn draw(
             if show_hint {
                 bar.draw(
                     painter,
-                    labels,
+                    (&labels.0, labels.1),
                     session.ready(),
                     session.pressed_on == Some(monitor),
                     palette,

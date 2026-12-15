@@ -2,7 +2,7 @@
 
 use std::io;
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub(crate) struct Group(u32);
 #[cfg(target_os = "windows")]
 pub(crate) struct Group(isize);
@@ -10,7 +10,7 @@ pub(crate) struct Group(isize);
 impl Group {
     /// 【外部任务】【所属登记】按child创建本次任务守卫，返回进程身份或系统错误，不引用其他进程
     pub(crate) fn new(child: &tokio::process::Child) -> io::Result<Self> {
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         {
             child
                 .id()
@@ -58,7 +58,7 @@ impl Group {
     /// 【外部任务】【任务终止】无参数，终止本次所属组并解除身份，不保留可复用PID或系统句柄，无返回值
     pub(crate) fn terminate(&mut self) {
         let owned = std::mem::take(&mut self.0);
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         if owned > 1 {
             let _ = nix::sys::signal::kill(
                 nix::unistd::Pid::from_raw(-(owned as i32)),
@@ -82,7 +82,7 @@ impl Drop for Group {
 
 /// 【外部任务】【组隔离】按command设置新进程组或无控制台标志，无返回值，不修改命令正文和环境
 pub(crate) fn configure(command: &mut tokio::process::Command) {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         command.as_std_mut().process_group(0);

@@ -34,7 +34,7 @@ pub(crate) mod selection_history;
 pub mod selection_size;
 pub mod selection_translation;
 pub mod shape;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub(crate) mod single_instance;
 #[cfg(target_os = "windows")]
 #[path = "features/single_instance/windows.rs"]

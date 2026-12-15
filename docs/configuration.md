@@ -7,7 +7,7 @@ can also be edited by hand.
 
 ## Settings window
 
-Open it with `mark-shot --settings`, `Ctrl+,` in the editor, or the settings button on the
+Open it with `mark-shot --settings`, `Ctrl/⌘+,` in the editor, or the settings button on the
 toolbar.
 
 Opening settings from the capture editor closes the selection and capture window first.
@@ -28,7 +28,7 @@ override; opening and confirming an unchanged default does not save it as an exp
 | Integrations | Upload |
 | Advanced | Logging, about |
 
-`Ctrl+F` searches all settings. A field is saved when you press `Enter` or leave it; `Esc`
+`Ctrl/⌘+F` searches all settings. A field is saved when you press `Enter` or leave it; `Esc`
 discards the edit. The footer shows when a change takes effect and the path of the configuration
 file. Comments and unknown keys in the file are preserved.
 
@@ -38,6 +38,7 @@ file. Comments and unknown keys in the file are preserved.
 | --- | --- |
 | Linux | `~/.config/mark-shot/config.toml` (follows `XDG_CONFIG_HOME`) |
 | Windows | `%APPDATA%\mark-shot\config.toml` |
+| macOS | `~/Library/Application Support/mark-shot/config.toml` |
 
 `--config FILE` selects another file for one run.
 
@@ -239,3 +240,6 @@ another display server.
 
 The Linux paths follow the XDG base directory variables. On Windows, the configuration, the OCR
 models and the inference library are stored under `%APPDATA%\mark-shot\`.
+
+On macOS, `~/Library/Application Support/mark-shot/` also holds `mark-shot.log`, OCR models
+(`models/`) and capture history (`capture-history/`). Recordings default to `~/Movies/Mark Shot/`.

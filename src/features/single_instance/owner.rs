@@ -9,7 +9,6 @@ use super::{
 use nix::{
     errno::Errno,
     fcntl::{Flock, FlockArg},
-    sys::socket::{getsockopt, sockopt::PeerCredentials},
 };
 use std::{
     fs::File,
@@ -56,8 +55,13 @@ impl Owner {
                     // 1. 【单实例】【旧路径恢复】只有已取得锁且内核拒绝连接的私有套接字才能删除
                     if let Some(identity) = path.socket_identity()? {
                         if let Some(stream) = connect(&path, deadline).await? {
-                            exchange(stream, &request, path.uid, deadline).await?;
-                            return Ok(Entry::Forwarded);
+                            match exchange(stream, &request, path.uid, deadline).await {
+                                Ok(()) => return Ok(Entry::Forwarded),
+                                Err(error) if connect(&path, deadline).await?.is_some() => {
+                                    return Err(error);
+                                }
+                                Err(_) => {}
+                            }
                         }
                         path.remove_socket(identity);
                     }
@@ -121,8 +125,8 @@ async fn exchange(
     uid: u32,
     deadline: Instant,
 ) -> crate::AppResult {
-    let credentials = getsockopt(&stream, PeerCredentials)?;
-    if credentials.uid() != uid || credentials.pid() <= 0 {
+    let (peer, pid) = crate::utils::platform::credentials(&stream)?;
+    if peer != uid || pid <= 0 {
         return Err("single-instance service does not belong to this user".into());
     }
     let work = async {

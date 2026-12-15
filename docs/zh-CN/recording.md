@@ -7,6 +7,9 @@ Mark Shot 可以把一个显示器或其中的一块区域录制为 MP4、MKV �
 
 从源码构建时需要先构建媒体库，见[安装说明](installation.md#录制媒体库)。安装包已包含媒体库；缺少随包媒体库时，程序也会自动复用系统安装版，并在录制界面直接显示启动错误原因。
 
+在 macOS 截图编辑器中按 `⇧⌘R` 选择录屏区域、`⇧⌘G` 录制 GIF、`⇧⌘P` 暂停或继续、`⇧⌘E` 停止并保存。
+[全局快捷键](desktop-integration.md#macos)默认关闭，启用后使用 Control（`⌃`）。
+
 ## 开始录制
 
 | 入口 | 方法 |
@@ -69,14 +72,18 @@ encoder = "auto"        # auto | hardware | software
 fps = 30
 gif_fps = 12
 countdown = 3           # 秒
-audio = "off"           # off | system | microphone
+audio = "off"           # off | system | microphone | mixed (仅 macOS)
 cursor = true
 keep_controls_visible = false
 show_hidden_notice = true
 directory = ""          # 留空使用视频目录
 ```
 
-音频只能选择系统声音或默认麦克风，两者不会混合。`efficient`（界面显示为“较小文件”）
+在 macOS 上，打开**屏幕录制 → 音频来源**，选择**系统声音 + 麦克风**，或设置 `audio = "mixed"`。
+录制工具栏中该选项显示为**系统 + 麦克风**。混录需要[录屏和麦克风权限](installation.md#macos)。
+MP4 和 MKV 将系统声音与默认麦克风混为一条立体声 AAC 音轨。GIF 始终无声。
+
+`efficient`（界面显示为“较小文件”）
 降低码率目标，但不一定降低 CPU 占用。
 
 ## 各平台的实现
@@ -87,6 +94,7 @@ directory = ""          # 留空使用视频目录
 | 其他 Wayland 桌面 | 桌面门户与 PipeWire 流 | VAAPI、NVENC 或 OpenH264 |
 | X11 | MIT-SHM，不可用时回退到 GetImage | VAAPI、NVENC 或 OpenH264 |
 | Windows | Windows Graphics Capture 与 Direct3D 11，可回退到 GDI | Media Foundation H.264 与 AAC |
+| macOS | ScreenCaptureKit | VideoToolbox 或 OpenH264，音频使用 AAC |
 
 ## 限制
 
@@ -98,5 +106,5 @@ directory = ""          # 留空使用视频目录
 - 在使用门户的桌面上，授权的录制来源必须与所选显示器一致；若桌面门户未返回坐标（如 KDE Plasma 6.3），程序会按逻辑或物理尺寸核对授权来源，来源不匹配时仍会拒绝裁剪区域，避免录到错误的范围。门户录屏会按显示器持久化恢复令牌以减少重复弹窗，令牌失效或与目标显示器不匹配时会自动清理并重新请求授权。
 - 当当前 GPU 驱动或格式无法直接导入 DMA-BUF 显存帧时，录制会自动回退到 CPU 帧配合硬件上传（`encoder = "auto"` 模式下若硬件路径首帧仍失败，再回退至软件编码）。
 - 在 Windows 上，被强制终止而中断的 MP4 可能无法恢复。
-- Windows 支持采集排除时，控制面板与隐藏提示不会进入采集画面。Linux 屏幕采集会包含可见窗口；
+- 在 macOS 和支持采集排除的 Windows 上，控制面板与隐藏提示不会进入录制画面。Linux 屏幕采集会包含可见窗口；
   如需成品不包含面板，可隐藏面板或把它移到录制区域之外。

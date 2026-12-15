@@ -1,8 +1,9 @@
 //! 【录制时钟】【单调时间】视频与音频共用同一基准，暂停时间从两条轨道扣除
 
+use shot_media::Encoder;
 use std::time::{Duration, Instant};
 
-pub(super) struct Clock {
+pub(in crate::features::recording) struct Clock {
     epoch: Instant,
     active_since: Instant,
     paused: Option<Instant>,
@@ -33,21 +34,49 @@ impl Clock {
     pub fn paused(&self) -> bool {
         self.paused.is_some()
     }
-    /// 【录制时钟】【有效起点】无参数，返回最近恢复时刻，跨边界音频需裁掉此时刻以前的样本
-    pub fn active_since(&self) -> Instant {
-        self.active_since
-    }
     /// 【录制时钟】【媒体时间】按 now 返回扣除暂停后的微秒，启动前的样本返回空值
     pub fn pts(&self, now: Instant) -> Option<i64> {
         if now < self.active_since {
             return None;
         }
         self.paused
-            .unwrap_or(now)
+            .map_or(now, |until| until.min(now))
             .checked_duration_since(self.epoch)?
             .checked_sub(self.offset)
             .map(|value| value.as_micros().min(i64::MAX as u128) as i64)
     }
+
+    pub(in crate::features::recording) fn audio<'a>(
+        &self,
+        at: Instant,
+        samples: &'a [f32],
+    ) -> Option<(i64, &'a [f32])> {
+        let frames = samples.len() / 2;
+        let index = |boundary: Instant| {
+            let nanos = boundary.saturating_duration_since(at).as_nanos();
+            (nanos * 48000).div_ceil(1_000_000_000).min(frames as u128) as usize
+        };
+        let first = index(self.active_since);
+        let end = self.paused.map_or(frames, index);
+        if first >= end {
+            return None;
+        }
+        let position = at + Duration::from_nanos(first as u64 * 1_000_000_000 / 48000);
+        Some((self.pts(position)?, &samples[first * 2..end * 2]))
+    }
+}
+
+pub(in crate::features::recording) fn submit(
+    encoder: &mut Encoder,
+    clock: &Clock,
+    at: Instant,
+    samples: &[f32],
+) -> Result<bool, String> {
+    let Some((pts, samples)) = clock.audio(at, samples) else {
+        return Ok(false);
+    };
+    encoder.audio(samples, pts)?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -59,10 +88,32 @@ mod tests {
         let start = Instant::now();
         let mut clock = Clock::new(start);
         clock.pause(start + Duration::from_secs(2));
+        assert_eq!(clock.pts(start + Duration::from_secs(1)), Some(1_000_000));
         assert_eq!(clock.pts(start + Duration::from_secs(10)), Some(2_000_000));
         clock.resume(start + Duration::from_secs(5));
         assert_eq!(clock.pts(start + Duration::from_secs(6)), Some(3_000_000));
         assert_eq!(clock.pts(start + Duration::from_secs(1)), None);
         assert_eq!(clock.pts(start + Duration::from_secs(4)), None);
+    }
+
+    #[test]
+    fn queued_audio_stops_at_the_same_boundary_as_video() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut clock = Clock::new(start);
+        clock.pause(at(10));
+        clock.resume(at(100));
+        clock.pause(at(102));
+        let samples: Vec<_> = (0..384).map(|v| v as f32).collect();
+        assert_eq!(
+            clock.audio(at(99), &samples),
+            Some((10_000, &samples[96..288]))
+        );
+        assert_eq!(
+            clock.audio(at(101), &samples),
+            Some((11_000, &samples[..96]))
+        );
+        assert_eq!(clock.audio(at(102), &samples), None);
+        assert_eq!(clock.audio(at(96), &samples), None);
     }
 }

@@ -23,6 +23,8 @@ pub enum Registration {
     Paused,
     Registered(String),
     Unavailable,
+    #[cfg(target_os = "macos")]
+    Conflict(String),
     Failed(String),
     Stopped,
 }
@@ -57,6 +59,15 @@ impl Registration {
                 "Waiting for a tray host; GNOME requires a tray extension"
             }
             .into(),
+            #[cfg(target_os = "macos")]
+            Self::Conflict(binding) => format!(
+                "{}: {binding}",
+                if chinese {
+                    "快捷键冲突"
+                } else {
+                    "Shortcut conflict"
+                }
+            ),
             Self::Failed(error) => format!(
                 "{}: {error}",
                 if chinese {
@@ -91,13 +102,27 @@ pub(crate) fn directory(config: &Path) -> io::Result<PathBuf> {
     Ok(root)
 }
 
+pub(super) fn config_location(config: &Path) -> io::Result<PathBuf> {
+    let path = std::path::absolute(config)?;
+    #[cfg(target_os = "macos")]
+    if let (Some(parent), Some(name)) = (path.parent(), path.file_name())
+        && let Ok(directory) = parent.canonicalize()
+    {
+        return Ok(directory.join(name));
+    }
+    Ok(path)
+}
+
 /// 【桌面集成】【会话标识】按 config 和 environment 返回服务标识，Wayland 忽略无关的 XWayland 显示编号
 fn session_identity(
     config: &Path,
     environment: impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> io::Result<u64> {
     let mut hash = std::collections::hash_map::DefaultHasher::new();
-    std::path::absolute(config)?.hash(&mut hash);
+    config_location(config)?.hash(&mut hash);
+    if cfg!(target_os = "macos") {
+        return Ok(hash.finish());
+    }
     for key in [
         "DISPLAY",
         "WAYLAND_DISPLAY",

@@ -46,10 +46,11 @@ pub(super) fn initialize_recording_tool(state: &mut EditorState, format: Format)
 fn damage(state: &mut EditorState, dirty: &mut u32) {
     for monitor in 0..state.placements.len() {
         let size = state.placements[monitor].size;
+        let y = state.capture_start.initial_top(monitor);
         for rect in [
-            layout::top(size, true),
+            layout::top(size, true, y),
             layout::toolbar(size, &state.capture_start, monitor),
-            layout::message(size),
+            layout::message(layout::top(size, false, y)),
         ] {
             state.damage_local(monitor, rect);
         }

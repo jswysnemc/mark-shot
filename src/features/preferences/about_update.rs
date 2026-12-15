@@ -11,7 +11,7 @@ use crate::{
         CheckResult,
         apply::{ApplyOutcome, apply},
         check_now,
-        install::Environment,
+        install::{Environment, InstallKind},
         release::{Release, select_asset, summarize_notes},
         state::UpdateState,
         version::Version,
@@ -171,6 +171,12 @@ impl UpdatePanel {
                             } else {
                                 format!("Update available: v{} ({})", release.version, asset.name)
                             }
+                        } else if self.env.kind == InstallKind::MacOS {
+                            format!(
+                                "v{} · {}",
+                                release.version,
+                                self.env.missing_macos_package(chinese)
+                            )
                         } else if chinese {
                             format!("发现新版本 v{}（请前往发布页手动下载）", release.version)
                         } else {

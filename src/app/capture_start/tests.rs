@@ -6,6 +6,30 @@ use crate::{
     ui::capture_start::{Control, layout},
 };
 
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_capture_bar_respects_each_displays_safe_area() {
+    let mut state = editor();
+    state.capture_start.safe_tops = vec![32.0, 0.0];
+    let size = state.placements[0].size;
+    let start = &state.capture_start;
+    assert_eq!(layout::toolbar(size, start, 0).top(), 44.0);
+    assert_eq!(layout::toolbar(size, start, 1).top(), 12.0);
+    assert_eq!(layout::toolbar_hit(size, start, 0, (320.0, 30.0)), None);
+    assert_eq!(
+        layout::toolbar_hit(size, start, 0, (320.0, 63.0)),
+        Some(Control::Fullscreen)
+    );
+    state.capture_start.status.phase = "recording".into();
+    assert_eq!(
+        layout::toolbar_status(size, &state.capture_start, 0).top(),
+        44.0
+    );
+    state.capture_start.visible = false;
+    placement::sync(&mut state, &mut 0);
+    assert_eq!(layout::toolbar(size, &state.capture_start, 0).top(), 44.0);
+}
+
 /// 【截图录制测试】【工具栏避让】全屏选区显示编辑工具栏时，录制栏不能遮住截图工具按钮
 #[test]
 fn recording_bar_remains_clear_of_the_editing_toolbar() {
@@ -68,7 +92,7 @@ fn editor() -> EditorState {
 
 /// 【截图起始测试】【按钮点击】按 state 与 control 发送控件中心的完整按下和松开
 fn click(state: &mut EditorState, control: Control) {
-    let bounds = layout::controls(state.placements[0].size, state.capture_start.active())
+    let bounds = layout::toolbar_controls(state.placements[0].size, &state.capture_start, 0)
         .into_iter()
         .find(|(value, _)| *value == control)
         .unwrap()
@@ -156,7 +180,7 @@ fn active_recording_does_not_start_another_session() {
     state.capture_start.status.phase = "recording".into();
     state.capture_start.status.window_open = true;
     assert!(
-        layout::controls(state.placements[0].size, true)
+        layout::toolbar_controls(state.placements[0].size, &state.capture_start, 0)
             .iter()
             .all(|(control, _)| !matches!(control, Control::Video | Control::Gif))
     );

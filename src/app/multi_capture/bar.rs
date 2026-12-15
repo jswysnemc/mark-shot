@@ -43,15 +43,24 @@ impl Bar {
     }
 
     /// 【多选区截图】【操作栏文案】按 cn 返回与实际手势一致的说明和编辑按钮文字
-    pub fn labels(cn: bool) -> (&'static str, &'static str) {
+    pub fn labels(cn: bool) -> (String, &'static str) {
+        let undo = if cfg!(target_os = "macos") {
+            crate::keys::map().label(crate::keys::Action::Undo)
+        } else {
+            Some("Ctrl+Z".to_owned())
+        };
         if cn {
+            let undo = undo.map(|key| format!("{key} 撤销　")).unwrap_or_default();
             (
-                "左键添加　右键扣除　Ctrl+Z 撤销　Esc 返回",
+                format!("左键添加　右键扣除　{undo}Esc 返回"),
                 "进入编辑 (Enter)",
             )
         } else {
+            let undo = undo
+                .map(|key| format!("{key}: undo   "))
+                .unwrap_or_default();
             (
-                "Left drag: add   Right drag: subtract   Ctrl+Z: undo   Esc: back",
+                format!("Left drag: add   Right drag: subtract   {undo}Esc: back"),
                 "Edit (Enter)",
             )
         }

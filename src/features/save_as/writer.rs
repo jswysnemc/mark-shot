@@ -7,7 +7,7 @@ use std::{
 };
 
 /// 【截图另存为】【目标校验】验证已存在的保存目标为普通单链接文件，拒绝符号链接或目录覆盖
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn validate_existing_target(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::MetadataExt;
     let metadata = match fs::symlink_metadata(path) {
@@ -38,7 +38,7 @@ fn validate_existing_target(path: &Path) -> io::Result<()> {
 /// 【截图另存为】【门户直写回退】在同目录临时文件受沙箱门户限制时，使用不跟随符号链接方式截断直写
 fn write_direct_regular(png: &[u8], path: &Path) -> io::Result<()> {
     validate_existing_target(path)?;
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let mut file = {
         use std::os::unix::fs::OpenOptionsExt;
         fs::OpenOptions::new()
@@ -58,8 +58,7 @@ fn write_direct_regular(png: &[u8], path: &Path) -> io::Result<()> {
     file.sync_all()
 }
 
-/// 【截图另存为】【O_NOFOLLOW常量】返回 Linux 平台对应的 O_NOFOLLOW 标志位以阻断符号链接跟随
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 const fn libc_o_nofollow() -> i32 {
     nix::libc::O_NOFOLLOW
 }
@@ -80,7 +79,7 @@ pub fn write_png(png: &[u8], path: &Path) -> io::Result<()> {
             temporary.as_file().sync_all()?;
             validate_existing_target(path)?;
             temporary.persist(path).map_err(|err| err.error)?;
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             if let Ok(dir) = fs::File::open(parent) {
                 let _ = dir.sync_all();
             }

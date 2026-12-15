@@ -123,3 +123,35 @@ pub fn discover(directories: &[PathBuf]) -> Vec<DesktopApp> {
     });
     apps
 }
+
+#[cfg(target_os = "macos")]
+pub fn registered() -> Vec<DesktopApp> {
+    use std::{
+        ffi::{CStr, OsStr, c_char, c_void},
+        os::unix::ffi::OsStrExt,
+    };
+    unsafe extern "C" {
+        fn ms_png_applications(
+            out: *mut c_void,
+            append: unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char),
+        );
+    }
+    unsafe extern "C" fn append(out: *mut c_void, name: *const c_char, path: *const c_char) {
+        let name = unsafe { CStr::from_ptr(name) }
+            .to_string_lossy()
+            .into_owned();
+        let bytes = unsafe { CStr::from_ptr(path) }.to_bytes();
+        let app = DesktopApp {
+            name,
+            desktop_path: OsStr::from_bytes(bytes).into(),
+            exec: "/usr/bin/open".into(),
+            icon: String::new(),
+        };
+        unsafe { (*out.cast::<Vec<DesktopApp>>()).push(app) };
+    }
+    let mut apps = Vec::<DesktopApp>::new();
+    unsafe { ms_png_applications((&raw mut apps).cast(), append) };
+    apps.sort_by_cached_key(|app| app.name.to_lowercase());
+    apps.dedup_by(|left, right| left.desktop_path == right.desktop_path);
+    apps
+}

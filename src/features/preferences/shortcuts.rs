@@ -57,19 +57,29 @@ pub(super) fn conflict(values: &Value, key: &str, value: &Value) -> Option<&'sta
 
 /// 【设置快捷键】【值显示】按 values、key 返回全部有效组合，没有配置时使用内置绑定
 pub(super) fn text(values: &Value, key: &str) -> String {
+    bindings(values, key)
+        .iter()
+        .filter_map(Value::as_str)
+        .map(crate::keys::shortcut)
+        .collect::<Vec<_>>()
+        .join(" / ")
+}
+
+fn bindings(values: &Value, key: &str) -> Vec<Value> {
     match &values["keys"][key] {
-        Value::String(text) => text.clone(),
-        Value::Array(list) => list
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(" / "),
-        _ => defaults(key)
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(" / "),
+        Value::String(text) => vec![text.clone().into()],
+        Value::Array(list) => list.clone(),
+        _ => defaults(key),
     }
+}
+
+pub(super) fn append(values: &Value, key: &str, chord: String) -> Value {
+    let mut bindings = bindings(values, key);
+    bindings.retain(|value| value.as_str().is_some_and(|s| !s.is_empty()));
+    if !bindings.iter().any(|value| value == &chord) {
+        bindings.push(chord.into());
+    }
+    bindings.into()
 }
 
 /// 【设置快捷键】【默认绑定】按 key 返回动作默认组合数组，未注册动作返回空数组

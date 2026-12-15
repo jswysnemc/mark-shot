@@ -41,6 +41,17 @@ pub(crate) fn bounds(state: &EditorState, monitor: usize) -> Option<Rect> {
 pub(crate) fn groups(state: &EditorState, cn: bool) -> (Vec<Hint>, Vec<Hint>) {
     let map = keys::map();
     let label = |a: &'static str, b: &'static str| if cn { a } else { b };
+    let push = |rows: &mut Vec<Hint>, action, title| {
+        if let Some(key) = map.label(action) {
+            #[cfg(target_os = "macos")]
+            let key = if cn && key == "Space" {
+                "空格".into()
+            } else {
+                key
+            };
+            rows.push(Hint { key, title });
+        }
+    };
     // 1. 【截图起始】【选择组】指针手势在前，其后是选区相关快捷键
     let mut selection = vec![Hint {
         key: label("拖动 / 单击", "Drag / click").into(),
@@ -48,13 +59,17 @@ pub(crate) fn groups(state: &EditorState, cn: bool) -> (Vec<Hint>, Vec<Hint>) {
     }];
     if state.region_detection.layered() {
         selection.push(Hint {
-            key: label("滚轮", "Wheel").into(),
+            key: if cfg!(target_os = "macos") {
+                label("滚动", "Scroll")
+            } else {
+                label("滚轮", "Wheel")
+            }
+            .into(),
             title: label("切换识别区域", "Cycle detected area"),
         });
     }
     push(
         &mut selection,
-        &map,
         Action::SelectAll,
         label("选择全屏", "Select screen"),
     );
@@ -72,7 +87,7 @@ pub(crate) fn groups(state: &EditorState, cn: bool) -> (Vec<Hint>, Vec<Hint>) {
         (Action::Accept, label("完成截图", "Finish capture")),
         (Action::Cancel, label("退出截图", "Exit capture")),
     ] {
-        push(&mut selection, &map, action, title);
+        push(&mut selection, action, title);
     }
     // 3. 【截图起始】【录制组】已有会话时提示暂停与停止，否则提示两种录制入口
     let session = if state.capture_start.active() {
@@ -96,24 +111,16 @@ pub(crate) fn groups(state: &EditorState, cn: bool) -> (Vec<Hint>, Vec<Hint>) {
         (Action::History, label("截图历史", "History")),
         (Action::Settings, label("设置", "Settings")),
     ]) {
-        push(&mut recording, &map, action, title);
+        push(&mut recording, action, title);
     }
     if !state.region() {
         push(
             &mut recording,
-            &map,
             Action::ToggleUi,
             label("切换工具栏", "Toggle toolbar"),
         );
     }
     (selection, recording)
-}
-
-/// 【截图起始】【提示追加】按 map 把 action 的最短绑定加入 rows，未绑定时跳过
-fn push(rows: &mut Vec<Hint>, map: &keys::Keymap, action: Action, title: &'static str) {
-    if let Some(key) = map.label(action) {
-        rows.push(Hint { key, title });
-    }
 }
 
 /// 【截图起始】【面板绘制】用 painter 在 grid 内按 groups 绘制键位与说明，无返回值

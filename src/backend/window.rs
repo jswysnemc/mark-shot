@@ -14,6 +14,8 @@ pub fn run(spec: WindowSpec, content: impl WindowContent + 'static) -> crate::Ap
         super::session::Session::X11(display) => super::x11::window::run(display, spec, content),
     }
 }
+#[cfg(target_os = "macos")]
+pub use super::macos::window::{WindowWake, run};
 #[cfg(target_os = "windows")]
 pub use super::windows::window::{WindowWake, run};
 pub use scroll::{ScrollInput, ScrollSource};
@@ -21,7 +23,7 @@ pub use scroll::{ScrollInput, ScrollSource};
 // 1. 【原生窗口】【首帧期限】冷启动包含系统装载与界面准备，Windows给予有界余量，收到实际首帧确认后立即交接
 #[cfg(target_os = "linux")]
 pub const READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 pub const READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
 use crate::keys::{Key, Mods};
@@ -143,6 +145,11 @@ pub enum WindowPopupAction {
 }
 
 pub trait WindowContent {
+    #[cfg(target_os = "macos")]
+    fn recording_global_shortcut(&self) -> bool {
+        false
+    }
+
     /// 【原生窗口】【关闭确认】无参数，默认允许关闭；有编辑草稿的内容可提交失败后保留窗口
     fn close_requested(&mut self) -> bool {
         true

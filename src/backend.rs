@@ -2,11 +2,17 @@
 mod capture_chain;
 pub mod capture_session;
 pub mod capture_visibility;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod clipboard_helper;
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
 mod crosshair;
+#[cfg(target_os = "macos")]
+pub mod macos;
 pub mod notify;
 pub mod output_selection;
 mod platform;
 pub(crate) mod pointer_coalescing;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) mod recording_frame;
 pub mod session;
 pub mod task_wake;
@@ -246,8 +252,7 @@ pub trait ScreenOverlay {
         timeout: Option<Duration>,
     ) -> Result<OverlayEvent, Box<dyn std::error::Error>>;
     fn discovered_outputs(&self) -> &[Output];
-    /// 【覆盖层】【输出同步】在交互式门户授权结束后刷新合成器输出几何，默认平台保持无操作，返回协议错误
-    fn sync_outputs(&mut self) -> crate::AppResult {
+    fn sync_outputs(&mut self, _selected: &[Output]) -> crate::AppResult {
         Ok(())
     }
     fn hidpi(&self) -> bool;
@@ -296,6 +301,8 @@ pub trait Notifier {
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>>;
 }
 
+#[cfg(target_os = "macos")]
+pub use macos::{clipboard, pin};
 #[cfg(target_os = "linux")]
 pub use wayland::{clipboard, pin};
 #[cfg(target_os = "windows")]

@@ -133,21 +133,19 @@ pub(crate) fn draw_clipped_with_window(
         height = clipped.height();
     }
     let local_origin = (origin.0 + x as f32 / scale, origin.1 + y as f32 / scale);
-    // 2. 【尺子】【局部叠加】说明背景和十字线半透明，只在刚恢复的区域绘制一次
     let Some(mut temporary) = Pixmap::new(width, height) else {
         return;
     };
-    let mut painter = Painter::new(&mut temporary)
+    let mut parent = Painter::new(canvas)
         .with_scale(scale)
         .with_window_units(window)
-        .with_origin(local_origin)
+        .with_origin(origin)
         .with_text(fonts, cache);
-    super::ruler_labels::draw(&mut painter, labels);
-    if let Some(hover) = hover {
-        draw_hover(&mut painter, hover);
-    }
-    // 3. 【尺子】【局部叠加】只合成损坏范围，未清除像素不重复叠加背景或文字
-    Painter::new(canvas).draw_pixmap(x as i32, y as i32, &temporary);
+    super::ruler_labels::draw(
+        &mut parent.sub(&mut temporary).with_origin(local_origin),
+        labels,
+    );
+    parent.draw_pixmap(x as i32, y as i32, &temporary);
 }
 
 /// 【尺子】【选中控制框】按 annotation 绘制尺子操作框、旋转把手与定点；不修改测量数据，无返回值

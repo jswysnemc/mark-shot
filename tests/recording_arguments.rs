@@ -30,3 +30,18 @@ fn recording_commands_have_explicit_destinations() {
     assert!(command(&["--record-target", "{}"]).is_err());
     assert!(command(&["--record", "--record-select"]).is_err());
 }
+
+#[test]
+fn recording_keeps_one_named_display() {
+    assert!(matches!(
+        command(&["--record", "--display", "Desk"]).unwrap(),
+        Command::Recording(target) if target.display == "Desk" && target.crop.is_none()
+    ));
+    assert!(command(&["--record", "--display", "A", "--display", "B"]).is_err());
+    let target = r#"{"display":"A","crop":[2,4,100,80]}"#;
+    assert!(command(&["--record", "--record-target", target, "--display", "B"]).is_err());
+    assert!(matches!(
+        command(&["--record", "--record-target", target]).unwrap(),
+        Command::Recording(value) if value.display == "A" && value.crop == Some([2, 4, 100, 80])
+    ));
+}

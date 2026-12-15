@@ -27,6 +27,7 @@ fn wayland_control_ignores_xwayland_display() {
 }
 
 /// 【桌面集成测试】【独立会话】无参数，验证不同配置、Wayland 和 X11 显示仍彼此隔离
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn distinct_configs_and_displays_stay_isolated() {
     let current = identity("config.toml", Some("wayland-2"), ":0");
@@ -59,4 +60,13 @@ fn status_reads_and_directory_permissions_do_not_wake_the_reader() {
     assert!(receiver.recv_timeout(Duration::from_millis(200)).is_err());
     super::write(root.path(), &super::Status::default()).unwrap();
     receiver.recv_timeout(Duration::from_secs(2)).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_ignores_x11_session_variables() {
+    let cli = identity("config.toml", None, ":0");
+    let login = session_identity(Path::new("config.toml"), |_| None).unwrap();
+    assert_eq!(cli, login);
+    assert_ne!(cli, identity("other.toml", None, ":0"));
 }

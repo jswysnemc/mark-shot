@@ -12,7 +12,7 @@ use memory::{Buffer, Opened};
 use windows_sys::Win32::System::DataExchange::RegisterClipboardFormatW;
 
 pub struct Provider;
-pub const DAEMON_ARG: &str = "--clipboard-daemon";
+pub use crate::backend::clipboard_helper::{DAEMON_ARG, daemon};
 pub const TEXT_ARG: &str = "text";
 pub const PRIMARY_ARG: &str = "primary";
 pub const READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
@@ -90,37 +90,4 @@ pub fn read_image_png() -> crate::AppResult<Vec<u8>> {
     let dib =
         memory::read(17, 128 * 1024 * 1024).or_else(|_| memory::read(8, 128 * 1024 * 1024))?;
     image::png(&dib)
-}
-
-pub mod daemon {
-    /// 【Windows剪贴板】【辅助兼容】按args读取有界标准输入并一次性交接，首行确认后退出，不保持系统数据来源进程
-    pub fn cli(args: impl Iterator<Item = String>) {
-        use crate::backend::ClipboardProvider;
-        use std::io::{Read, Write};
-        let text = args.into_iter().any(|arg| arg == super::TEXT_ARG);
-        let mut bytes = Vec::new();
-        let result: crate::AppResult = (|| {
-            std::io::stdin()
-                .take(128 * 1024 * 1024 + 1)
-                .read_to_end(&mut bytes)?;
-            if bytes.len() > 128 * 1024 * 1024 {
-                return Err("clipboard data exceeds limit".into());
-            }
-            if text {
-                super::copy_text(std::str::from_utf8(&bytes)?)
-            } else {
-                super::Provider.copy_image_to_clipboard(&bytes)
-            }
-        })();
-        match result {
-            Ok(()) => {
-                println!();
-                let _ = std::io::stdout().flush();
-            }
-            Err(error) => {
-                println!("{error}");
-                std::process::exit(1);
-            }
-        }
-    }
 }

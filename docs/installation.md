@@ -109,11 +109,14 @@ and verifies the SHA-256 digest before installing any update.
 
 Release filenames use `.` instead of `~` to comply with GitHub asset naming. Package contents and internal versions remain unchanged by filename normalization.
 
+On macOS, quit Mark Shot and replace the app in **Applications** manually. The update checker
+links to the release page when a compatible package is available. For local builds, [rebuild the DMG](#macos).
+
 ## Requirements
 
 The requirements and commands below apply to source builds.
 
-- Linux on x86_64 or aarch64, or Windows on x86_64
+- Linux on x86_64 or aarch64, Windows on x86_64, or macOS 15 or later
 - Rust 1.95 or newer. The repository pins a toolchain in `rust-toolchain.toml`; `rustup` installs
   it automatically on the first build.
 - The development packages listed below
@@ -172,8 +175,9 @@ history and code scanning work with this file alone.
 
 ### Recording library
 
-Screen recording loads a separate media library, which `cargo build` does not produce. Build it
-once and place it in a `media` directory next to the executable:
+Screen recording loads a separate media library, which `cargo build` does not produce. On
+[macOS](#macos), the packaging script installs it in the app bundle. On Linux, build it once
+and place it in a `media` directory next to the executable:
 
 ```sh
 bash scripts/media/build-libraries.sh linux
@@ -205,6 +209,36 @@ cargo build --release --locked --target x86_64-pc-windows-msvc
 The optional media library for MKV and GIF export is cross-compiled on Linux with
 `bash scripts/media/build-libraries.sh windows`, which needs a MinGW toolchain. Place the result in
 a `media` folder next to `mark-shot.exe`.
+
+### macOS
+
+On macOS 15 or later, install the Xcode Command Line Tools, Rust, CMake, Python 3, pkg-config,
+NASM, `sha256sum` (Coreutils) and `uvx` (uv). Build the app and recording library from the
+repository root, then package them for the current architecture.
+
+```sh
+cargo build --release --locked
+bash scripts/media/build-libraries.sh macos
+bash scripts/packaging/build_macos.sh
+```
+
+1. Open the `.dmg` in `target/macos/` and drag **Mark Shot** to **Applications**. Launch the installed copy.
+2. For screenshots and video, allow **Mark Shot** in **System Settings → Privacy & Security →
+   Screen & System Audio Recording**, then quit and reopen it. For microphone or [mixed audio](recording.md#settings),
+   also allow **Microphone** access.
+3. If a replacement build keeps asking for access, remove the old Mark Shot entry in the recording
+   settings, add the installed copy again and relaunch it. Local builds use an ad hoc signature, so
+   a new build may need fresh permission.
+
+For a warning about an unidentified developer, follow [Apple’s guidance](https://support.apple.com/en-us/102445)
+only if you trust the source and have verified the download.
+
+To use the CLI, run the executable inside the bundle. For capture commands, macOS may ask for
+permission for the terminal app.
+
+```sh
+"/Applications/Mark Shot.app/Contents/MacOS/mark-shot" --settings
+```
 
 ## Runtime dependencies
 

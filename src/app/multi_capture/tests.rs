@@ -16,7 +16,7 @@ fn editor() -> EditorState {
     pixels.fill(Color::from_rgba8(30, 180, 90, 255));
     state.captures[0].pixmap = pixels.into();
     capture_start::initialize(&mut state, &Default::default());
-    let control = layout::controls(state.placements[0].size, false)
+    let control = layout::toolbar_controls(state.placements[0].size, &state.capture_start, 0)
         .into_iter()
         .find(|(kind, _)| *kind == Control::MultiRegion)
         .unwrap()
@@ -262,4 +262,12 @@ fn shortcut_restores_the_existing_single_region_on_exit() {
     let pixels = Pixmap::decode_png(&render_final(&mut state).unwrap().0).unwrap();
     assert_eq!((pixels.width(), pixels.height()), (96, 64));
     assert_eq!(pixels.pixel(35, 25).unwrap().alpha(), 255);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_multi_capture_shows_undo_in_both_languages() {
+    for cn in [false, true] {
+        assert!(super::bar::Bar::labels(cn).0.contains("⌘Z"));
+    }
 }

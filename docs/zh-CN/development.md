@@ -11,8 +11,9 @@ src/
   backend/             平台后端
     wayland/           截图协议、覆盖层、窗口、贴图、剪贴板、文字输入
     x11/               X11 截图、窗口、剪贴板、XIM
+    macos/             ScreenCaptureKit 截图、AppKit 窗口、剪贴板与文本输入
     windows/           Win32 截图、窗口、剪贴板
-    window_detection/  窗口几何信息来源：niri、Sway、KDE、X11、Windows
+    window_detection/  窗口几何信息来源：niri、Sway、KDE、X11、Windows、macOS
   editor/              编辑状态、撤销历史、损坏区域、缓存
   renderer/            标注、文字和像素合成，输出图像
   tools/               各标注工具的输入行为
@@ -87,12 +88,16 @@ cargo test --workspace --locked
 | --- | --- |
 | 启用 WebGPU 的文字识别（x86_64） | `cargo clippy --workspace --all-targets --no-default-features --features ocr-gpu --locked -- -D warnings` |
 | Windows | `cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc --locked -- -D warnings` |
+| macOS 窗口、剪贴板与录制 | `bash scripts/test-macos-native.sh` |
 | Python 验证工具 | `uv run --with pillow --with numpy python -m unittest discover -s scripts -p 'test_*.py'` |
 | 打包脚本 | `uv run --with pyyaml python -m unittest discover -s tests/packaging -v` |
 | 工作流 | `bash scripts/packaging/check_workflows.sh` |
 | 媒体库 | `MARK_SHOT_MEDIA_LIBRARY="$PWD/target/media-linux/libmarkshot-media.so" cargo test -p shot-media --locked -- --ignored` |
 
 部分测试标记为 `#[ignore]`，因为它们依赖外部资源，例如识别模型、网络服务或媒体库。
+
+`bash scripts/test-macos-native.sh` 编译并运行 AppKit 输入与绘制测试，使用独立剪贴板和合成音视频样本，
+无需采集桌面或麦克风。[构建 DMG](installation.md#macos) 时另由 `tests/macos/package.sh` 校验磁盘映像、应用签名和媒体库。
 
 ### 界面测试
 

@@ -1,6 +1,7 @@
 //! 【录制设置】【字段目录】注册原生设置窗口中的录制参数
 
 use super::{Entry, Kind, Page};
+use crate::config::recording::Recording;
 
 /// 【录制设置】【字段构造】无参数，返回共用设置控件所需的字段与双语文案
 pub(super) fn entries() -> Vec<Entry> {
@@ -30,7 +31,7 @@ pub(super) fn entries() -> Vec<Entry> {
         (
             "audio",
             ("音频来源", "Audio source"),
-            Kind::Choice(&["off", "system", "microphone"]),
+            Kind::Choice(Recording::AUDIO_SOURCES),
         ),
         ("cursor", ("录制鼠标指针", "Include cursor"), Kind::Toggle),
         (
@@ -72,6 +73,8 @@ pub(super) fn label(key: &str, value: &str, chinese: bool) -> Option<&'static st
         ("audio", "off") => ("不录制音频", "No audio"),
         ("audio", "system") => ("系统声音", "System audio"),
         ("audio", "microphone") => ("默认麦克风", "Default microphone"),
+        #[cfg(target_os = "macos")]
+        ("audio", "mixed") => ("系统声音 + 麦克风", "System audio + microphone"),
         _ => return None,
     };
     Some(if chinese { pair.0 } else { pair.1 })

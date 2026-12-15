@@ -133,6 +133,20 @@ pub fn parse_release(json: &str) -> Result<Release, String> {
 pub fn select_asset<'a>(release: &'a Release, env: &Environment) -> Option<&'a Asset> {
     let arch = env.arch.as_str();
     match env.kind {
+        InstallKind::MacOS => release.assets.iter().find(|asset| {
+            let name = asset.name.to_ascii_lowercase();
+            let target = name.split(['-', '.']).any(|part| {
+                part == arch
+                    || part == "universal"
+                    || part == "universal2"
+                    || (arch == "aarch64" && part == "arm64")
+            });
+            target
+                && (name.contains("macos") || name.contains("darwin"))
+                && [".dmg", ".pkg", ".zip", ".tar.gz"]
+                    .iter()
+                    .any(|suffix| name.ends_with(suffix))
+        }),
         InstallKind::WindowsInstaller => release.assets.iter().find(|asset| {
             asset.name.contains("windows")
                 && asset.name.contains(arch)

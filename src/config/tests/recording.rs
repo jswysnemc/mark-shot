@@ -7,6 +7,29 @@ use crate::config::{
     settings_store,
 };
 
+#[test]
+fn mixed_audio_is_only_accepted_on_macos() {
+    let entry = ENTRIES
+        .iter()
+        .find(|entry| entry.path() == "recording.audio")
+        .unwrap();
+    let mut config = Recording::default();
+    assert_eq!(config.audio, "off");
+    for value in ["off", "system", "microphone", "mixed", "invalid"] {
+        config.audio = value.into();
+        let valid = value != "invalid" && (value != "mixed" || cfg!(target_os = "macos"));
+        assert_eq!(config.validate().is_ok(), valid, "{value}");
+        assert_eq!(entry.validate(&value.into()).is_ok(), valid, "{value}");
+    }
+    if cfg!(target_os = "macos") {
+        assert_eq!(entry.option_label("mixed", true), "系统声音 + 麦克风");
+        assert_eq!(
+            entry.option_label("mixed", false),
+            "System audio + microphone"
+        );
+    }
+}
+
 /// 【录制配置测试】【旧配置兼容】旧配置缺少开关时保持后台录制行为，不影响已保存参数
 #[test]
 fn older_recording_options_keep_controls_hidden() {

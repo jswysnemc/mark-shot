@@ -75,6 +75,9 @@ impl Guard {
                     .is_some_and(|names| names.contains(&name))
             });
             if ready {
+                if cfg!(target_os = "macos") {
+                    return Ok(guard);
+                }
                 // 2. 【截图窗口】【动画退场】确认来自已 flush 的窗口，等待桌面收起动画结束，避免冻结残影
                 let since = settled.get_or_insert_with(Instant::now);
                 if since.elapsed() >= Duration::from_millis(350) {

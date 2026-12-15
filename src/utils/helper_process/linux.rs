@@ -6,6 +6,7 @@ use std::{
     process::{ChildStdin, ChildStdout, Command},
 };
 
+#[cfg(target_os = "linux")]
 const CLOSE_RANGE_CLOEXEC: u32 = 4;
 
 pub(crate) struct Pipes {
@@ -15,9 +16,14 @@ pub(crate) struct Pipes {
 
 /// 【辅助进程】【独立启动】启动 command 并交接标准流；返回辅助进程的管道，不保留长期等待线程
 pub(crate) fn spawn(mut command: Command) -> io::Result<Pipes> {
+    #[cfg(target_os = "macos")]
+    let inherited: Vec<i32> = std::fs::read_dir("/dev/fd")?
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
+        .filter(|fd| *fd > 2)
+        .collect();
     // 1. 【辅助进程】【会话隔离】fork 后仅调用异步信号安全的系统接口，不访问锁、日志或堆分配
     unsafe {
-        command.pre_exec(|| {
+        command.pre_exec(move || {
             if nix::libc::setsid() < 0 {
                 return Err(io::Error::last_os_error());
             }
@@ -28,6 +34,11 @@ pub(crate) fn spawn(mut command: Command) -> io::Result<Pipes> {
             if child > 0 {
                 nix::libc::_exit(0);
             }
+            #[cfg(target_os = "macos")]
+            for &fd in &inherited {
+                nix::libc::fcntl(fd, nix::libc::F_SETFD, nix::libc::FD_CLOEXEC);
+            }
+            #[cfg(target_os = "linux")]
             nix::libc::syscall(
                 nix::libc::SYS_close_range,
                 3u32,
@@ -52,8 +63,10 @@ pub(crate) fn spawn(mut command: Command) -> io::Result<Pipes> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    use std::io::{BufRead, BufReader};
     use std::{
-        io::{BufRead, BufReader, Read, Write},
+        io::{Read, Write},
         process::Stdio,
     };
 
@@ -83,6 +96,7 @@ mod tests {
     }
 
     /// 【辅助进程测试】【会话交接】验证长驻进程已脱离父进程和原会话，标准错误仍写入指定文件
+    #[cfg(target_os = "linux")]
     #[test]
     fn helper_is_not_a_session_leader_or_a_waitable_child() {
         let errors = tempfile::tempfile().unwrap();

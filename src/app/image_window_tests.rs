@@ -341,3 +341,24 @@ fn pin_viewport_fits_over_zoomed_pin_within_ninety_percent() {
     assert_eq!((rect.width(), rect.height()), (900.0, 450.0));
     assert_eq!((rect.left(), rect.top()), (80.0, 60.0));
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn backing_scale_change_preserves_the_logical_window_and_original_image() {
+    let mut state = crate::app::input::tests::editor();
+    let size = (800, 500);
+    state.file_canvas = FileCanvas::new(
+        tiny_skia::Pixmap::new(160, 100).unwrap(),
+        layout::viewport(size),
+    );
+    state.image_window.enabled = true;
+    for scale in [1, 2, 1] {
+        let native = (size.0 * scale, size.1 * scale);
+        resize(&mut state, size, Some(native), &mut 0);
+        assert_eq!(state.placements[0].scale, scale as f32);
+        assert_eq!(state.placements[0].rect().unwrap().width(), 800.0);
+        assert_eq!((state.canvas[0].width(), state.canvas[0].height()), native);
+        let original = &state.file_canvas.as_ref().unwrap().original;
+        assert_eq!((original.width(), original.height()), (160, 100));
+    }
+}

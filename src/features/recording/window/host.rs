@@ -82,6 +82,10 @@ impl Host {
         Ok(())
     }
 
+    pub(super) fn controller(&self) -> Option<&Controller> {
+        self.controller.as_ref()
+    }
+
     /// 【录制会话】【活动判断】无参数，返回设备或导出线程是否仍在工作
     pub(super) fn active(&self) -> bool {
         self.controller

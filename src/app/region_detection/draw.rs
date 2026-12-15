@@ -22,6 +22,7 @@ pub(super) fn apply(state: &mut EditorState, next: Option<Rect>) {
             state.damage_rects.push(DamageZone::Global(damage));
         }
     }
+    state.region_detection.scroll_steps = 0.0;
     state.region_detection.hovered = next;
 }
 

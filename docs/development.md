@@ -11,8 +11,9 @@ src/
   backend/             Platform backends
     wayland/           Capture protocols, overlay, windows, pins, clipboard, text input
     x11/               X11 capture, windows, clipboard, XIM
+    macos/             ScreenCaptureKit capture, AppKit windows, clipboard and text input
     windows/           Win32 capture, windows, clipboard
-    window_detection/  Window geometry sources: niri, Sway, KDE, X11, Windows
+    window_detection/  Window geometry sources: niri, Sway, KDE, X11, Windows, macOS
   editor/              Editing state, undo history, damage tracking, caches
   renderer/            Annotation, text and pixel compositing; output images
   tools/               Input behaviour of each annotation tool
@@ -94,6 +95,7 @@ Additional checks, depending on what was touched:
 | --- | --- |
 | OCR with WebGPU (x86_64) | `cargo clippy --workspace --all-targets --no-default-features --features ocr-gpu --locked -- -D warnings` |
 | Windows | `cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc --locked -- -D warnings` |
+| macOS windows, clipboard and recording | `bash scripts/test-macos-native.sh` |
 | Python verification tools | `uv run --with pillow --with numpy python -m unittest discover -s scripts -p 'test_*.py'` |
 | Packaging scripts | `uv run --with pyyaml python -m unittest discover -s tests/packaging -v` |
 | Workflows | `bash scripts/packaging/check_workflows.sh` |
@@ -101,6 +103,11 @@ Additional checks, depending on what was touched:
 
 Some tests are marked `#[ignore]` because they need external resources such as OCR models, a
 network service or the media library.
+
+On macOS, `bash scripts/test-macos-native.sh` compiles and runs AppKit input and rendering tests,
+uses a private pasteboard and feeds synthetic video and audio samples to the recording code.
+It does not capture your desktop or microphone. The [DMG build](installation.md#macos) runs
+`tests/macos/package.sh` separately to check the disk image, app signature and bundled library.
 
 ### Interface tests
 

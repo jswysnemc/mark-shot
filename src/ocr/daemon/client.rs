@@ -16,7 +16,6 @@ use std::time::{Duration, Instant};
 use nix::errno::Errno;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use nix::sys::signal::{Signal, kill};
-use nix::sys::socket::{getsockopt, sockopt};
 use nix::unistd::Pid;
 
 use super::protocol::{self, EngineState, Outgoing, PROTO, Reply, Status, Welcome};
@@ -230,9 +229,9 @@ impl DaemonBackend {
             .set_read_timeout(io)
             .and_then(|()| stream.set_write_timeout(io))
             .map_err(|e| Fail::Unreachable(e.to_string()))?;
-        let pid = getsockopt(&stream, sockopt::PeerCredentials)
+        let pid = crate::utils::platform::credentials(&stream)
             .ok()
-            .map(|cred| cred.pid());
+            .map(|(_, pid)| pid);
         protocol::write_request(&mut &stream, Outgoing::Hello(&self.config.build))
             .map_err(|e| Fail::Protocol(format!("hello: {e}")))?;
         match protocol::read_reply(&mut &stream) {
@@ -393,9 +392,9 @@ fn plain_session(paths: &Paths, io: Duration) -> Option<(UnixStream, Option<i32>
     let stream = UnixStream::connect(&paths.socket).ok()?;
     stream.set_read_timeout(Some(io)).ok()?;
     stream.set_write_timeout(Some(io)).ok()?;
-    let pid = getsockopt(&stream, sockopt::PeerCredentials)
+    let pid = crate::utils::platform::credentials(&stream)
         .ok()
-        .map(|cred| cred.pid());
+        .map(|(_, pid)| pid);
     protocol::write_request(&mut &stream, Outgoing::Hello(build_id())).ok()?;
     matches!(protocol::read_reply(&mut &stream), Ok(Reply::Welcome(_))).then_some((stream, pid))
 }

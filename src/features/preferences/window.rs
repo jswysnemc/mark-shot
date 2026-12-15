@@ -164,7 +164,18 @@ impl Preferences {
 
     /// 【设置窗口】【显示取值】按 index 返回当前实际设置文字，未覆盖字段解析默认工具、颜色和目录，无文件写入
     pub fn value(&self, index: usize) -> String {
-        ENTRIES[index].display(&self.values)
+        let entry = &ENTRIES[index];
+        #[cfg(target_os = "macos")]
+        if matches!(entry.kind, Kind::Shortcut) {
+            if entry.section == "keys" {
+                return super::shortcuts::text(&self.values, entry.key);
+            }
+            let value = entry.display(&self.values);
+            return crate::keys::parse(&value)
+                .map(crate::keys::physical_label)
+                .unwrap_or(value);
+        }
+        entry.display(&self.values)
     }
 
     /// 【设置窗口】【可见目录】无参数，返回当前分类或搜索匹配的设置编号，搜索同时支持中文、英文与配置键
@@ -483,7 +494,11 @@ impl Preferences {
                 }
             }
             Control::Clear(index) => {
-                let saved = if ENTRIES[index].section == "desktop" {
+                let saved = if cfg!(target_os = "macos")
+                    && ENTRIES[index].key == "active_window_shortcut"
+                {
+                    self.save(index, "".into())
+                } else if ENTRIES[index].section == "desktop" {
                     self.save_field("desktop", "shortcuts_enabled", false.into())
                 } else {
                     self.save(index, serde_json::json!([]))
@@ -535,7 +550,10 @@ impl Preferences {
                         super::menus::setting(self, index);
                     }
                     Kind::Text | Kind::Shortcut => {
-                        if ENTRIES[index].section == "desktop" && !cfg!(test) {
+                        let global = ENTRIES[index].section == "desktop"
+                            || (cfg!(target_os = "macos")
+                                && matches!(ENTRIES[index].kind, Kind::Shortcut));
+                        if global && !cfg!(test) && self.shortcut_pause.is_none() {
                             match crate::features::desktop::recording::Pause::acquire(&self.path) {
                                 Ok(pause) => self.shortcut_pause = Some(pause),
                                 Err(error) => {

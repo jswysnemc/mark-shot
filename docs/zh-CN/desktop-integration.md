@@ -34,9 +34,9 @@ bind = SHIFT, Print, exec, mark-shot --scroll
 
 ## 内置的全局快捷键与托盘图标
 
-Linux 上两项功能默认关闭；Windows 上默认开启托盘和 `PrintScreen` 快捷键，可以在设置窗口修改：
+Linux 和 macOS 上两项功能默认关闭；Windows 上默认开启托盘和 `PrintScreen` 快捷键，可以在设置窗口修改：
 
-- **设置 → 快捷键**用于启用全局截图快捷键。点击按键字段后按下组合键即可录入，默认值为 `PrintScreen`。
+- **设置 → 快捷键**用于启用全局截图快捷键。点击按键字段后按下组合键即可录入，Linux 和 Windows 默认使用 `PrintScreen`。
 - 编辑器里的**选择录屏区域**快捷键 `Ctrl+Shift+R` 同时作为全局入口：在其他应用中按下即可打开截图界面并直接进入录屏框选。可在**设置 → 快捷键**中修改或清空。
 - 编辑器里的**停止并保存录制**快捷键 `Ctrl+Shift+E` 也作为全局快捷键：录制期间在任何应用按下即可停止，无需打开截图界面。
 - **设置 → 外观与语言**用于启用托盘图标。托盘菜单提供截图、剪贴板贴图、屏幕录制、设置和退出。
@@ -53,6 +53,7 @@ screenshot_shortcut = "Ctrl+Shift+S"
 | Linux X11 | 直接注册，按键冲突时报告失败 | StatusNotifierItem |
 | Linux Wayland | XDG GlobalShortcuts 门户；桌面可能要求确认，并决定最终的组合键 | StatusNotifierItem |
 | Windows | 直接注册，按键冲突时报告失败 | 通知区域 |
+| macOS | 直接注册 | 菜单栏 |
 
 设置窗口会显示注册是否成功。补充说明：
 
@@ -60,6 +61,14 @@ screenshot_shortcut = "Ctrl+Shift+S"
   可以改用合成器按键绑定。
 - GNOME 默认没有托盘区域，需要安装支持 StatusNotifierItem 的扩展，例如 AppIndicator 支持扩展。
 - 桌面已占用 `PrintScreen` 时，请选择其他未被占用的组合键。
+
+### macOS
+
+在截图编辑器中按 `⌘,` 打开设置。菜单栏图标和全局快捷键可分别通过
+**外观与语言 → 显示菜单栏图标**和**快捷键 → 启用全局截图和录制快捷键**开启。
+
+全局快捷键使用 Control（`⌃`）。默认按 `⌃⇧4` 截图、`⌃⇧3` 截取活动窗口、`⌃⇧R` 选择录屏区域、
+`⌃⇧E` 停止并保存。在编辑器内，后两个操作对应 `⇧⌘R` 和 `⇧⌘E`。
 
 ## 后台服务
 
@@ -70,6 +79,7 @@ screenshot_shortcut = "Ctrl+Shift+S"
 该开关默认关闭，保存时立即更新当前用户的启动项；关闭后移除启动项。
 Windows 使用 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 中的 `MarkShot` 值；
 Linux 使用 `~/.config/autostart/io.github.jswysnemc.MarkShot.desktop`，设置了 `XDG_CONFIG_HOME` 时使用对应目录。
+macOS 使用 `~/Library/LaunchAgents/io.github.jswysnemc.MarkShot.plist` 注册登录启动项。
 启动项保留当前配置文件路径；AppImage 使用原始镜像文件。Flatpak 版本暂不支持此开关。
 
 也可以在会话启动时手动运行服务：

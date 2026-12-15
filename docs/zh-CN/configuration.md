@@ -6,7 +6,7 @@
 
 ## 设置窗口
 
-打开方式：运行 `mark-shot --settings`，在编辑器中按 `Ctrl+,`，或点击工具栏的设置按钮。
+打开方式：运行 `mark-shot --settings`，在编辑器中按 `Ctrl/⌘+,`，或点击工具栏的设置按钮。
 
 | 页面 | 内容 |
 | --- | --- |
@@ -22,7 +22,7 @@
 | 上传与集成 | 上传 |
 | 高级 | 日志、关于 |
 
-`Ctrl+F` 搜索全部设置项。按 `Enter` 或离开字段时保存，`Esc` 放弃本次编辑。
+`Ctrl/⌘+F` 搜索全部设置项。按 `Enter` 或离开字段时保存，`Esc` 放弃本次编辑。
 底栏显示修改的生效时机和配置文件路径。文件中的注释和未知字段会保留。
 
 从截图编辑器进入设置时，程序先关闭选区和截图窗口。工具、颜色及目录直接显示实际有效值。
@@ -34,6 +34,7 @@
 | --- | --- |
 | Linux | `~/.config/mark-shot/config.toml`（遵循 `XDG_CONFIG_HOME`） |
 | Windows | `%APPDATA%\mark-shot\config.toml` |
+| macOS | `~/Library/Application Support/mark-shot/config.toml` |
 
 `--config 文件` 仅对本次运行使用另一个文件。
 
@@ -229,3 +230,6 @@ max_file_size_mb = 1
 
 Linux 路径遵循 XDG 基础目录变量。在 Windows 上，配置、文字识别模型和推理库保存在
 `%APPDATA%\mark-shot\` 下。
+
+在 macOS 上，`~/Library/Application Support/mark-shot/` 还存放日志 `mark-shot.log`、
+文字识别模型（`models/`）和截图历史（`capture-history/`）。录制文件默认保存在 `~/Movies/Mark Shot/`。

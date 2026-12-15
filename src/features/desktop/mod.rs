@@ -5,6 +5,8 @@ mod actions;
 mod capture_worker;
 mod delayed_capture;
 mod hotkeys;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(target_os = "windows")]
 mod native_thread;
 pub mod recording;
@@ -16,13 +18,15 @@ mod tray;
 use crate::config::desktop::Desktop;
 use actions::Action;
 use notify::Watcher;
-use std::{fs::OpenOptions, path::Path};
+use std::path::Path;
 use tokio::sync::{mpsc, watch};
 
 pub const ARG: &str = "--background";
 
 enum Event {
     Reload,
+    #[cfg(target_os = "macos")]
+    RecordingChanged,
     RecordingPoll,
     UpdatePoll,
     UpdateChecked(Result<Option<crate::features::update::BackgroundOutcome>, String>),
@@ -76,12 +80,7 @@ pub fn ensure() -> crate::AppResult {
         return Ok(());
     }
     let root = status::directory(&crate::config::preferences::path()?)?;
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(root.join("service.lock"))?;
+    let lock = crate::utils::platform::open_regular(&root.join("service.lock"), true)?;
     match lock.try_lock() {
         Ok(()) => {
             drop(lock);
@@ -96,27 +95,29 @@ pub fn ensure() -> crate::AppResult {
 pub fn run() -> crate::AppResult {
     let path = std::path::absolute(crate::config::preferences::path()?)?;
     let root = status::directory(&path)?;
+    let lock = crate::utils::platform::open_regular(&root.join("service.lock"), true)?;
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(std::fs::TryLockError::WouldBlock) => return Ok(()),
+        Err(error) => return Err(error.into()),
+    }
     crate::features::autostart::reconcile(&path);
     if !crate::config::preferences::current().desktop.enabled() {
         // 1. 【桌面启动】【后台入口】明确启动后台时恢复托盘入口，快捷键开关仍采用保存值
         crate::config::preferences::write(&path, "desktop", "tray_enabled", true.into())?;
         crate::config::preferences::reload(&path)?;
     }
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(root.join("service.lock"))?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => return Ok(()),
-        Err(error) => return Err(error.into()),
-    }
+    #[cfg(target_os = "macos")]
+    return macos::run(&path, &root);
+    #[cfg(not(target_os = "macos"))]
+    drive(&path, &root)
+}
+
+fn drive(path: &Path, root: &Path) -> crate::AppResult {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
-        .block_on(serve(&path, &root))
+        .block_on(serve(path, root))
 }
 
 /// 【桌面集成】【默认快捷键】按动作名称返回动作表首项，未知动作返回空值
@@ -151,17 +152,26 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
     #[cfg(target_os = "windows")]
     let capture_worker = capture_worker::Worker::new()?;
     let changes = sender.clone();
-    let watched = path.to_path_buf();
-    let recording_path = root.join(recording::FILE);
+    let watched = status::config_location(path)?;
+    let watched_root = if cfg!(target_os = "macos") {
+        root.canonicalize()?
+    } else {
+        root.to_path_buf()
+    };
+    let recording_path = watched_root.join(recording::FILE);
+    #[cfg(target_os = "macos")]
+    let endpoint = watched_root.join(crate::features::recording::ENDPOINT_FILE);
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if event.is_ok_and(|event| {
-            (event.kind.is_modify() || event.kind.is_create() || event.kind.is_remove())
-                && event
-                    .paths
-                    .iter()
-                    .any(|path| path == &watched || path == &recording_path)
-        }) {
+        let Ok(event) = event else { return };
+        if !(event.kind.is_modify() || event.kind.is_create() || event.kind.is_remove()) {
+            return;
+        }
+        if event.paths.contains(&watched) || event.paths.contains(&recording_path) {
             let _ = changes.send(Event::Reload);
+        }
+        #[cfg(target_os = "macos")]
+        if event.paths.contains(&endpoint) {
+            let _ = changes.send(Event::RecordingChanged);
         }
     })?;
     watcher.watch(parent, notify::RecursiveMode::NonRecursive)?;
@@ -177,6 +187,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
     let mut generations = [0, 0];
     let mut status = status::Status::default();
     let mut delayed = delayed_capture::Schedule::default();
+    let mut poll_recording = true;
     let mut recording_query = crate::features::recording::status_query::Query::default();
     let (menu_state, _) = watch::channel(tray::menu::State {
         language: crate::ui::language::Language::current(),
@@ -192,7 +203,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
             _ = delayed.wait() => Event::DelayDue,
             _ = tokio::time::sleep(std::time::Duration::from_secs(1)), if shortcut_input => Event::Reload,
             _ = tokio::time::sleep(recording_query.timeout()),
-                if current.as_ref().is_some_and(|desktop| desktop.tray_enabled) => Event::RecordingPoll,
+                if poll_recording && current.as_ref().is_some_and(|desktop| desktop.tray_enabled) => Event::RecordingPoll,
             _ = tokio::time::sleep_until(next_update_poll),
                 if update_config.check_enabled && !update_in_flight => Event::UpdatePoll,
         };
@@ -243,8 +254,15 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     }
                 }
             }
+            #[cfg(target_os = "macos")]
+            Event::RecordingChanged => {
+                recording_query = Default::default();
+                poll_recording = true;
+            }
             Event::RecordingPoll => {
                 if let Some(result) = recording_query.poll() {
+                    poll_recording = !cfg!(target_os = "macos")
+                        || result.as_ref().is_ok_and(|status| status.window_open);
                     let next = match result {
                         Ok(status) => tray::recording::State::from_status(&status),
                         Err(error) => {
@@ -355,7 +373,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     };
                     let bindings = hotkeys::Bindings {
                         capture: next.screenshot_shortcut.clone(),
-                        #[cfg(target_os = "linux")]
+                        #[cfg(any(target_os = "linux", target_os = "macos"))]
                         active_window: next.active_window_shortcut.clone(),
                         record: record_shortcut.clone(),
                         stop: stop_shortcut.clone(),
@@ -417,7 +435,7 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                     action,
                     Action::Capture | Action::Fullscreen | Action::RecordSelect
                 );
-                #[cfg(target_os = "linux")]
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
                 let immediate_capture = immediate_capture || action == Action::CaptureWindow;
                 if immediate_capture {
                     delayed.cancel();

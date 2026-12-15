@@ -1,10 +1,12 @@
 //! 【单实例】【非阻塞服务】有限连接同时参与异步启动等待和原生窗口等待
 
 use super::{peer::Peer, request::Request, session_path::SessionPath};
+#[cfg(target_os = "linux")]
 use rustix::event::{PollFd, PollFlags};
+#[cfg(target_os = "linux")]
+use std::os::fd::{AsFd, OwnedFd};
 use std::{
     fs,
-    os::fd::{AsFd, OwnedFd},
     os::unix::{fs::PermissionsExt, net::UnixListener},
     task::{Context, Poll},
     time::Instant,
@@ -100,6 +102,7 @@ impl Server {
     }
 
     /// 【单实例】【事件源句柄】无参数，返回当前描述符的独立副本和读写方向；副本在注销前保持内核连接有效
+    #[cfg(target_os = "linux")]
     pub fn duplicate_fds(&self) -> std::io::Result<Vec<(OwnedFd, bool)>> {
         let mut descriptors = Vec::with_capacity(self.peers.len() + 1);
         if let Some(listener) = &self.listener {
@@ -112,6 +115,7 @@ impl Server {
     }
 
     /// 【单实例】【原生描述符】按 fds 追加本服务当前读写兴趣，无返回值，调用方必须在等待结束后释放借用
+    #[cfg(target_os = "linux")]
     pub fn poll_fds<'a>(&'a self, fds: &mut Vec<PollFd<'a>>) {
         if let Some(listener) = &self.listener {
             fds.push(PollFd::new(listener.get_ref(), PollFlags::IN));

@@ -14,11 +14,12 @@ const HINT_TWO_COLUMNS: f32 = 280.0;
 
 /// 【截图录制】【当前栏边界】按 size、start 和 monitor 返回起始栏或避开编辑工具栏的录制栏
 pub(crate) fn toolbar(size: (i32, i32), start: &State, monitor: usize) -> Rect {
+    let initial = start.initial_top(monitor);
     if start.visible {
-        return top(size, start.active());
+        return top(size, start.active(), initial);
     }
     let width = 360.0_f32.min((size.0 as f32 - 16.0).max(1.0));
-    let top = start.bar_tops.get(monitor).copied().unwrap_or(12.0);
+    let top = start.bar_tops.get(monitor).copied().unwrap_or(initial);
     rect((size.0 as f32 - width) / 2.0, top, width, 38.0)
 }
 
@@ -28,13 +29,13 @@ pub(crate) fn toolbar_controls(
     start: &State,
     monitor: usize,
 ) -> Vec<(Control, Rect)> {
-    if start.visible {
-        return controls(size, start.active());
-    }
     if !start.shows_bar() {
         return Vec::new();
     }
     let top = toolbar(size, start, monitor);
+    if start.visible {
+        return controls(top, start.active());
+    }
     let scale = ((top.width() - 16.0) / 240.0).min(1.0);
     let stop = 104.0 * scale;
     let pause = 68.0 * scale;
@@ -53,11 +54,13 @@ pub(crate) fn toolbar_controls(
 
 /// 【截图录制】【当前状态范围】按 size、start 和 monitor 返回状态区域，起始阶段保留截图入口之间的布局
 pub(crate) fn toolbar_status(size: (i32, i32), start: &State, monitor: usize) -> Rect {
-    if start.visible {
-        return status(size);
-    }
     let top = toolbar(size, start, monitor);
     let items = toolbar_controls(size, start, monitor);
+    if start.visible {
+        let left = items[1].1.right() + 12.0;
+        let right = items[2].1.left() - 8.0;
+        return rect(left, top.top(), right - left, top.height());
+    }
     let right = items
         .first()
         .map_or(top.right(), |(_, bounds)| bounds.left() - 8.0);
@@ -78,9 +81,6 @@ pub(crate) fn toolbar_hit(
 ) -> Option<Control> {
     if !start.shows_bar() {
         return None;
-    }
-    if start.visible {
-        return hit(size, start.active(), point);
     }
     let contains = |bounds| crate::ui::selection_size::state::contains(bounds, point);
     toolbar_controls(size, start, monitor)
@@ -104,15 +104,14 @@ pub(crate) fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
 }
 
 /// 【截图起始】【上方入口】按 size 和 active 返回顶部居中单行栏，录制活动时加宽以容纳状态与控制
-pub(crate) fn top(size: (i32, i32), active: bool) -> Rect {
+pub(crate) fn top(size: (i32, i32), active: bool, y: f32) -> Rect {
     let wanted: f32 = if active { 484.0 } else { 382.0 };
     let width = wanted.min((size.0 as f32 - 16.0).max(1.0));
-    rect((size.0 as f32 - width) / 2.0, 12.0, width, 38.0)
+    rect((size.0 as f32 - width) / 2.0, y, width, 38.0)
 }
 
 /// 【截图起始】【消息条】按 size 返回紧贴入口下方的录制提示条，仅在没有活动录制时使用
-pub(crate) fn message(size: (i32, i32)) -> Rect {
-    let top = top(size, false);
+pub(crate) fn message(top: Rect) -> Rect {
     rect(top.left(), top.bottom() + 4.0, top.width(), 30.0)
 }
 
@@ -185,8 +184,7 @@ pub(super) fn hint_cell(grid: &Grid, column: usize, row: usize) -> Rect {
 }
 
 /// 【截图起始】【入口按钮】按 size 和 active 返回按钮边界，录制活动时以暂停和停止替换录制入口
-pub(crate) fn controls(size: (i32, i32), active: bool) -> Vec<(Control, Rect)> {
-    let top = top(size, active);
+fn controls(top: Rect, active: bool) -> Vec<(Control, Rect)> {
     if !active {
         let width = (top.width() - 16.0) / 5.0;
         return [
@@ -228,23 +226,4 @@ pub(crate) fn controls(size: (i32, i32), active: bool) -> Vec<(Control, Rect)> {
         ),
         (Control::Stop, rect(stop_left, y, stop, 30.0)),
     ]
-}
-
-/// 【截图起始】【状态区域】按 size 返回录制活动时栏内状态文字的范围，位于截图入口与控制按钮之间
-pub(crate) fn status(size: (i32, i32)) -> Rect {
-    let items = controls(size, true);
-    let left = items[1].1.right() + 12.0;
-    let right = items[2].1.left() - 8.0;
-    let top = top(size, true);
-    rect(left, top.top(), right - left, top.height())
-}
-
-/// 【截图起始】【控件命中】按 size、active 和 point 返回顶部按钮或栏内空白；提示面板与消息条不拦截输入
-pub(crate) fn hit(size: (i32, i32), active: bool, point: (f64, f64)) -> Option<Control> {
-    let contains = |bounds| crate::ui::selection_size::state::contains(bounds, point);
-    controls(size, active)
-        .into_iter()
-        .find(|(_, area)| contains(*area))
-        .map(|(control, _)| control)
-        .or_else(|| contains(top(size, active)).then_some(Control::Background))
 }

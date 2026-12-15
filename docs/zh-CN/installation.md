@@ -100,11 +100,14 @@ Mark Shot 会定期检查 GitHub Releases 最新稳定版（默认每 24 小时�
 发布文件名用 `.` 替换 `~`，以符合 GitHub 资产命名规则。
 文件名规范化不改变安装包内容或包内版本。
 
+macOS 需手动升级。若有匹配的安装包，更新检查会提示前往发布页下载。自行构建时请[重新生成 DMG](#macos)。
+退出 Mark Shot 后，替换“应用程序”中的旧版本。
+
 ## 环境要求
 
 以下环境要求和命令适用于从源码构建。
 
-- x86_64 或 aarch64 的 Linux，或 x86_64 的 Windows
+- x86_64 或 aarch64 的 Linux、x86_64 的 Windows，或 macOS 15 及以上版本
 - Rust 1.95 或更新版本。仓库在 `rust-toolchain.toml` 中固定了工具链，`rustup` 会在首次构建时自动安装。
 - 下文列出的开发库
 
@@ -161,8 +164,8 @@ cargo build --release --locked
 
 ### 录制媒体库
 
-屏幕录制需要加载独立的媒体库，`cargo build` 不会生成它。构建一次后，把结果放到可执行文件旁的
-`media` 目录：
+屏幕录制需要加载独立的媒体库，`cargo build` 不会生成它。
+[macOS](#macos) 的打包脚本会将媒体库放入应用。在 Linux 上，构建一次后把结果放到可执行文件旁的 `media` 目录：
 
 ```sh
 bash scripts/media/build-libraries.sh linux
@@ -193,6 +196,31 @@ cargo build --release --locked --target x86_64-pc-windows-msvc
 MKV 与 GIF 导出使用的媒体库是可选组件，需要在 Linux 上用
 `bash scripts/media/build-libraries.sh windows` 交叉编译，该命令依赖 MinGW 工具链。
 把构建结果放到 `mark-shot.exe` 旁的 `media` 文件夹。
+
+### macOS
+
+在 macOS 15 及以上版本安装 Xcode 命令行工具、Rust、CMake、Python 3、pkg-config、NASM、
+`sha256sum`（Coreutils）和 `uvx`（uv）。在仓库根目录构建应用和录制媒体库，再按本机架构打包。
+
+```sh
+cargo build --release --locked
+bash scripts/media/build-libraries.sh macos
+bash scripts/packaging/build_macos.sh
+```
+
+1. 打开 `target/macos/` 下的 `.dmg`，将 **Mark Shot** 拖到“应用程序”，从那里启动。
+2. 截图和录屏都需要在**系统设置 → 隐私与安全性 → 录屏与系统录音**中允许 **Mark Shot**，然后退出并重新打开。
+   使用麦克风或[混录](recording.md#设置)时，还需在**麦克风**中授权。
+3. 本地构建使用临时签名（ad hoc），更换版本后可能需要重新授权。若开关已打开仍反复弹窗，
+   请从录屏权限列表中移除旧的 Mark Shot 条目，重新添加“应用程序”中的副本，再重启应用。
+
+如果系统提示无法验证开发者，请先确认来源可信且下载文件完整，再按 [Apple 的说明](https://support.apple.com/zh-cn/102445)操作。
+
+在终端中可直接调用应用内的可执行文件。通过命令行截图时，系统可能会要求为终端授权。
+
+```sh
+"/Applications/Mark Shot.app/Contents/MacOS/mark-shot" --settings
+```
 
 ## 运行依赖
 

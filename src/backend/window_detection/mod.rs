@@ -75,3 +75,8 @@ pub async fn snapshot(connection: &Connection) -> Vec<Window> {
 pub async fn snapshot(_connection: &Connection) -> Vec<Window> {
     windows::snapshot()
 }
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::snapshot;

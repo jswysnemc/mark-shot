@@ -70,6 +70,12 @@ pub(super) async fn start_capture(
     editor_state.history_pin = pin;
     editor_state.file_canvas = file;
     editor_state.selection.zone = selection;
+    #[cfg(target_os = "macos")]
+    {
+        let outputs = overlay.discovered_outputs();
+        editor_state.capture_start.safe_tops =
+            targets.iter().map(|&i| outputs[i].info.safe_top).collect();
+    }
     editor_state.enable_region_rendering();
     editor_state.region_rendering.native_scene = native_scene;
     prof.mark("editor_state built");
@@ -174,7 +180,7 @@ async fn live(
     let screenshots = screenshots?;
     prof.mark("capture");
     // 3. 【截图】【布局对齐】门户授权窗口期间若热插拔布局刚完成稳定，同步最新输出位置与尺寸后再建表面
-    overlay.sync_outputs()?;
+    overlay.sync_outputs(&outputs)?;
     let latest = overlay.discovered_outputs();
     for (target, output) in targets.iter_mut().zip(&mut outputs) {
         if let Some((index, updated)) = latest.iter().enumerate().find(|(_, item)| {

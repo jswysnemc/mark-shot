@@ -28,7 +28,11 @@ pub(super) enum Task {
     Delete(String),
     Clear,
     Prune(usize),
-    SaveAs(String),
+    SaveAs {
+        name: String,
+        #[cfg(target_os = "macos")]
+        path: PathBuf,
+    },
     Settings(Update),
 }
 
@@ -49,7 +53,7 @@ impl Task {
             Self::Delete(_) => "Delete",
             Self::Clear => "Clear",
             Self::Prune(_) => "Prune",
-            Self::SaveAs(_) => "Save",
+            Self::SaveAs { .. } => "Save",
             Self::Settings(_) => "Settings",
         }
     }
@@ -240,7 +244,11 @@ fn execute(store: &Store, task: Task, cancelled: &AtomicBool) -> Response {
             };
         }
         Task::Settings(update) => return Response::Updated(crate::config::history::update(update)),
-        Task::SaveAs(name) => {
+        Task::SaveAs {
+            name,
+            #[cfg(target_os = "macos")]
+            path,
+        } => {
             let (png, _) = match store.read(&name) {
                 Ok(data) => data,
                 Err(error) => {
@@ -250,8 +258,15 @@ fn execute(store: &Store, task: Task, cancelled: &AtomicBool) -> Response {
                     };
                 }
             };
-            let initial_path = crate::features::save_as::initial_history_path(&name);
-            match crate::features::save_as::save_bytes(&png, &initial_path) {
+            #[cfg(not(target_os = "macos"))]
+            let result = {
+                let initial_path = crate::features::save_as::initial_history_path(&name);
+                crate::features::save_as::save_bytes(&png, &initial_path)
+            };
+            #[cfg(target_os = "macos")]
+            let result = crate::features::save_as::writer::write_png(&png, &path)
+                .map(|_| Outcome::Saved(path));
+            match result {
                 Ok(Outcome::Saved(saved)) => {
                     crate::features::save_as::remember_dir(&saved, None);
                     Ok(())

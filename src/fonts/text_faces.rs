@@ -18,25 +18,36 @@ fn matched(pattern: String) -> Option<(String, String)> {
     cache
         .entry(pattern.clone())
         .or_insert_with(|| {
-            #[cfg(target_os = "windows")]
+            #[cfg(target_os = "macos")]
+            if std::env::var_os("FONTCONFIG_FILE").is_some_and(|file| !file.is_empty())
+                && let Some(face) = fc_match(&pattern)
+            {
+                return Some(face);
+            }
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
             {
                 super::fontconfig::matched(&pattern)
             }
             #[cfg(target_os = "linux")]
             {
-                let output = std::process::Command::new("fc-match")
-                    .args(["-f", "%{file}\n%{family[0]}", &pattern])
-                    .output()
-                    .ok()?;
-                if !output.status.success() {
-                    return None;
-                }
-                let text = std::str::from_utf8(&output.stdout).ok()?;
-                let mut lines = text.lines();
-                Some((lines.next()?.to_owned(), lines.next()?.to_owned()))
+                fc_match(&pattern)
             }
         })
         .clone()
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn fc_match(pattern: &str) -> Option<(String, String)> {
+    let output = std::process::Command::new("fc-match")
+        .args(["-f", "%{file}\n%{family[0]}", pattern])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = std::str::from_utf8(&output.stdout).ok()?;
+    let mut lines = text.lines();
+    Some((lines.next()?.to_owned(), lines.next()?.to_owned()))
 }
 
 /// 【文字字体】【样式匹配】按 family、bold、italic 查询并加载字体，返回可用于排版的实际家族；失败时采用已加载回退
