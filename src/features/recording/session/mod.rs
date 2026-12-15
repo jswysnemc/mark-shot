@@ -169,10 +169,12 @@ pub(super) fn run(
             let opened = match Encoder::open(&media, path, &settings) {
                 Ok(opened) => opened,
                 Err(error) if frame.device().is_some() => {
+                    if !source.prefer_cpu() {
+                        return Err(error);
+                    }
                     log::error!(
                         "【录制会话】【显存回退】显存编码器初始化失败，改用 CPU 帧路径: {error}"
                     );
-                    source.prefer_cpu();
                     pending = false;
                     continue;
                 }

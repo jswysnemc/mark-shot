@@ -2,6 +2,7 @@
 
 mod dispatch;
 mod dmabuf;
+mod io;
 mod protocol;
 
 use super::{Frame, Source, Step};
@@ -143,26 +144,33 @@ impl Capture {
     /// 【Wayland录制】【事件等待】按 timeout 分派协议，返回后不超过单次等待预算
     fn dispatch(&mut self, timeout: Duration) -> Result<(), String> {
         use rustix::event::{PollFd, PollFlags, poll};
-        self.queue
-            .dispatch_pending(&mut self.state)
-            .map_err(|e| e.to_string())?;
-        self.connection.flush().map_err(|e| e.to_string())?;
+        io::pending(self.queue.dispatch_pending(&mut self.state))?;
+        let sent = io::progress(self.connection.flush())?;
         let Some(guard) = self.queue.prepare_read() else {
             return Ok(());
         };
         let fd = guard.connection_fd();
-        let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+        let mut interest = PollFlags::IN;
+        if !sent {
+            interest |= PollFlags::OUT;
+        }
+        let mut fds = [PollFd::new(&fd, interest)];
         let timeout = rustix::time::Timespec::try_from(timeout).map_err(|e| e.to_string())?;
-        poll(&mut fds, Some(&timeout)).map_err(|e| e.to_string())?;
-        if fds[0].revents().contains(PollFlags::IN) {
-            guard.read().map_err(|e| e.to_string())?;
+        match poll(&mut fds, Some(&timeout)) {
+            Ok(_) => {}
+            Err(rustix::io::Errno::INTR) => return Ok(()),
+            Err(error) => return Err(error.to_string()),
+        }
+        let ready = fds[0].revents();
+        if ready.intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERR) {
+            io::progress(guard.read())?;
         } else {
             drop(guard);
         }
-        self.queue
-            .dispatch_pending(&mut self.state)
-            .map_err(|e| e.to_string())?;
-        Ok(())
+        if ready.contains(PollFlags::OUT) {
+            io::progress(self.connection.flush())?;
+        }
+        io::pending(self.queue.dispatch_pending(&mut self.state))
     }
 
     /// 【Wayland录制】【共享分配】无参数，约束确定后建立或复用共享缓冲，尺寸变化明确拒绝
@@ -349,7 +357,7 @@ impl Source for Capture {
                 self.output_size,
                 &self.queue.handle(),
             );
-            self.connection.flush().map_err(|e| e.to_string())?;
+            io::progress(self.connection.flush())?;
         }
         if !self.state.ready {
             return Ok(Step::Wait);
@@ -398,7 +406,7 @@ impl Source for Capture {
         self.protocol.complete();
         self.active = false;
         self.deadline = None;
-        self.connection.flush().map_err(|e| e.to_string())
+        io::progress(self.connection.flush()).map(|_| ())
     }
     /// 【Wayland录制】【能力名称】无参数，返回实际绑定协议及内存类型
     fn name(&self) -> &'static str {
