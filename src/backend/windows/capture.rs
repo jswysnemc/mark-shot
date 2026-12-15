@@ -57,31 +57,32 @@ impl CaptureMethod for Method {
         ))
     }
 
-    /// 【Windows截图】【活动窗口】无参数，捕获前台窗口可见物理范围，返回原始像素或明确系统错误
+    /// 【Windows截图】【活动窗口】无参数，优先捕获窗口自身合成内容，失败时回退可见物理范围，返回原始像素或明确系统错误
     async fn capture_active_window(&self) -> crate::AppResult<Capture> {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect};
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
         let hwnd = unsafe { GetForegroundWindow() };
-        let mut rect = unsafe { std::mem::zeroed() };
-        if hwnd.is_null() || unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
-            return Err(std::io::Error::last_os_error().into());
+        if hwnd.is_null() {
+            return Err("Windows has no visible foreground window".into());
         }
-        let bounds = native::Bounds {
-            left: rect.left,
-            top: rect.top,
-            width: (rect.right - rect.left).max(1) as u32,
-            height: (rect.bottom - rect.top).max(1) as u32,
-        };
-        let mut pixels = native::capture(bounds, self.include_cursor)?;
+        let (mut pixels, width, height) =
+            native::capture_window(hwnd as isize, self.include_cursor)?;
         crate::utils::to_rgba(&mut pixels, true, false);
+        // 2. 【Windows截图】【窗口比例】按目标窗口所在显示器DPI标记比例，标注与界面按逻辑单位换算
+        let dpi = unsafe { windows_sys::Win32::UI::HiDpi::GetDpiForWindow(hwnd) };
+        let scale = if dpi == 0 {
+            1.0
+        } else {
+            (dpi as f32 / 96.0).clamp(0.25, 8.0)
+        };
         let pixmap = tiny_skia::Pixmap::from_vec(
             pixels,
-            tiny_skia::IntSize::from_wh(bounds.width, bounds.height)
+            tiny_skia::IntSize::from_wh(width, height)
                 .ok_or("invalid window capture dimensions")?,
         )
         .ok_or("invalid window capture frame")?;
         Ok(Capture {
             pixmap: crate::types::frozen_pixmap::FrozenPixmap::cached(pixmap),
-            scale: 1.0,
+            scale,
         })
     }
 }

@@ -14,8 +14,8 @@ top are separate capabilities, so one can work where another does not.
 | KDE Plasma (Wayland) | KWin ScreenShot2, then the protocols above | layer-shell or xdg-shell | data-control, Xwayland as a fallback |
 | GNOME (Wayland) | ScreenCast portal with PipeWire | xdg-shell | Xwayland selection bridge |
 | X11 | XGetImage, RandR, XFixes for the pointer | Native X11 window | CLIPBOARD and PRIMARY |
-| Windows | GDI | Native window | System clipboard: PNG, DIBV5, Unicode text |
 | macOS 15 or later | ScreenCaptureKit | AppKit | System pasteboard |
+| Windows | Windows Graphics Capture, GDI as a fallback | Native window | System clipboard: PNG, DIBV5, Unicode text |
 
 On Linux the session type decides the protocol. A Wayland session uses Wayland even when
 `DISPLAY` is set, because Xwayland cannot see the Wayland desktop. `MARK_SHOT_BACKEND` and
@@ -107,6 +107,12 @@ desktop-specific source.
   preview is attached (only for image files). Toast image files are cached under the user cache
   directory. Clicking a saved-screenshot toast opens the image in the editor; the click handler is
   re-registered from the current executable path on every toast so a moved executable recovers.
+- Screenshot capture uses Windows Graphics Capture with a D3D11 readback, so the image matches the
+  DWM-composited desktop. Systems that cannot suppress the capture border, or that fail to deliver a
+  frame, automatically fall back to GDI; set `MARK_SHOT_CAPTURE=gdi` to force the fallback.
+- Active-window capture (`-w` and the active-window shortcut) reads the window's own composited
+  surface, so covered content is still captured; when that is unavailable it falls back to the
+  visible DWM frame bounds.
 - Window snapping uses the window list, DWM frame bounds and UI Automation.
 - Control selection uses cached UI Automation paths, with a separate worker for slow-provider
   refinement. `Tab` selects the whole window; the wheel selects enclosing or nested controls.

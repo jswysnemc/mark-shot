@@ -205,7 +205,7 @@ max_file_size_mb = 1
 | --- | --- |
 | `MARK_SHOT_LANG` | 界面语言，优先于 `[ui].language` |
 | `MARK_SHOT_BACKEND` | `auto`、`wayland` 或 `x11`，在 Linux 上强制指定显示协议 |
-| `MARK_SHOT_CAPTURE` | `kde`、`image-copy`、`screencopy` 或 `portal`，强制指定 Wayland 截图方式 |
+| `MARK_SHOT_CAPTURE` | `kde`、`image-copy`、`screencopy` 或 `portal`，强制指定 Wayland 截图方式；Windows 上设为 `gdi` 可跳过 Windows Graphics Capture |
 | `MARK_SHOT_LOG` | 日志级别：`error`、`warn`、`info`、`debug` 或 `trace` |
 | `MARK_SHOT_CONFIG_DIR` | 指定一个目录，使用其中 Qt 格式的 `config.json` |
 | `MARK_SHOT_OCR_MIRROR` | 文字识别模型下载的 HTTP/HTTPS GitHub 镜像前缀，优先于 `[ocr].download_mirror`；推理库使用官方 PyPI 资源 |
