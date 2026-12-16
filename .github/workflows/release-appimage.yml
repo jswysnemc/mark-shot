@@ -24,8 +24,6 @@ permissions:
 concurrency:
   group: release-appimage-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
   cancel-in-progress: false
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
   context:
     if: github.event_name != 'release' || (startsWith(github.event.release.tag_name, 'v') || startsWith(github.event.release.tag_name, 'native-v'))
@@ -66,7 +64,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libxcb1 libpipewire-0.3-0t64 libpulse0 libva2 libdrm2 libgbm1 libssl3t64 python3
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: native-appimage-debian12-x86_64
           path: artifacts

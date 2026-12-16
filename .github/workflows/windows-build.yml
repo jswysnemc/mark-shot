@@ -30,7 +30,6 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_DEV_DEBUG: '0'
   CARGO_PROFILE_TEST_DEBUG: '0'
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   VSLANG: '1033'
 
 jobs:
@@ -38,21 +37,21 @@ jobs:
     name: Windows in-process media library
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.checkout_ref || github.sha }}
       - name: Install cross compiler
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm make pkg-config
       - name: Build minimal media library with sources
         run: bash scripts/media/build-libraries.sh windows > /tmp/recording-build.log 2>&1 || { tail -100 /tmp/recording-build.log; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-media
           path: target/media-windows/
           if-no-files-found: error
       - name: Build independent validation tools
         run: bash scripts/media/build-validation-tools.sh > /tmp/media-validation-build.log 2>&1 || { tail -100 /tmp/media-validation-build.log; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-media-validation
           path: target/media-validation-windows/
@@ -67,7 +66,7 @@ jobs:
         shell: pwsh
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.checkout_ref || github.sha }}
 
@@ -75,7 +74,8 @@ jobs:
         run: '"NATIVE_SOURCE_SHA=$((& git rev-parse HEAD).Trim())" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8'
 
       - name: Configure MSVC x64 tools
-        uses: ilammy/msvc-dev-cmd@v1
+        # 【原生构建】【Windows 工具链】固定 setup-msvc-dev v4.1.1
+        uses: TheMrMilchmann/setup-msvc-dev@b01428496a7be6ea8716337c299ffccc9fadc0c8
         with:
           arch: x64
 
@@ -109,13 +109,13 @@ jobs:
         run: ./scripts/windows-setup-uninstaller-test.ps1
 
       - name: Download media library
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: windows-media
           path: target/media-windows
 
       - name: Download independent validation tools
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: windows-media-validation
           path: target/media-validation-windows
@@ -173,7 +173,7 @@ jobs:
         run: ./scripts/windows-setup.ps1 -SourceSha $env:NATIVE_SOURCE_SHA -Version $env:PACKAGE_VERSION -Sign:($env:SIGN_PACKAGE -eq 'true')
 
       - name: Upload Windows build (not a release)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mark-shot-native-windows-x86_64-msvc
           path: |
@@ -185,7 +185,7 @@ jobs:
 
       - name: Upload verification evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-build-evidence
           path: target/windows-evidence/

@@ -19,9 +19,6 @@ concurrency:
   group: native-release-${{ inputs.tag }}
   cancel-in-progress: false
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
 jobs:
   publish:
     runs-on: ubuntu-24.04
@@ -34,7 +31,7 @@ jobs:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -47,7 +44,7 @@ jobs:
           NATIVE_TAG: ${{ inputs.tag }}
           VERIFIED_RUN_ID: ${{ inputs.run_id }}
         run: python3 scripts/packaging/release_build.py --tag "$NATIVE_TAG" --run-id "$VERIFIED_RUN_ID"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
@@ -71,7 +68,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.publish.outputs.source_sha }}
           fetch-depth: 0
@@ -84,7 +81,7 @@ jobs:
       - name: Generate canonical source SRCINFO
         run: |
           docker run --rm -v "$PWD/target/aur-work:/pkg" -w /pkg archlinux:base-devel bash -lc 'pacman -Syu --noconfirm --needed sudo >/dev/null; useradd -m builder; chown -R builder:builder /pkg; su builder -c "cd /pkg && makepkg --printsrcinfo > .SRCINFO"'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}

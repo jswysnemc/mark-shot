@@ -19,7 +19,6 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_DEV_DEBUG: '0'
   CARGO_PROFILE_TEST_DEBUG: '0'
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   linux:
@@ -41,7 +40,7 @@ jobs:
       LC_ALL: en_US.UTF-8
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.checkout_ref || github.sha }}
 
@@ -74,7 +73,7 @@ jobs:
         run: echo "UV_PYTHON_INSTALL_DIR=$RUNNER_TEMP/native-python" >> "$GITHUB_ENV"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           cache-dependency-glob: .github/workflows/native-build.yml
 
@@ -156,7 +155,7 @@ jobs:
           sha256sum mark-shot-native-linux-${{ matrix.arch }}.tar.gz > mark-shot-native-linux-${{ matrix.arch }}.tar.gz.sha256
 
       - name: Upload native build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mark-shot-native-linux-${{ matrix.arch }}
           path: |

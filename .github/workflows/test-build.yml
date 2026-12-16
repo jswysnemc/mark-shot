@@ -18,7 +18,6 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_DEV_DEBUG: '0'
   CARGO_PROFILE_TEST_DEBUG: '0'
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   windows:
@@ -30,10 +29,11 @@ jobs:
         shell: pwsh
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configure MSVC x64 tools
-        uses: ilammy/msvc-dev-cmd@v1
+        # 【原生构建】【Windows 工具链】固定 setup-msvc-dev v4.1.1
+        uses: TheMrMilchmann/setup-msvc-dev@b01428496a7be6ea8716337c299ffccc9fadc0c8
         with:
           arch: x64
 
@@ -71,7 +71,7 @@ jobs:
             Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
 
       - name: Upload Windows test package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mark-shot-test-windows-x86_64
           path: |
@@ -85,7 +85,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install native dependencies
         run: |
@@ -124,7 +124,7 @@ jobs:
           sha256sum target/mark-shot-test-linux-x86_64.tar.gz > target/mark-shot-test-linux-x86_64.tar.gz.sha256
 
       - name: Upload Linux test package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mark-shot-test-linux-x86_64
           path: |

@@ -12,6 +12,10 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github/workflows"
+CHECKOUT = "actions/checkout@v7"
+UPLOAD = "actions/upload-artifact@v7"
+DOWNLOAD = "actions/download-artifact@v8"
+SETUP_UV = "astral-sh/setup-uv@v10.4.2"
 MIGRATED = (
     "build",
     "release-binaries",
@@ -32,6 +36,41 @@ def workflow(name):
 
 
 class WorkflowCoverage(unittest.TestCase):
+    def test_actions_use_native_node24_releases(self):
+        """【原生构建】【运行时】无传参，检查各入口统一使用已核实支持 Node.js 24 的版本，无返回值"""
+        expected = {
+            action.split("@")[0]: action
+            for action in (CHECKOUT, UPLOAD, DOWNLOAD, SETUP_UV)
+        }
+        for path in WORKFLOWS.glob("*.yml"):
+            data = workflow(path.stem)
+            with self.subTest(workflow=path.name):
+                self.assertNotIn(
+                    "FORCE_JAVASCRIPT_ACTIONS_TO_NODE24", data.get("env", {})
+                )
+                for job in data["jobs"].values():
+                    for step in job.get("steps", []):
+                        action = step.get("uses", "")
+                        name = action.split("@")[0]
+                        if name in expected:
+                            self.assertEqual(action, expected[name])
+
+    def test_windows_builds_configure_x64_msvc(self):
+        """【原生构建】【Windows 工具链】无传参，检查两个入口均使用同一固定版本配置 x64 环境，无返回值"""
+        versions = set()
+        for name in ("windows-build", "test-build"):
+            steps = workflow(name)["jobs"]["windows"]["steps"]
+            setup = [
+                step
+                for step in steps
+                if step.get("uses", "").startswith("TheMrMilchmann/setup-msvc-dev@")
+            ]
+            self.assertEqual(len(setup), 1, name)
+            self.assertEqual(setup[0]["with"]["arch"], "x64", name)
+            self.assertRegex(setup[0]["uses"], r"@[0-9a-f]{40}$")
+            versions.add(setup[0]["uses"])
+        self.assertEqual(len(versions), 1)
+
     def test_packaging_does_not_depend_on_local_documentation(self):
         """【原生构建】【文档隔离】无传参，确认 Linux 和 Windows 打包不复制本地文档，无返回值"""
         linux = next(
@@ -50,7 +89,7 @@ class WorkflowCoverage(unittest.TestCase):
         checkout = next(
             step
             for step in workflow("native-release")["jobs"]["publish"]["steps"]
-            if step.get("uses") == "actions/checkout@v4"
+            if step.get("uses") == CHECKOUT
         )
         self.assertEqual(checkout["with"]["fetch-depth"], "0")
         self.assertEqual(checkout["with"]["persist-credentials"], "false")
@@ -127,9 +166,7 @@ class WorkflowCoverage(unittest.TestCase):
             self.assertEqual(needs_set, expected_needs, name)
             self.assertIn("!contains(", aur["if"], name)
             download = next(
-                step
-                for step in aur["steps"]
-                if step.get("uses") == "actions/download-artifact@v4"
+                step for step in aur["steps"] if step.get("uses") == DOWNLOAD
             )
             self.assertEqual(download["with"]["name"], "native-aur-bin-metadata", name)
             publish_step = next(
@@ -169,9 +206,7 @@ class WorkflowCoverage(unittest.TestCase):
         validation = next(
             step for step in steps if "release_build.py" in step.get("run", "")
         )
-        download = next(
-            step for step in steps if step.get("uses") == "actions/download-artifact@v4"
-        )
+        download = next(step for step in steps if step.get("uses") == DOWNLOAD)
         self.assertLess(steps.index(validation), steps.index(download))
         self.assertEqual(
             download["with"]["run-id"], "${{ steps.context.outputs.run_id }}"
@@ -194,9 +229,7 @@ class WorkflowCoverage(unittest.TestCase):
             for step in steps
             if step.get("name") == "Lint and install reconstructed package"
         )
-        uploads = [
-            step for step in steps if step.get("uses") == "actions/upload-artifact@v4"
-        ]
+        uploads = [step for step in steps if step.get("uses") == UPLOAD]
         self.assertLess(steps.index(collection), steps.index(verification))
         normal = next(
             step
@@ -226,9 +259,7 @@ class WorkflowCoverage(unittest.TestCase):
     def test_ppa_upload_uses_a_verified_workspace_relative_directory(self):
         """【原生发布】【容器产物路径】无传参，防止容器外临时路径导致只上传 dsc 而丢失源码归档，无返回值"""
         steps = workflow("ppa-publish")["jobs"]["source"]["steps"]
-        upload = next(
-            step for step in steps if step.get("uses") == "actions/upload-artifact@v4"
-        )
+        upload = next(step for step in steps if step.get("uses") == UPLOAD)
         self.assertEqual(upload["with"]["path"], "target/ppa-source-artifacts/")
         collection = next(
             step for step in steps if "collect_debian_source.py" in step.get("run", "")

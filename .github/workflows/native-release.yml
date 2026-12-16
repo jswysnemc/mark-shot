@@ -17,9 +17,6 @@ concurrency:
   group: native-release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
 jobs:
   context:
     uses: ./.github/workflows/native-release-context.yml
@@ -83,14 +80,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.context.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Test release publication contracts
         run: python3 -m unittest discover -s tests/packaging -p 'test_release_*.py'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: native-*
           merge-multiple: true
@@ -108,7 +105,7 @@ jobs:
     if: ${{ needs.context.outputs.publish == 'true' && !contains(needs.context.outputs.version, '-') }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.context.outputs.source_sha }}
           fetch-depth: 0
@@ -121,7 +118,7 @@ jobs:
       - name: Generate canonical source SRCINFO
         run: |
           docker run --rm -v "$PWD/target/aur-work:/pkg" -w /pkg archlinux:base-devel bash -lc 'pacman -Syu --noconfirm --needed sudo >/dev/null; useradd -m builder; chown -R builder:builder /pkg; su builder -c "cd /pkg && makepkg --printsrcinfo > .SRCINFO"'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: native-aur-bin-metadata
           path: target/aur-bin-work

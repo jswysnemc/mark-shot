@@ -20,9 +20,6 @@ concurrency:
   group: nix-build-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
 jobs:
   linux:
     name: Nix ${{ matrix.system }}
@@ -36,7 +33,7 @@ jobs:
           - system: aarch64-linux
             runner: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.checkout_ref || github.sha }}
       - uses: cachix/install-nix-action@v31
@@ -53,7 +50,7 @@ jobs:
           mkdir -p target/nix-evidence
           nix path-info --json .#mark-shot > target/nix-evidence/package.json
           nix-store --query --requisites "$(readlink -f result)" > target/nix-evidence/closure.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mark-shot-nix-${{ matrix.system }}
           path: target/nix-evidence/

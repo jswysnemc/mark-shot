@@ -24,8 +24,6 @@ permissions:
 concurrency:
   group: release-flatpak-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
   cancel-in-progress: false
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
   context:
     if: github.event_name != 'release' || (startsWith(github.event.release.tag_name, 'v') || startsWith(github.event.release.tag_name, 'native-v'))
@@ -40,7 +38,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.context.outputs.source_sha }}
           fetch-depth: 0
@@ -64,7 +62,7 @@ jobs:
           PACKAGE_VERSION: ${{ needs.context.outputs.version }}
           SOURCE_SHA: ${{ needs.context.outputs.source_sha }}
         run: python3 scripts/packaging/package_flatpak.py --version "$PACKAGE_VERSION" --source-sha "$SOURCE_SHA"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-flatpak-x86_64
           path: |

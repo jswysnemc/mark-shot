@@ -24,7 +24,6 @@ concurrency:
   group: native-ppa-publish
   cancel-in-progress: false
 env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   DEBIAN_FRONTEND: noninteractive
 jobs:
   source:
@@ -41,7 +40,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends git ca-certificates curl python3 devscripts equivs lintian
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -114,7 +113,7 @@ jobs:
           bash scripts/packaging/sign_ppa.sh "$RUNNER_TEMP/ppa-source/mark-shot_${DEBIAN_VERSION}_source.changes"
       - name: Collect and verify complete source artifacts
         run: python3 scripts/packaging/collect_debian_source.py --source "$RUNNER_TEMP/ppa-source" --destination target/ppa-source-artifacts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-ppa-source
           path: target/ppa-source-artifacts/

@@ -24,8 +24,6 @@ permissions:
 concurrency:
   group: release-binaries-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
   cancel-in-progress: false
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
   context:
     if: github.event_name != 'release' || (startsWith(github.event.release.tag_name, 'v') || startsWith(github.event.release.tag_name, 'native-v'))
@@ -66,11 +64,11 @@ jobs:
     needs: [context, windows]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.context.outputs.source_sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: mark-shot-native-windows-x86_64-msvc
           path: target/windows-download
@@ -87,7 +85,7 @@ jobs:
           setup="target/packages/mark-shot-native-$PACKAGE_VERSION-windows-x86_64-msvc-setup.exe"
           cp target/windows-download/*-setup.exe "$setup"
           python3 scripts/packaging/artifact_metadata.py "$setup" --version "$PACKAGE_VERSION" --arch x86_64 --source-sha "$SOURCE_SHA" --format windows-setup
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-portable-windows-x86_64
           path: target/packages/

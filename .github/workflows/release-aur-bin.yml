@@ -32,8 +32,6 @@ permissions:
 concurrency:
   group: release-aur-bin-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
   cancel-in-progress: false
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
   context:
     if: github.event_name != 'release' || (startsWith(github.event.release.tag_name, 'v') || startsWith(github.event.release.tag_name, 'native-v'))
@@ -71,12 +69,12 @@ jobs:
     if: always() && needs.packages.result == 'success' && !contains(needs.context.outputs.version, '-')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.context.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: native-pacman-*
           merge-multiple: true
@@ -91,7 +89,7 @@ jobs:
       - name: Generate canonical SRCINFO
         run: |
           docker run --rm -v "$PWD/target/aur-work:/pkg" -w /pkg archlinux:base-devel bash -lc 'pacman -Syu --noconfirm --needed sudo >/dev/null; useradd -m builder; chown -R builder:builder /pkg; su builder -c "cd /pkg && makepkg --printsrcinfo > .SRCINFO"'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-aur-bin-metadata
           path: target/aur-work/
