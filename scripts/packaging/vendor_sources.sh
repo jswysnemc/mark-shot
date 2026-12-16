@@ -17,8 +17,12 @@ if [[ "$(sha256sum "$source_root/Cargo.lock")" != "$before" ]]; then
   printf '【原生源码】【依赖锁定】准备依赖时 Cargo.lock 发生变化\n' >&2
   exit 1
 fi
-if find "$source_root/vendor" -type f \( -name '*.a' -o -name '*.lib' -o -name '*.dll' -o -name '*.so' -o -name '*.so.*' -o -name '*.o' -o -name '*.exe' \) -print -quit | grep -q .; then
-  printf '【原生源码】【依赖校验】依赖目录含预编译库\n' >&2
+# 【原生源码】【依赖校验】单独执行扫描，确保 find 失败时立即停止打包
+prebuilt="$(find "$source_root/vendor" -type f \( \
+  -name '*.a' -o -name '*.lib' -o -name '*.dll' -o -name '*.so' -o \
+  -name '*.so.*' -o -name '*.o' -o -name '*.exe' \) -print -quit)"
+if [[ -n "$prebuilt" ]]; then
+  printf '【原生源码】【依赖校验】依赖目录含预编译库：%s\n' "$prebuilt" >&2
   exit 1
 fi
 python3 "$repository/scripts/packaging/fetch_media_sources.py" \

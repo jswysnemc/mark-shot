@@ -1,6 +1,7 @@
 """【原生发布】【源码测试】验证原生标签隔离、固定提交及 Debian 离线组件的来源"""
 
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import sys
@@ -68,6 +69,33 @@ class ReleaseSources(unittest.TestCase):
                 data = path.read_bytes()
                 self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(struct.unpack_from(">II", data, 16), (size, size))
+
+    def test_vendor_scan_must_succeed_before_downloads(self):
+        """【原生源码】【依赖校验】无传参，只有扫描成功且不含预编译库时才能开始下载，无返回值"""
+        for filename in ("source file.rs", "library.so.1", ""):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "Cargo.lock").write_text("version=4\n")
+                cargo = root / "cargo"
+                cargo.write_text(
+                    '#!/bin/sh\nif [ -n "$SAMPLE" ]; then mkdir vendor && touch "vendor/$SAMPLE"; fi\n'
+                )
+                cargo.chmod(0o755)
+                download = root / "python3"
+                download.write_text("#!/bin/sh\ntouch download-started\nexit 75\n")
+                download.chmod(0o755)
+                result = subprocess.run(
+                    ["bash", ROOT / "scripts/packaging/vendor_sources.sh", root],
+                    cwd=root,
+                    env={"PATH": f"{root}:{os.environ['PATH']}", "SAMPLE": filename},
+                    capture_output=True,
+                    text=True,
+                )
+                clean = filename.endswith(".rs")
+                self.assertEqual(
+                    (root / "download-started").exists(), clean, result.stderr
+                )
+                self.assertEqual(result.returncode, 75 if clean else 1, result.stderr)
 
     def test_debian_autotools_steps_keep_vendor_files_unchanged(self):
         """【原生打包】【vendor保护】无传参，执行实际 Debian 规则入口，拒绝自动改写第三方构建文件，无返回值"""
