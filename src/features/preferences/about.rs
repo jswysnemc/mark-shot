@@ -10,6 +10,7 @@ use tiny_skia::Rect;
 
 const REPOSITORY_URL: &str = "https://github.com/jswysnemc/mark-shot";
 const REPOSITORY_LABEL: &str = "github.com/jswysnemc/mark-shot";
+pub(super) const INFO_HEIGHT: f32 = 226.0;
 
 /// 【应用信息】【滚动区域】按 state 返回关于页绘制坐标，链接命中与绘制共用滚动偏移
 pub(super) fn viewport(state: &super::window::Preferences) -> Rect {
@@ -26,7 +27,7 @@ pub(super) fn viewport(state: &super::window::Preferences) -> Rect {
 pub(super) fn repository_rect(viewport: Rect) -> Rect {
     rect(
         viewport.left() + 16.0,
-        viewport.top() + 251.0,
+        viewport.top() + INFO_HEIGHT - 37.0,
         (viewport.width() - 46.0).min(220.0),
         26.0,
     )
@@ -276,11 +277,11 @@ pub(super) fn draw(
         viewport.left(),
         viewport.top(),
         viewport.width() - 14.0,
-        288.0,
+        INFO_HEIGHT,
     );
     widgets::panel(painter, area, "Mark Shot");
     for (index, (label, value)) in rows.iter().enumerate() {
-        let y = area.top() + 42.0 + index as f32 * 39.0;
+        let y = area.top() + 39.0 + index as f32 * 29.0;
         let label_width = if area.width() < 480.0 { 138.0 } else { 168.0 };
         painter.text(
             rect(area.left() + 16.0, y, label_width, 28.0),

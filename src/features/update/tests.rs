@@ -1,8 +1,10 @@
 //! 【版本更新回归】【单元测试】覆盖语义版本比较、平台安装方式识别、资产匹配、校验与端到端桩服务查询
 
 use super::{
-    apply::{extract_zip_safely, windows_installer_script, windows_portable_script},
-    download::{download_verified, hex_lower, sha256_file},
+    apply::extract_zip_safely,
+    download::{
+        Progress, download_verified, download_verified_with_progress, hex_lower, sha256_file,
+    },
     install::{Distro, Environment, InstallKind, detect_linux_kind, detect_windows_kind},
     release::{Asset, Release, parse_release, select_asset, summarize_notes},
     state::UpdateState,
@@ -244,7 +246,7 @@ fn selects_exact_release_asset_for_each_platform() {
 /// 【版本更新测试】【下载与校验】无参数，通过本地 HTTP 桩验证 SHA-256 校验通过与篡改拒绝
 #[test]
 fn download_verifies_sha256_and_rejects_mismatch() {
-    let payload = b"mark-shot-release-binary-payload".to_vec();
+    let payload = vec![0x5a; 192 * 1024];
     let expected = hex_lower(&hmac_sha256::Hash::hash(&payload));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/setup.exe", listener.local_addr().unwrap());
@@ -270,8 +272,30 @@ fn download_verifies_sha256_and_rejects_mismatch() {
         size: payload.len() as u64,
         sha256: Some(expected.clone()),
     };
-    let saved = download_verified(&valid_asset, dir.path()).unwrap();
+    let mut progress = Vec::new();
+    let saved = download_verified_with_progress(&valid_asset, dir.path(), |update| {
+        progress.push(update);
+    })
+    .unwrap();
     assert_eq!(sha256_file(&saved).unwrap(), expected);
+    assert_eq!(progress.pop(), Some(Progress::Verifying));
+    let counts: Vec<_> = progress
+        .into_iter()
+        .map(|event| {
+            let Progress::Downloading {
+                downloaded_bytes,
+                total_bytes,
+            } = event
+            else {
+                panic!("unexpected event")
+            };
+            assert_eq!(total_bytes, Some(payload.len() as u64));
+            downloaded_bytes
+        })
+        .collect();
+    assert_eq!(counts.first(), Some(&0));
+    assert!(counts.len() >= 4 && counts.windows(2).all(|pair| pair[0] < pair[1]));
+    assert_eq!(counts.last(), Some(&(payload.len() as u64)));
 
     let bad_asset = Asset {
         name: "bad-setup.exe".into(),
@@ -284,9 +308,51 @@ fn download_verifies_sha256_and_rejects_mismatch() {
     server.join().unwrap();
 }
 
-/// 【版本更新测试】【压缩包安全解压与脚本】无参数，验证 ZIP 安全解压与 Windows 升级脚本单引号转义
+/// 【版本更新测试】【分块传输】无参数，验证没有长度头时按发布大小或实际字节数报告进度，拒绝不完整的包
 #[test]
-fn zip_extraction_and_windows_scripts_are_safe() {
+fn chunked_download_handles_unknown_size_and_rejects_truncation() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/package", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for _ in 0..3 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            stream.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n4\r\ntest\r\n0\r\n\r\n").unwrap();
+        }
+    });
+    for size in [0, 4, 5] {
+        let dir = tempfile::tempdir().unwrap();
+        let asset = Asset {
+            name: "package.zip".into(),
+            download_url: url.clone(),
+            size,
+            sha256: Some(hex_lower(&hmac_sha256::Hash::hash(b"test"))),
+        };
+        let mut last = None;
+        let result = download_verified_with_progress(&asset, dir.path(), |event| {
+            if let Progress::Downloading {
+                downloaded_bytes,
+                total_bytes,
+            } = event
+            {
+                last = Some((downloaded_bytes, total_bytes));
+            }
+        });
+        assert_eq!(last, Some((4, (size > 0).then_some(size))));
+        if size == 5 {
+            assert!(result.is_err());
+            assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+        } else {
+            assert_eq!(std::fs::read(result.unwrap()).unwrap(), b"test");
+        }
+    }
+    server.join().unwrap();
+}
+
+/// 【版本更新测试】【压缩包安全解压】无参数，验证 ZIP 安全解压并返回主程序目录
+#[test]
+fn zip_extraction_is_safe() {
     let dir = tempfile::tempdir().unwrap();
     let zip_path = dir.path().join("portable.zip");
     {
@@ -303,23 +369,26 @@ fn zip_extraction_and_windows_scripts_are_safe() {
     }
     let extracted = extract_zip_safely(&zip_path, &dir.path().join("out")).unwrap();
     assert!(extracted.join("mark-shot.exe").is_file());
+}
 
-    let installer_ps1 = windows_installer_script(
-        Path::new(r"C:\Temp\setup.exe"),
-        Path::new(r"C:\Users\O'Brien\AppData\Local\Programs\Mark Shot\mark-shot.exe"),
-        Path::new(r"C:\Temp\stage"),
-    );
-    assert!(installer_ps1.contains("O''Brien"));
-    assert!(installer_ps1.contains("/SILENT"));
-
-    let portable_ps1 = windows_portable_script(
-        Path::new(r"C:\Temp\stage\extracted"),
-        Path::new(r"C:\Tools\Mark Shot"),
-        Path::new(r"C:\Temp\stage"),
-        4242,
-    );
-    assert!(portable_ps1.contains("4242"));
-    assert!(portable_ps1.contains("--background"));
+/// 【版本更新测试】【异常便携包】无参数，确认缺失主程序或路径越界时在退出前拒绝交接
+#[test]
+fn zip_rejects_missing_program_and_traversal_before_handoff() {
+    for name in ["notes.txt", "../mark-shot.exe", "a/../mark-shot.exe"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("portable.zip");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        writer
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(b"MZ-test").unwrap();
+        writer.finish().unwrap();
+        assert!(
+            extract_zip_safely(&path, &dir.path().join("out")).is_err(),
+            "{name}"
+        );
+        assert!(!dir.path().join("mark-shot.exe").exists());
+    }
 }
 
 /// 【版本更新测试】【接口解析与状态】无参数，验证 Release JSON 解析、预发布拒绝、日志摘要与周期节流

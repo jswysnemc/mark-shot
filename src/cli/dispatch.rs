@@ -71,6 +71,16 @@ fn execute(values: impl IntoIterator<Item = OsString>) -> AppResult {
     });
     if let Command::Internal { kind, args } = options.command {
         return match kind.as_str() {
+            #[cfg(target_os = "windows")]
+            crate::features::update::windows::ARG => {
+                crate::logging::init(Process::Overlay);
+                crate::features::update::windows::run(args)
+            }
+            #[cfg(target_os = "windows")]
+            crate::features::update::windows::CLEANUP_ARG => {
+                crate::logging::init(Process::Overlay);
+                crate::features::update::windows::cleanup(args)
+            }
             crate::features::desktop::ARG => {
                 if !args.is_empty() {
                     return Err("background service accepts no additional arguments".into());

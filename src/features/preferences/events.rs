@@ -99,6 +99,9 @@ impl WindowContent for Preferences {
             let chinese = self.chinese();
             self.update_panel.poll(chinese);
             super::translation::input::event(self, &event);
+            if self.update_panel.take_close_request() && self.commit_pending() {
+                return WindowAction::Close;
+            }
             return WindowAction::Redraw;
         }
         if let Some(action) = super::dropdown::input::event(self, &event) {

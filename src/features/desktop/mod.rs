@@ -159,6 +159,9 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
         root.to_path_buf()
     };
     let recording_path = watched_root.join(recording::FILE);
+    #[cfg(windows)]
+    let update_quit =
+        crate::features::update::windows::quit_path(&watched_root, &std::env::current_exe()?);
     #[cfg(target_os = "macos")]
     let endpoint = watched_root.join(crate::features::recording::ENDPOINT_FILE);
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -168,6 +171,10 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
         }
         if event.paths.contains(&watched) || event.paths.contains(&recording_path) {
             let _ = changes.send(Event::Reload);
+        }
+        #[cfg(windows)]
+        if event.kind.is_create() && event.paths.contains(&update_quit) {
+            let _ = changes.send(Event::Action(Action::Quit, None));
         }
         #[cfg(target_os = "macos")]
         if event.paths.contains(&endpoint) {
@@ -236,6 +243,9 @@ async fn serve(path: &Path, root: &Path) -> crate::AppResult {
                                 crate::backend::notify::Notice::UpdateApplied(message),
                             )
                             .await;
+                            #[cfg(target_os = "windows")]
+                            // 1. 【版本更新】【服务交接】更新助手等待当前服务退出，通知完成后释放托盘和待命截图进程
+                            break;
                         } else if let (Some(version), Some(summary)) =
                             (outcome.latest_version, outcome.notify_summary)
                         {

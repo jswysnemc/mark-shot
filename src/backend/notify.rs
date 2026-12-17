@@ -64,6 +64,8 @@ pub enum Notice<'a> {
     },
     /// 【版本更新】【自动升级提示】后台自动完成或已启动升级时通知用户
     UpdateApplied(String),
+    #[cfg(windows)]
+    UpdateFailed(String),
 }
 
 impl<'a> Notice<'a> {
@@ -150,6 +152,17 @@ impl<'a> Notice<'a> {
                     == crate::ui::language::Language::Chinese;
                 let (title, body) = update_available_notice(&version, &summary, chinese);
                 (title, body, false, None)
+            }
+            #[cfg(windows)]
+            Notice::UpdateFailed(message) => {
+                let chinese = crate::ui::language::Language::current()
+                    == crate::ui::language::Language::Chinese;
+                let title = if chinese {
+                    "Mark Shot 更新失败"
+                } else {
+                    "Mark Shot update failed"
+                };
+                (title, message, true, None)
             }
             Notice::UpdateApplied(message) => {
                 let chinese = crate::ui::language::Language::current()

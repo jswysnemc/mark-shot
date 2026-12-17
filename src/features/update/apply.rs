@@ -3,11 +3,13 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
 };
 
+#[cfg(not(target_os = "windows"))]
+use std::process::{Command, Stdio};
+
 use super::{
-    download::download_verified,
+    download::{Progress, download_verified_with_progress},
     install::{Environment, InstallKind},
     release::{Release, select_asset},
 };
@@ -29,6 +31,16 @@ pub enum ApplyOutcome {
 
 /// 【版本更新】【执行升级】按 release 与 env 下载校验官方资产并按安装方式完成替换或拉起安装程序
 pub fn apply(release: &Release, env: &Environment, chinese: bool) -> Result<ApplyOutcome, String> {
+    apply_with_progress(release, env, chinese, &mut |_| {})
+}
+
+/// 【版本更新】【执行进度】下载并安装 release，同时把下载字节进度交给调用方，返回升级结果
+pub fn apply_with_progress(
+    release: &Release,
+    env: &Environment,
+    chinese: bool,
+    progress: &mut impl FnMut(Progress),
+) -> Result<ApplyOutcome, String> {
     if env.kind == InstallKind::MacOS {
         let asset = select_asset(release, env).ok_or_else(|| env.missing_macos_package(chinese))?;
         return Ok(ApplyOutcome::ExternallyManaged {
@@ -55,67 +67,59 @@ pub fn apply(release: &Release, env: &Environment, chinese: bool) -> Result<Appl
     }
     let asset = select_asset(release, env)
         .ok_or_else(|| format!("未在 {} 中找到适配当前系统与架构的安装包", release.tag))?;
-    let staging = std::env::temp_dir().join(format!(
-        "mark-shot-update-{}-{}",
-        release.version,
-        std::process::id()
-    ));
-    let downloaded = download_verified(asset, &staging)?;
+    // 1. 【版本更新】【独立暂存】每次更新使用新目录，下载与解包失败时自动清理
+    let directory = tempfile::Builder::new()
+        .prefix("mark-shot-update-")
+        .rand_bytes(16)
+        .tempdir()
+        .map_err(|error| format!("创建更新暂存目录失败: {error}"))?;
+    let staging = directory.path();
+    let downloaded = download_verified_with_progress(asset, staging, &mut *progress)?;
+    progress(Progress::Installing);
+    let version = release.version.to_string();
     match env.kind {
-        InstallKind::WindowsInstaller => apply_windows_installer(
-            &downloaded,
-            &staging,
-            env,
-            &release.version.to_string(),
-            chinese,
-        ),
-        InstallKind::WindowsPortable => apply_windows_portable(
-            &downloaded,
-            &staging,
-            env,
-            &release.version.to_string(),
-            chinese,
-        ),
-        InstallKind::LinuxAppImage => {
-            apply_linux_appimage(&downloaded, &staging, &release.version.to_string(), chinese)
+        InstallKind::WindowsInstaller | InstallKind::WindowsPortable => {
+            #[cfg(windows)]
+            {
+                super::windows::schedule(&downloaded, staging, env, &version)?;
+                // 2. 【版本更新】【清理交接】仅当助手已接管任务时移交目录所有权
+                let _ = directory.keep();
+                Ok(ApplyOutcome::Updated {
+                    message: if chinese {
+                        format!("已将 v{version} 交给更新助手，安装完成后将自动重启")
+                    } else {
+                        format!("Installing v{version}. Mark Shot will restart after installation.")
+                    },
+                    version,
+                    relaunch_scheduled: true,
+                })
+            }
+            #[cfg(not(windows))]
+            Err("Windows 更新仅支持 Windows".into())
         }
-        InstallKind::LinuxPortable => apply_linux_portable(
-            &downloaded,
-            &staging,
-            env,
-            &release.version.to_string(),
-            chinese,
-        ),
-        InstallKind::LinuxDeb => {
-            apply_linux_deb(&downloaded, &staging, &release.version.to_string(), chinese)
+        InstallKind::LinuxAppImage => apply_linux_appimage(&downloaded, &version, chinese),
+        InstallKind::LinuxPortable => {
+            apply_linux_portable(&downloaded, staging, env, &version, chinese)
         }
-        InstallKind::LinuxRpm => {
-            apply_linux_rpm(&downloaded, &staging, &release.version.to_string(), chinese)
-        }
+        InstallKind::LinuxDeb => apply_linux_deb(&downloaded, &version, chinese),
+        InstallKind::LinuxRpm => apply_linux_rpm(&downloaded, &version, chinese),
         InstallKind::MacOS
         | InstallKind::LinuxAur
         | InstallKind::LinuxFlatpak
-        | InstallKind::LinuxNix => {
-            let _ = fs::remove_dir_all(&staging);
-            Ok(ApplyOutcome::ExternallyManaged {
-                version: release.version.to_string(),
-                hint: env
-                    .kind
-                    .external_upgrade_hint(chinese)
-                    .unwrap_or_default()
-                    .to_owned(),
-                release_url: release.html_url.clone(),
-            })
-        }
+        | InstallKind::LinuxNix => Ok(ApplyOutcome::ExternallyManaged {
+            version: release.version.to_string(),
+            hint: env
+                .kind
+                .external_upgrade_hint(chinese)
+                .unwrap_or_default()
+                .to_owned(),
+            release_url: release.html_url.clone(),
+        }),
     }
 }
 
-/// 【版本更新】【单引号转义】将 PowerShell 单引号字符串内容安全转义，避免路径含特殊字符导致注入
-pub(crate) fn escape_powershell_single(text: &str) -> String {
-    text.replace('\'', "''")
-}
-
 /// 【版本更新】【安全解压】将 zip_path 安全解压至 destination，拒绝任何路径穿越条目，返回包含目标可执行文件的目录
+#[cfg(any(windows, test))]
 pub(crate) fn extract_zip_safely(zip_path: &Path, destination: &Path) -> Result<PathBuf, String> {
     let file = fs::File::open(zip_path).map_err(|error| format!("打开更新压缩包失败: {error}"))?;
     let mut archive =
@@ -129,6 +133,14 @@ pub(crate) fn extract_zip_safely(zip_path: &Path, destination: &Path) -> Result<
         let Some(relative) = entry.enclosed_name() else {
             return Err("压缩包包含非法路径条目，已中止更新".into());
         };
+        if relative
+            .components()
+            .any(|part| !matches!(part, std::path::Component::Normal(_)))
+            || entry.name().contains(':')
+            || entry.is_symlink()
+        {
+            return Err("压缩包包含非法路径条目，已中止更新".into());
+        }
         let target = destination.join(&relative);
         if entry.is_dir() {
             fs::create_dir_all(&target).map_err(|error| format!("创建目录失败: {error}"))?;
@@ -136,8 +148,8 @@ pub(crate) fn extract_zip_safely(zip_path: &Path, destination: &Path) -> Result<
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(|error| format!("创建父目录失败: {error}"))?;
             }
-            let mut out =
-                fs::File::create(&target).map_err(|error| format!("写出解压文件失败: {error}"))?;
+            let mut out = fs::File::create_new(&target)
+                .map_err(|error| format!("写出解压文件失败: {error}"))?;
             std::io::copy(&mut entry, &mut out)
                 .map_err(|error| format!("解压文件数据失败: {error}"))?;
             if target
@@ -145,11 +157,14 @@ pub(crate) fn extract_zip_safely(zip_path: &Path, destination: &Path) -> Result<
                 .and_then(|name| name.to_str())
                 .is_some_and(|name| name.eq_ignore_ascii_case("mark-shot.exe"))
             {
+                if exe_parent.is_some() || entry.size() == 0 {
+                    return Err("便携包主程序重复或为空".into());
+                }
                 exe_parent = target.parent().map(Path::to_path_buf);
             }
         }
     }
-    Ok(exe_parent.unwrap_or_else(|| destination.to_path_buf()))
+    exe_parent.ok_or_else(|| "便携包中未找到 mark-shot.exe".into())
 }
 
 /// 【版本更新】【安全解包】将 tar.gz 归档安全解压到 destination，阻止绝对路径与父目录穿越，返回包含主程序的目录
@@ -200,150 +215,9 @@ pub(crate) fn extract_tar_gz_safely(
     binary_dir.ok_or_else(|| "便携压缩包中未找到 mark-shot 可执行文件".into())
 }
 
-/// 【版本更新】【Windows 安装脚本】生成无阻塞执行 Inno Setup 并在成功后重启后台服务的 PowerShell 脚本内容
-pub(crate) fn windows_installer_script(
-    installer: &Path,
-    exe_path: &Path,
-    staging: &Path,
-) -> String {
-    let setup = escape_powershell_single(&installer.to_string_lossy());
-    let exe = escape_powershell_single(&exe_path.to_string_lossy());
-    let temp = escape_powershell_single(&staging.to_string_lossy());
-    format!(
-        "$ErrorActionPreference = 'SilentlyContinue'\r\n\
-         $p = Start-Process -FilePath '{setup}' -ArgumentList '/SP-','/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS' -Wait -PassThru\r\n\
-         if ($p -and $p.ExitCode -eq 0 -and (Test-Path -LiteralPath '{exe}')) {{\r\n\
-             Start-Process -FilePath '{exe}' -ArgumentList '--background'\r\n\
-         }}\r\n\
-         Start-Sleep -Seconds 2\r\n\
-         Remove-Item -LiteralPath '{temp}' -Recurse -Force\r\n"
-    )
-}
-
-/// 【版本更新】【Windows 便携脚本】生成等待进程退出、覆盖文件并重启后台服务的 PowerShell 脚本内容
-pub(crate) fn windows_portable_script(
-    source_dir: &Path,
-    target_dir: &Path,
-    staging: &Path,
-    pid: u32,
-) -> String {
-    let src = escape_powershell_single(&source_dir.to_string_lossy());
-    let dst = escape_powershell_single(&target_dir.to_string_lossy());
-    let temp = escape_powershell_single(&staging.to_string_lossy());
-    let exe = escape_powershell_single(&target_dir.join("mark-shot.exe").to_string_lossy());
-    format!(
-        "$ErrorActionPreference = 'SilentlyContinue'\r\n\
-         for ($i = 0; $i -lt 30; $i++) {{\r\n\
-             if (-not (Get-Process -Id {pid})) {{ break }}\r\n\
-             Start-Sleep -Milliseconds 500\r\n\
-         }}\r\n\
-         Get-Process -Name 'mark-shot' | Where-Object {{ $_.Path -eq '{exe}' }} | Stop-Process -Force\r\n\
-         Start-Sleep -Milliseconds 500\r\n\
-         Copy-Item -Path (Join-Path '{src}' '*') -Destination '{dst}' -Recurse -Force\r\n\
-         if (Test-Path -LiteralPath '{exe}') {{\r\n\
-             Start-Process -FilePath '{exe}' -ArgumentList '--background'\r\n\
-         }}\r\n\
-         Start-Sleep -Seconds 2\r\n\
-         Remove-Item -LiteralPath '{temp}' -Recurse -Force\r\n"
-    )
-}
-
-/// 【版本更新】【Windows 安装版升级】按下载的 Inno Setup 安装包启动静默升级并安排重启，返回执行结果
-fn apply_windows_installer(
-    installer: &Path,
-    staging: &Path,
-    env: &Environment,
-    version: &str,
-    chinese: bool,
-) -> Result<ApplyOutcome, String> {
-    let exe_path = env
-        .exe_path
-        .clone()
-        .ok_or_else(|| "无法确定当前程序路径".to_owned())?;
-    let script_path = staging.join("apply-installer.ps1");
-    let script = windows_installer_script(installer, &exe_path, staging);
-    fs::write(&script_path, script).map_err(|error| format!("写入升级脚本失败: {error}"))?;
-    spawn_windows_helper(&script_path)?;
-    Ok(ApplyOutcome::Updated {
-        version: version.to_owned(),
-        relaunch_scheduled: true,
-        message: if chinese {
-            format!("已校验并启动 v{version} 安装程序，升级完成后将自动重启")
-        } else {
-            format!(
-                "Verified and started installer for v{version}; Mark Shot will restart automatically"
-            )
-        },
-    })
-}
-
-/// 【版本更新】【Windows 便携版升级】解压便携包并交由独立 PowerShell 进程等待退出后原子覆盖，返回执行结果
-fn apply_windows_portable(
-    archive: &Path,
-    staging: &Path,
-    env: &Environment,
-    version: &str,
-    chinese: bool,
-) -> Result<ApplyOutcome, String> {
-    let target_dir = env
-        .exe_path
-        .as_deref()
-        .and_then(Path::parent)
-        .ok_or_else(|| "无法确定当前便携版安装目录".to_owned())?;
-    let extracted_root = staging.join("extracted");
-    let source_dir = extract_zip_safely(archive, &extracted_root)?;
-    let script_path = staging.join("apply-portable.ps1");
-    let script = windows_portable_script(&source_dir, target_dir, staging, std::process::id());
-    fs::write(&script_path, script).map_err(|error| format!("写入便携版升级脚本失败: {error}"))?;
-    spawn_windows_helper(&script_path)?;
-    Ok(ApplyOutcome::Updated {
-        version: version.to_owned(),
-        relaunch_scheduled: true,
-        message: if chinese {
-            format!("已下载并校验 v{version} 便携包，正在应用更新并重启")
-        } else {
-            format!("Verified v{version} portable package; applying update and restarting")
-        },
-    })
-}
-
-/// 【版本更新】【Windows 助手拉起】启动隐藏窗口的 PowerShell 更新脚本，非 Windows 环境返回不支持错误
-fn spawn_windows_helper(script_path: &Path) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-WindowStyle",
-                "Hidden",
-                "-File",
-            ])
-            .arg(script_path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
-            .spawn()
-            .map_err(|error| format!("启动 Windows 更新助手失败: {error}"))?;
-        Ok(())
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = script_path;
-        Err("Windows 更新执行仅可在 Windows 平台运行".into())
-    }
-}
-
 /// 【版本更新】【AppImage 替换】校验后写入目标同目录临时文件并原子覆盖当前 AppImage，返回升级结果
 fn apply_linux_appimage(
     downloaded: &Path,
-    staging: &Path,
     version: &str,
     chinese: bool,
 ) -> Result<ApplyOutcome, String> {
@@ -365,7 +239,6 @@ fn apply_linux_appimage(
             let _ = fs::remove_file(&next);
             format!("替换 AppImage 失败: {error}")
         })?;
-        let _ = fs::remove_dir_all(staging);
         Ok(ApplyOutcome::Updated {
             version: version.to_owned(),
             relaunch_scheduled: false,
@@ -378,7 +251,7 @@ fn apply_linux_appimage(
     }
     #[cfg(target_os = "windows")]
     {
-        let _ = (downloaded, staging, version, chinese);
+        let _ = (downloaded, version, chinese);
         Err("AppImage 更新仅支持 Linux".into())
     }
 }
@@ -426,7 +299,6 @@ fn apply_linux_portable(
                 }
             }
         }
-        let _ = fs::remove_dir_all(staging);
         Ok(ApplyOutcome::Updated {
             version: version.to_owned(),
             relaunch_scheduled: false,
@@ -447,12 +319,10 @@ fn apply_linux_portable(
 /// 【版本更新】【DEB 升级】通过 pkexec 或 sudo 调用系统包管理器安装校验后的 DEB 包，返回结果
 fn apply_linux_deb(
     downloaded: &Path,
-    staging: &Path,
     version: &str,
     chinese: bool,
 ) -> Result<ApplyOutcome, String> {
     let status = run_privileged_package_install(&["apt-get", "install", "-y"], downloaded)?;
-    let _ = fs::remove_dir_all(staging);
     if !status {
         return Err("系统包管理器未完成 DEB 安装（可能已取消授权）".into());
     }
@@ -470,7 +340,6 @@ fn apply_linux_deb(
 /// 【版本更新】【RPM 升级】按系统可用的 dnf/zypper/rpm 通过 pkexec 或 sudo 安装校验后的 RPM 包，返回结果
 fn apply_linux_rpm(
     downloaded: &Path,
-    staging: &Path,
     version: &str,
     chinese: bool,
 ) -> Result<ApplyOutcome, String> {
@@ -487,7 +356,6 @@ fn apply_linux_rpm(
         &["rpm", "-Uvh"]
     };
     let status = run_privileged_package_install(command, downloaded)?;
-    let _ = fs::remove_dir_all(staging);
     if !status {
         return Err("系统包管理器未完成 RPM 安装（可能已取消授权）".into());
     }

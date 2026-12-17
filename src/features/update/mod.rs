@@ -3,9 +3,14 @@
 pub mod apply;
 pub mod download;
 pub mod install;
+#[cfg(all(test, not(target_os = "windows")))]
+#[path = "windows/portable.rs"]
+mod portable;
 pub mod release;
 pub mod state;
 pub mod version;
+#[cfg(target_os = "windows")]
+pub(crate) mod windows;
 
 #[cfg(test)]
 mod tests;

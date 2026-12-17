@@ -220,6 +220,10 @@ pub fn parse(values: impl IntoIterator<Item = OsString>, started: Instant) -> Ap
         crate::features::capture_history::transport::READY_ARG,
         crate::features::preferences::READY_ARG,
         crate::features::pinned_image::recognition::WORKER_ARG,
+        #[cfg(target_os = "windows")]
+        crate::features::update::windows::ARG,
+        #[cfg(target_os = "windows")]
+        crate::features::update::windows::CLEANUP_ARG,
     ] {
         if args.contains(kind) {
             let rest = args

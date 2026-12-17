@@ -427,6 +427,9 @@ impl Preferences {
                 }
             }
             Control::Update(action) => {
+                if self.update_panel.busy() {
+                    return;
+                }
                 let chinese = self.chinese();
                 match action {
                     super::about_update::Action::Check => {

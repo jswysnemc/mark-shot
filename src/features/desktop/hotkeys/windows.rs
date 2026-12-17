@@ -208,6 +208,9 @@ pub(super) async fn run(
         }
     }
     native_thread::run(cancelled, move |ready| unsafe {
+        // 1. 【Windows快捷键】【消息队列】注册前建立当前线程的队列，保证更新退出时能按原线程注销热键
+        let mut message = std::mem::zeroed();
+        PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
         let mut registered: Vec<i32> = Vec::new();
         let mut hook_bindings = hook_bindings;
         for (id, chord, modifiers, key) in hotkeys {
@@ -281,7 +284,6 @@ pub(super) async fn run(
                 }
             }
             reporter.status(super::super::status::Registration::Registered(status));
-            let mut message = std::mem::zeroed();
             loop {
                 let result = GetMessageW(&mut message, std::ptr::null_mut(), 0, 0);
                 if result <= 0 {
