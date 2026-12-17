@@ -66,6 +66,39 @@ pub use painter::{Icons, Painter};
 pub use paths::{rect_bounds, rounded_rect_path, scale_rect};
 pub use text::measure_line_width;
 
+/// 【快速拖动】【透明清除】按 canvas、本地逻辑 rect 和 scale 清空前景非零像素，保留稀疏零页
+pub(crate) fn clear_overlay_rect(canvas: &mut tiny_skia::Pixmap, rect: &Rect, scale: f32) {
+    let Some(area) = background_restore::damage(canvas, Some(rect), scale) else {
+        return;
+    };
+    let stride = canvas.width() as usize * 4;
+    for row in area.top()..area.bottom() {
+        let first = row as usize * stride + area.left() as usize * 4;
+        let bytes = &mut canvas.data_mut()[first..first + area.width() as usize * 4];
+        for block in bytes.chunks_mut(256) {
+            if !crate::utils::transparent_pixmap::is_zero(block) {
+                block.fill(0);
+            }
+        }
+    }
+}
+
+/// 【快速拖动】【选框绘制】按 canvas、scale、dirty、selection 与 edges 绘制边框和把手，仅处理损坏范围
+pub(crate) fn draw_selection_chrome_rect(
+    canvas: &mut tiny_skia::Pixmap,
+    scale: f32,
+    dirty: Rect,
+    selection: &Rect,
+    edges: Option<&SelectionEdges>,
+    radius: f32,
+    handles: bool,
+) {
+    selection_border_damage::draw(canvas, scale, Some(dirty), selection, edges, radius);
+    if handles {
+        selection_handles::draw(canvas, scale, Some(dirty), selection, edges);
+    }
+}
+
 use crate::types::SelectionEdges;
 use crate::types::annotations::Annotation;
 use crate::ui::color_popover::ColorPickerPopover;

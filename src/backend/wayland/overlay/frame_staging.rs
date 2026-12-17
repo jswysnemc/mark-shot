@@ -1,7 +1,7 @@
 //! 【截图覆盖层】【原生帧】最多两个前景缓冲，活动帧只读，透明整页及释放后的备用页按需归还
 
 use super::frame_pixels::FramePixels;
-use super::{WaylandOverlay, state::OverlayState};
+use super::{WaylandOverlay, state, state::OverlayState};
 use crate::{
     AppResult,
     backend::wayland::utils::{shm::create_shm_buffer, surface::SurfaceData},
@@ -10,7 +10,7 @@ use crate::{
 };
 use smithay_client_toolkit::compositor::FrameCallbackData;
 use std::time::Instant;
-wayland_client::delegate_noop!(OverlayState: ignore crate::backend::wayland::activation::XdgActivationV1);
+wayland_client::delegate_noop!(state::OverlayState: ignore crate::backend::wayland::activation::XdgActivationV1);
 
 /// 【截图覆盖层】【可写检查】按surface返回是否有已释放缓冲或尚可创建第二缓冲，不把帧回调视为释放
 pub(crate) fn has_writable_buffer(surface: &SurfaceData) -> bool {
@@ -25,7 +25,7 @@ pub(crate) fn has_writable_buffer(surface: &SurfaceData) -> bool {
 }
 
 /// 【截图覆盖层】【释放进度】按state处理服务端释放；reclaim仅允许透明模式回收备用页，唤醒等待槽位的输出，无返回值
-pub(super) fn released(state: &mut OverlayState, reclaim: bool) {
+pub(super) fn released(state: &mut state::OverlayState, reclaim: bool) {
     let now = Instant::now();
     for (&monitor, surface) in &mut state.surfaces {
         if (reclaim || surface.buffer_history.due(now))
@@ -78,7 +78,7 @@ impl WaylandOverlay {
         )
     }
 
-    /// 【截图覆盖层】【统一像素交付】按monitor_idx、pixels、background和damage写入可用槽位，返回协议结果；不透明模式直接合成，透明模式保留稀疏页处理
+    /// 【截图覆盖层】【统一像素交付】按monitor_idx、pixels、background和damage写入可用槽位，返回协议结果；场景帧支持多个互不重叠的损坏矩形
     pub(super) fn stage_with_pixels(
         &mut self,
         monitor_idx: usize,
@@ -98,13 +98,32 @@ impl WaylandOverlay {
         if pixels.len() != length {
             return Err("the native frame does not match the configured buffer".into());
         }
+        let full_rect = (0, 0, size.0, size.1);
+        let explicit: Vec<DamageRect> = pixels.scene_damage_rects().to_vec();
+        // 1. 【截图覆盖层】【损坏归一】显式清单优先；覆盖整屏的矩形直接退化为完整帧
+        let (full, rects): (bool, Vec<DamageRect>) = if !explicit.is_empty() {
+            if explicit.contains(&full_rect) {
+                (true, Vec::new())
+            } else {
+                (false, explicit)
+            }
+        } else {
+            match damage {
+                Some(area) if area != full_rect => (false, vec![area]),
+                _ => (true, Vec::new()),
+            }
+        };
+        let write_damage = if full {
+            None
+        } else {
+            union_damage(&rects).or(Some(full_rect))
+        };
         let current = surface
             .shm_buffer
             .as_ref()
             .ok_or("SHM buffer is not configured yet")?;
         let pool = &mut runtime.state.pool;
-        let full = damage.is_none_or(|area| area == (0, 0, size.0, size.1));
-        // 1. 【截图覆盖层】【服务端隔离】当前缓冲活动时只修改空闲备用槽位，完整帧直接覆盖，局部帧先复制最新可读内容
+        // 2. 【截图覆盖层】【服务端隔离】当前缓冲活动时只修改空闲备用槽位，完整帧直接覆盖，局部帧先复制最新可读内容
         let swapped = current.active();
         if swapped {
             if surface
@@ -123,30 +142,42 @@ impl WaylandOverlay {
                 if fresh {
                     spare.copy_from(pool, current)?;
                 } else {
-                    spare.copy_region(pool, current, surface.buffer_history.missing)?;
+                    let missing = surface.buffer_history.missing.as_deref();
+                    spare.copy_region(pool, current, missing)?;
                 }
             }
             let old = surface.shm_buffer.replace(spare).unwrap();
             surface.spare_buffer = Some(old);
         }
         let buffer = surface.shm_buffer.as_mut().unwrap();
+        // 3. 【截图覆盖层】【局部合成】场景帧按清单逐矩形合成；其他批次沿用单矩形路径
         buffer.write(pool, |native| {
             if let Some(background) = background {
-                pixels.write_composited_to(native, background, size, damage)?;
+                pixels.write_composited_to(native, background, size, write_damage)?;
             } else {
-                pixels.write_to(native, size, damage)?;
+                pixels.write_to(native, size, write_damage)?;
             }
             Ok(())
         })?;
-        surface
-            .buffer_history
-            .changed(damage, swapped, Instant::now());
-        // 2. 【截图覆盖层】【活动登记】通过槽位接口附着并保持所有权，只有wl_buffer.release允许后续修改或回收
+        surface.buffer_history.changed(
+            (!rects.is_empty()).then_some(rects.as_slice()),
+            full,
+            swapped,
+            Instant::now(),
+        );
+        // 4. 【截图覆盖层】【活动登记】通过槽位接口附着并保持所有权，只有wl_buffer.release允许后续修改或回收
         buffer.buffer.attach_to(&surface.surface)?;
-        let (x, y, width, height) = damage.unwrap_or((0, 0, size.0, size.1));
-        surface
-            .surface
-            .damage_buffer(x as i32, y as i32, width as i32, height as i32);
+        if full {
+            surface
+                .surface
+                .damage_buffer(0, 0, size.0 as i32, size.1 as i32);
+        } else {
+            for &(x, y, width, height) in &rects {
+                surface
+                    .surface
+                    .damage_buffer(x as i32, y as i32, width as i32, height as i32);
+            }
+        }
         surface
             .surface
             .frame(&qh, FrameCallbackData(surface.surface.clone()));
@@ -157,4 +188,19 @@ impl WaylandOverlay {
         crate::backend::wayland::activation::activate(&runtime.globals, &qh, &surface.surface);
         Ok(())
     }
+}
+
+/// 【截图覆盖层】【矩形并集】按物理损坏矩形列表返回包围盒，空列表返回空值
+pub(super) fn union_damage(rects: &[DamageRect]) -> Option<DamageRect> {
+    let mut iter = rects.iter().copied();
+    let (x, y, w, h) = iter.next()?;
+    let (mut left, mut top) = (x, y);
+    let (mut right, mut bottom) = (x.saturating_add(w), y.saturating_add(h));
+    for (x, y, w, h) in iter {
+        left = left.min(x);
+        top = top.min(y);
+        right = right.max(x.saturating_add(w));
+        bottom = bottom.max(y.saturating_add(h));
+    }
+    Some((left, top, right - left, bottom - top))
 }

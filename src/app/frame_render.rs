@@ -1,5 +1,6 @@
 //! 【界面】【帧绘制】按显示器回调节奏合成并提交损坏区域
 
+use super::fast_drag::render_fast_monitor;
 use super::*;
 
 /// what has to be redrawed
@@ -111,20 +112,50 @@ pub(super) fn render_dirty_monitors(
             continue;
         }
         pacing.owed[i] = None;
-        let damage = render_monitor(
-            editor_state,
-            i,
-            &frame,
-            owed.area(),
-            &mut pacing.dimmed_for[i],
-        );
+        let fast = if owed.area().is_some()
+            && editor_state
+                .navigation
+                .frames
+                .get(i)
+                .and_then(|key| *key)
+                .is_some()
+        {
+            render_fast_monitor(editor_state, i, &frame, &mut pacing.dimmed_for[i])
+        } else {
+            None
+        };
+        let (damage, damage_rects) = match fast {
+            Some((damage, rects)) => {
+                if rects.is_empty() {
+                    continue;
+                }
+                (damage, rects)
+            }
+            None => (
+                render_monitor(
+                    editor_state,
+                    i,
+                    &frame,
+                    owed.area(),
+                    &mut pacing.dimmed_for[i],
+                ),
+                Vec::new(),
+            ),
+        };
         let native_scene = editor_state.region_rendering.native_scene;
         let opaque = editor_state.multi_capture.is_some()
             || !editor_state.canvas_transform().is_identity()
             || editor_state.region_rendering.baked_background;
         let reclaim_transparent =
             native_scene && !opaque && pacing.foreground_residency.regional_due(i, Instant::now());
-        super::frame_backdrop::stage(editor_state, overlay, i, damage, reclaim_transparent)?;
+        super::frame_backdrop::stage(
+            editor_state,
+            overlay,
+            i,
+            damage,
+            &damage_rects,
+            reclaim_transparent,
+        )?;
         pacing
             .foreground_residency
             .touched(i, native_scene, opaque, Instant::now());

@@ -47,7 +47,7 @@ fn native_scene_respects_reclamation_permission_after_successful_submission() {
     assert!(private());
     let mut overlay = crate::app::frame_lifecycle_overlay::Overlay::new(&state.canvas, false);
     // 2. 【原生背景测试】【交付隔离】禁止检查时像素已经进入实际原生场景，但CPU零页仍保持独占
-    super::stage(&mut state, &mut overlay, 0, None, false).unwrap();
+    super::stage(&mut state, &mut overlay, 0, None, &[], false).unwrap();
     assert!(private(), "zero pages were reclaimed without permission");
     assert!(
         state.canvas[0].data() == expected,
@@ -55,13 +55,173 @@ fn native_scene_respects_reclamation_permission_after_successful_submission() {
     );
     let native = overlay.frames[0].clone();
     // 3. 【原生背景测试】【透明归还】允许检查后只归还全零页，原生帧与非零前景保持完全相同
-    super::stage(&mut state, &mut overlay, 0, None, true).unwrap();
+    super::stage(&mut state, &mut overlay, 0, None, &[], true).unwrap();
     assert!(!private());
     assert!(
         state.canvas[0].data() == expected,
         "foreground bytes changed"
     );
     assert!(overlay.frames[0] == native, "submitted scene changed");
+}
+
+/// 【手动基准】【拖动帧】按平板尺寸模拟选区移动，打印每帧平均渲染耗时；用 MARK_SHOT_FAST_DRAG=0/1 做前后对照
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "manual drag benchmark; run with --ignored --nocapture"]
+fn benchmark_selection_move_frames() {
+    use crate::{
+        app::{
+            frame_lifecycle_overlay::Overlay,
+            frame_render::{Pacing, clear_frame_state, render_dirty_monitors},
+            region_rendering_test_support as support,
+        },
+        tools::Tool,
+        types::MouseButton,
+    };
+    let mut state = support::editor_size((1400, 900), 2.0, true);
+    state.region_rendering.native_scene = true;
+    state.ui_hidden = true;
+    state.selected_tool = Tool::Selection;
+    state.capture_start.visible = false;
+    state.selection.zone = Rect::from_xywh(200.0, 150.0, 800.0, 550.0);
+    state.selection.prev_zone = state.selection.zone;
+    let mut overlay = Overlay::new(&state.canvas, false);
+    super::configure(&mut state, &mut overlay, true);
+    let mut pacing = Pacing::new(1);
+    let mut dirty = 1;
+    render_dirty_monitors(&mut state, &mut overlay, dirty, true, &mut pacing).unwrap();
+    clear_frame_state(&mut state, &mut dirty, &pacing);
+    support::pointer(
+        &mut state,
+        (400.0, 300.0),
+        Some((MouseButton::Left, true)),
+        &mut 0,
+    );
+    support::pointer(&mut state, (402.0, 301.0), None, &mut dirty);
+    let started = std::time::Instant::now();
+    let frames = 30;
+    for step in 0..frames {
+        let x = 402.0 + (step % 8) as f64 * 2.0;
+        let y = 301.0 + (step % 8) as f64;
+        support::pointer(&mut state, (x, y), None, &mut dirty);
+        render_dirty_monitors(&mut state, &mut overlay, dirty, true, &mut pacing).unwrap();
+        clear_frame_state(&mut state, &mut dirty, &pacing);
+    }
+    let elapsed = started.elapsed();
+    println!(
+        "selection move: {:.2} ms/frame ({} frames, logical 1400x900 @2x)",
+        elapsed.as_secs_f64() * 1000.0 / frames as f64,
+        frames
+    );
+}
+
+/// 【原生背景测试】【快速拖动】创建与缩放选区时快路径与完整慢路径逐像素一致，含放大镜与把手清除
+#[cfg(target_os = "linux")]
+#[test]
+fn fast_drag_path_matches_full_scene_for_create_and_resize() {
+    use crate::{
+        app::{
+            frame_lifecycle_overlay::Overlay,
+            frame_render::{Pacing, clear_frame_state, render_dirty_monitors},
+            region_rendering_test_support as support,
+        },
+        tools::Tool,
+        types::MouseButton,
+    };
+
+    fn setup() -> crate::editor::EditorState {
+        let mut state = support::editor(2.0, true);
+        state.ui_hidden = true;
+        state.selected_tool = Tool::Selection;
+        state.capture_start.visible = false;
+        state
+    }
+
+    fn compare(overlay: &Overlay, legacy: &crate::editor::EditorState, label: &str) {
+        let mut expected = legacy.canvas[0].clone();
+        crate::renderer::opaque_backdrop::compose(&legacy.captures[0].pixmap, &mut expected, None);
+        let max_diff = overlay.frames[0]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(expected.data().as_chunks::<4>().0)
+            .map(|(bgra, rgba)| {
+                [
+                    bgra[2].abs_diff(rgba[0]),
+                    bgra[1].abs_diff(rgba[1]),
+                    bgra[0].abs_diff(rgba[2]),
+                    bgra[3].abs_diff(rgba[3]),
+                ]
+                .into_iter()
+                .max()
+                .unwrap()
+            })
+            .max()
+            .unwrap();
+        assert!(max_diff <= 2, "{label}: max_diff={max_diff}");
+    }
+
+    // 1. 【创建选区】按住拖出选区，期间显示放大的像素镜与选框边框
+    let mut fast = setup();
+    fast.region_rendering.native_scene = true;
+    let mut legacy = setup();
+    let mut overlay = Overlay::new(&fast.canvas, false);
+    super::configure(&mut fast, &mut overlay, true);
+    let mut pacing = Pacing::new(1);
+    let mut dirty = 1;
+    render_dirty_monitors(&mut fast, &mut overlay, dirty, true, &mut pacing).unwrap();
+    clear_frame_state(&mut fast, &mut dirty, &pacing);
+    for (index, (x, y)) in [(150.0, 120.0), (260.0, 190.0), (320.0, 240.0)]
+        .into_iter()
+        .enumerate()
+    {
+        let button = (index == 0).then_some((MouseButton::Left, true));
+        support::pointer(&mut fast, (x, y), button, &mut dirty);
+        support::pointer(&mut legacy, (x, y), button, &mut 0);
+        render_dirty_monitors(&mut fast, &mut overlay, dirty, true, &mut pacing).unwrap();
+        clear_frame_state(&mut fast, &mut dirty, &pacing);
+        support::paint(&mut legacy, None, true);
+        compare(&overlay, &legacy, "create");
+    }
+
+    // 2. 【缩放选区】按在右下角把手上拖动，同时验证旧边框、旧把手与新放大镜不残留
+    let selection = Rect::from_xywh(90.0, 70.0, 220.0, 160.0);
+    for state in [&mut fast, &mut legacy] {
+        state.selected_tool = Tool::Selection;
+        state.selection.zone = selection;
+        state.selection.prev_zone = selection;
+        state.selection.active_handle = crate::types::SelectionHandle::None;
+        state.selection.creating = false;
+        state.input.mouse_down = false;
+        state.tool_active = false;
+        state.selection.prev_zone = selection;
+    }
+    // 先让覆盖层与对照画布都完整显示新基线选区，再按下把手开始拖动
+    dirty = 1;
+    render_dirty_monitors(&mut fast, &mut overlay, dirty, true, &mut pacing).unwrap();
+    clear_frame_state(&mut fast, &mut dirty, &pacing);
+    support::paint(&mut legacy, None, true);
+    compare(&overlay, &legacy, "baseline");
+    support::pointer(
+        &mut fast,
+        (310.0, 230.0),
+        Some((MouseButton::Left, true)),
+        &mut dirty,
+    );
+    support::pointer(
+        &mut legacy,
+        (310.0, 230.0),
+        Some((MouseButton::Left, true)),
+        &mut 0,
+    );
+    for (x, y) in [(330.0, 250.0), (360.0, 270.0)] {
+        support::pointer(&mut fast, (x, y), None, &mut dirty);
+        support::pointer(&mut legacy, (x, y), None, &mut 0);
+        render_dirty_monitors(&mut fast, &mut overlay, dirty, true, &mut pacing).unwrap();
+        clear_frame_state(&mut fast, &mut dirty, &pacing);
+        support::paint(&mut legacy, None, true);
+        compare(&overlay, &legacy, "resize");
+    }
 }
 
 /// 【原生背景测试】【非整数缩放移动】验证 125%/150%/175% 下区域框选与高亮范围严格重合，移动选区后不残留旧高亮孔洞
