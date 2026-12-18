@@ -47,6 +47,7 @@ pub struct WaylandOverlay {
     runtime: state::OverlayRunTime,
     shell_policy: shell_policy::Policy,
     layer: bool,
+    capture_sizes: Vec<(u32, u32)>,
     faulted: usize,
     composited_background: bool,
     targets: Vec<wayland_client::protocol::wl_output::WlOutput>,
@@ -81,6 +82,7 @@ impl WaylandOverlay {
             runtime: rt,
             shell_policy: shell_policy::Policy::current(),
             layer: layer && has_layer_shell,
+            capture_sizes: Vec::new(),
             faulted: 0,
             composited_background: false,
             targets: Vec::new(),
@@ -107,8 +109,12 @@ impl ScreenOverlay for WaylandOverlay {
     /// 【截图场景】【能力启用】按 captures 准备共享背景，返回当前合成器是否支持完整原生场景
     fn enable_capture_scene(
         &mut self,
-        _captures: &mut [crate::types::Capture],
+        captures: &mut [crate::types::Capture],
     ) -> crate::AppResult<bool> {
+        self.capture_sizes = captures
+            .iter()
+            .map(|capture| (capture.pixmap.width(), capture.pixmap.height()))
+            .collect();
         let enabled = self.runtime.state.image_window.is_none() && self.composited_background;
         self.runtime.state.defer_capture_frame = enabled;
         Ok(enabled)

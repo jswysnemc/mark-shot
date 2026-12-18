@@ -297,35 +297,41 @@ pub(crate) fn rect_difference(a: Rect, b: Rect) -> Vec<Rect> {
     out
 }
 
-/// 【截图选框】【互斥合并】按已有互斥矩形列表加入 rect，重叠部分从新矩形中扣除，保持最终列表互不重叠
-pub(crate) fn push_disjoint_rect(list: &mut Vec<Rect>, rect: Rect) {
-    let mut pending = vec![rect];
-    for existing in list.iter() {
-        if pending.is_empty() {
-            return;
-        }
-        let mut next = Vec::new();
-        for piece in pending {
-            next.extend(rect_difference(piece, *existing));
-        }
-        pending = next;
-    }
-    list.extend(pending);
-}
-
-/// 【截图选框】【边缘窄带】按 selection 与 pad 把边框、把手和抗锯齿范围拆成四条互不重叠的边带
-fn push_selection_bands(out: &mut Vec<Rect>, selection: Rect, pad: f32) {
-    let (left, top, right, bottom) = (
-        selection.left(),
-        selection.top(),
-        selection.right(),
-        selection.bottom(),
-    );
+/// 【截图选框】【边缘窄带】合并新旧选区四边范围，按外侧边框余量与内侧把手半宽生成四条窄带，覆盖描边与八点把手
+fn push_selection_chrome_pair(out: &mut Vec<Rect>, a: Rect, b: Rect, outside: f32, inside: f32) {
+    let left = a.left().min(b.left());
+    let left_max = a.left().max(b.left());
+    let right = a.right().max(b.right());
+    let right_min = a.right().min(b.right());
+    let top = a.top().min(b.top());
+    let top_max = a.top().max(b.top());
+    let bottom = a.bottom().max(b.bottom());
+    let bottom_min = a.bottom().min(b.bottom());
     for rect in [
-        Rect::from_ltrb(left - pad, top - pad, right + pad, top + pad),
-        Rect::from_ltrb(left - pad, bottom - pad, right + pad, bottom + pad),
-        Rect::from_ltrb(left - pad, top, left + pad, bottom),
-        Rect::from_ltrb(right - pad, top, right + pad, bottom),
+        Rect::from_ltrb(
+            left - outside,
+            top - outside,
+            right + outside,
+            top_max + inside,
+        ),
+        Rect::from_ltrb(
+            left - outside,
+            bottom_min - inside,
+            right + outside,
+            bottom + outside,
+        ),
+        Rect::from_ltrb(
+            left - outside,
+            top - outside,
+            left_max + inside,
+            bottom + outside,
+        ),
+        Rect::from_ltrb(
+            right_min - inside,
+            top - outside,
+            right + outside,
+            bottom + outside,
+        ),
     ] {
         if let Some(rect) = rect
             && rect.width() > 0.0
@@ -350,24 +356,32 @@ impl EditorState {
         if prev == cur {
             return Vec::new();
         }
-        let border_width = crate::config::get().selection.border_width;
-        let pad = (border_width * 2.0 + 4.0).max(8.0);
+        let border_width = crate::config::get().selection.border_width.max(1.0);
+        let outside = border_width + 2.0;
+        let inside = 4.5;
+        let dim_pad = 2.0;
         let mut out = Vec::new();
         match (prev, cur) {
             (Some(a), Some(b)) => {
+                // 1. 【选区变化】【遮罩差集】只重合成对称差条带，避免大选区移动时整块遮罩重排
                 for rect in rect_difference(a, b)
                     .into_iter()
                     .chain(rect_difference(b, a))
                 {
-                    if let Some(rect) = expand_rect(&rect, pad) {
+                    if let Some(rect) = expand_rect(&rect, dim_pad) {
                         out.push(rect);
                     }
                 }
-                push_selection_bands(&mut out, a, pad);
-                push_selection_bands(&mut out, b, pad);
+                // 2. 【选区变化】【描边把手】合并新旧四边窄带，重叠部分只保留一次
+                push_selection_chrome_pair(&mut out, a, b, outside, inside);
             }
             (Some(rect), None) | (None, Some(rect)) => {
-                if let Some(rect) = expand_rect(&rect, pad) {
+                if let Some(rect) = Rect::from_ltrb(
+                    rect.left() - outside,
+                    rect.top() - outside,
+                    rect.right() + outside,
+                    rect.bottom() + outside,
+                ) {
                     out.push(rect);
                 }
             }
@@ -445,9 +459,19 @@ impl EditorState {
                 DamageZone::Local { .. } => {}
             }
         }
-        let mut out = Vec::new();
+        let mut out: Vec<Rect> = Vec::new();
         for rect in raw.into_iter().filter_map(clamp) {
-            push_disjoint_rect(&mut out, rect);
+            let contains = |outer: &Rect, inner: &Rect| {
+                outer.left() <= inner.left()
+                    && outer.top() <= inner.top()
+                    && outer.right() >= inner.right()
+                    && outer.bottom() >= inner.bottom()
+            };
+            if out.iter().any(|existing| contains(existing, &rect)) {
+                continue;
+            }
+            out.retain(|existing| !contains(&rect, existing));
+            out.push(rect);
             if out.len() > 48 {
                 return Vec::new();
             }
@@ -587,24 +611,7 @@ mod rect_list_tests {
         }
     }
 
-    /// 【快速拖动测试】【互斥列表】加入重叠矩形后整体互不重叠且面积等于并集
-    #[test]
-    fn disjoint_push_never_double_covers_overlap() {
-        let mut list = Vec::new();
-        push_disjoint_rect(&mut list, rect(10.0, 10.0, 110.0, 80.0));
-        push_disjoint_rect(&mut list, rect(60.0, 40.0, 160.0, 120.0));
-        push_disjoint_rect(&mut list, rect(70.0, 50.0, 90.0, 70.0));
-        for (i, first) in list.iter().enumerate() {
-            for second in &list[i + 1..] {
-                assert!(!overlaps(*first, *second));
-            }
-        }
-        let total: f32 = list.iter().map(|piece| area(*piece)).sum();
-        // 100*70 + 100*80 - 50*40 = 13000
-        assert!((total - 13_000.0).abs() < 0.01, "total={total}");
-    }
-
-    /// 【快速拖动测试】【选区条带】移动大选区几个像素只产生窄条带，面积远小于旧新选区并集
+    /// 【快速拖动测试】【选区条带】移动大选区几个像素只产生少量窄条带，面积远小于旧新选区并集
     #[test]
     fn selection_move_damage_is_perimeter_strips_not_the_whole_box() {
         let mut state = crate::app::region_rendering_test_support::editor(1.0, true);
@@ -614,14 +621,13 @@ mod rect_list_tests {
         let total: f32 = rects.iter().map(|piece| area(*piece)).sum();
         let union_area = area(rect(100.0, 70.0, 404.0, 303.0));
         assert!(!rects.is_empty());
+        assert!(rects.len() <= 12, "move damage rect count={}", rects.len());
         assert!(
-            total < union_area * 0.35,
+            total < union_area * 0.4,
             "move damage area={total} union={union_area}"
         );
-        for (i, first) in rects.iter().enumerate() {
-            for second in &rects[i + 1..] {
-                assert!(!overlaps(*first, *second));
-            }
+        for piece in &rects {
+            assert!(piece.left() >= 0.0 && piece.top() >= 0.0);
         }
     }
 }

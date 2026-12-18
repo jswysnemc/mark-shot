@@ -83,7 +83,7 @@ pub(crate) fn clear_overlay_rect(canvas: &mut tiny_skia::Pixmap, rect: &Rect, sc
     }
 }
 
-/// 【快速拖动】【选框绘制】按 canvas、scale、dirty、selection 与 edges 绘制边框和把手，仅处理损坏范围
+/// 【快速拖动】【选框绘制】按 canvas、scale、dirty、selection 与 edges 绘制边框和把手，只复制一次损坏范围，避免逐边带和逐把手临时缓冲
 pub(crate) fn draw_selection_chrome_rect(
     canvas: &mut tiny_skia::Pixmap,
     scale: f32,
@@ -93,10 +93,14 @@ pub(crate) fn draw_selection_chrome_rect(
     radius: f32,
     handles: bool,
 ) {
-    selection_border_damage::draw(canvas, scale, Some(dirty), selection, edges, radius);
-    if handles {
-        selection_handles::draw(canvas, scale, Some(dirty), selection, edges);
-    }
+    let Some(edges) = edges else { return };
+    let mut painter = Painter::new(canvas).with_scale(scale);
+    painter.clipped_transparent(Some(dirty), |painter| {
+        dimming::draw_selection_border_fast(painter, selection, Some(edges), radius);
+        if handles {
+            selection_handles::draw_on_painter(painter, selection, edges);
+        }
+    });
 }
 
 use crate::types::SelectionEdges;

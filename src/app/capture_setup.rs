@@ -30,13 +30,22 @@ pub(super) async fn start_capture(
         Some(source) => source.prepare(overlay.as_mut())?,
         None => live(conn, launch, prof, overlay.as_mut()).await?,
     };
+    // 1. 【截图场景】【物理对齐】捕获帧决定真实像素网格，逻辑尺寸取整产生的 1px 误差不应关闭原生场景
+    let mut placements = placements;
+    for (placement, capture) in placements.iter_mut().zip(&captures) {
+        placement.native_size = Some((capture.pixmap.width(), capture.pixmap.height()));
+    }
     let compatible = super::frame_backdrop::compatible(&captures, &placements);
     if !compatible {
         overlay.set_composited_background(false);
     }
-    let native_scene = compatible
-        && std::env::var_os("MARK_SHOT_CAPTURE_SCENE").is_none_or(|value| value != "0")
-        && overlay.enable_capture_scene(&mut captures)?;
+    let requested_scene =
+        compatible && std::env::var_os("MARK_SHOT_CAPTURE_SCENE").is_none_or(|value| value != "0");
+    let native_scene = if compatible {
+        requested_scene && overlay.enable_capture_scene(&mut captures)?
+    } else {
+        false
+    };
     log::info!("【截图场景】【能力选择】稀疏前景={native_scene}，原始网格兼容={compatible}");
     // 2. 【截图】【覆盖层显示】原始帧已经进入私有来源后才分配绘制与原生表面，避免两份整屏缓冲叠加缓存写入峰值
     let present_at = std::time::Instant::now();

@@ -101,15 +101,14 @@ pub fn build_placements(outputs: &[Output], hidpi: bool) -> Vec<Placement> {
         .collect()
 }
 
-/// 【截图初始化】【原生网格】按 output 与 hidpi 返回 X11 或 Windows 原生表面尺寸，Wayland 缓冲仍采用合成器逻辑尺寸
+/// 【截图初始化】【原生网格】按 output 与 hidpi 返回真实物理像素尺寸，避免逻辑尺寸取整丢失边缘像素导致原生场景失效
 fn native_pixel_size(output: &Output, hidpi: bool) -> Option<(u32, u32)> {
-    #[cfg(target_os = "linux")]
-    if output.wl_output.is_some() {
-        return None;
-    }
     if !hidpi {
         return None;
     }
+    #[cfg(target_os = "linux")]
+    return output.info.native_size();
+    #[cfg(not(target_os = "linux"))]
     output
         .info
         .modes
@@ -281,5 +280,22 @@ mod tests {
                 "a {logical:?} logical size must not produce inf"
             );
         }
+    }
+
+    /// 【截图初始化测试】【三倍屏取整】逻辑 853 像素乘 3 为 2559 时，放置仍采用输出物理模式 2560，保持原生场景兼容
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn three_x_wayland_placement_keeps_physical_mode_height() {
+        let mut info =
+            crate::types::linux_output::Info::x11(1, "DSI-1".into(), (0, 0), (3840, 2560));
+        info.logical_size = Some((1280, 853));
+        info.scale_factor = 3;
+        let output = Output {
+            wl_output: None,
+            info,
+        };
+        let placements = build_placements(&[output], true);
+        assert_eq!(placements[0].px_size(), (3840, 2560));
+        assert_eq!(placements[0].scale, 3.0);
     }
 }
