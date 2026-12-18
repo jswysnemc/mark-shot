@@ -12,6 +12,7 @@ pub(super) use crate::backend::pointer_coalescing;
 pub(super) mod primary_selection;
 mod scroll_window;
 pub mod seat;
+pub mod touch;
 pub mod xdg;
 
 use std::collections::HashMap;
@@ -61,6 +62,13 @@ pub struct OverlayState {
     pub pointer_seat: Option<wayland_client::protocol::wl_seat::WlSeat>,
     pub pointer_enter_serial: u32,
     pub pointer_surface_idx: Option<usize>,
+    /// 【触摸屏】【触控座席】提供 wl_touch 能力的座席，供触摸事件复用菜单抓取与剪贴板授权
+    pub touch_seat: Option<wayland_client::protocol::wl_seat::WlSeat>,
+    /// 【触摸屏】【单指追踪】只把第一根手指映射为指针，第二条触点按下时忽略
+    pub touch_active: bool,
+    pub touch_id: i32,
+    pub touch_surface: Option<wayland_client::protocol::wl_surface::WlSurface>,
+    pub touch_position: (f64, f64),
     // current cursor shape, and flag is it applied for last enter
     pub current_cursor_icon: CursorIcon,
     pub cursor_applied_since_enter: bool,
@@ -192,6 +200,11 @@ impl OverlayState {
 
             cursors: HashMap::new(),
             pointer_seat: None,
+            touch_seat: None,
+            touch_active: false,
+            touch_id: -1,
+            touch_surface: None,
+            touch_position: (0.0, 0.0),
             current_cursor_icon: CursorIcon::default(),
             cursor_applied_since_enter: false,
             outputs: Vec::new(),

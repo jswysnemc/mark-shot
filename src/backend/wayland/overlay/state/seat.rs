@@ -49,6 +49,10 @@ impl SeatHandler for OverlayState {
                 let _ = self.seat.get_keyboard(qh, &seat, None);
                 self.text_input.bind(&seat, qh);
             }
+            // 【触摸屏】【事件绑定】与指针共用 OverlayEvent；触摸事件在 state/touch.rs 中转换为指针事件
+            Capability::Touch if self.seat.get_touch(qh, &seat).is_ok() => {
+                self.touch_seat = Some(seat.clone());
+            }
             _ => {}
         }
         self.primary_selection.seat(&seat, qh);
@@ -70,6 +74,14 @@ impl SeatHandler for OverlayState {
     ) {
         if capability == Capability::Pointer {
             self.remove_pointer(&seat);
+        }
+        if capability == Capability::Touch {
+            if self.touch_seat.as_ref() == Some(&seat) {
+                self.touch_seat = None;
+            }
+            self.touch_active = false;
+            self.touch_id = -1;
+            self.touch_surface = None;
         }
         if capability == Capability::Keyboard {
             if let Some(focus) = self.text_input.remove(&seat) {
