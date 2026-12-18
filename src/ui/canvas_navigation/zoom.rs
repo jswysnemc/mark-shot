@@ -42,19 +42,20 @@ pub(crate) fn draw(state: &mut EditorState, monitor: usize, dirty: Option<Rect>)
         return;
     };
     let palette = crate::theme::toolbar::Palette::current();
-    let (fill, border, text) = if Mode::current() == Mode::Dark {
-        (
-            Rgba(17, 24, 39, 235),
-            Rgba(148, 163, 184, 80),
-            Rgba(229, 231, 235, 255),
-        )
-    } else {
-        (
-            palette.panel_fill,
-            palette.panel_border,
-            palette.strong_text,
-        )
-    };
+    let (fill, border, text) =
+        if Mode::current() == Mode::Dark && crate::config::get().theme_custom == 0 {
+            (
+                Rgba(17, 24, 39, 235),
+                Rgba(148, 163, 184, 80),
+                Rgba(229, 231, 235, 255),
+            )
+        } else {
+            (
+                palette.panel_fill,
+                palette.panel_border,
+                palette.strong_text,
+            )
+        };
     let rect = preview.rect;
     let point = preview.point;
     let sample = preview.sample;

@@ -20,9 +20,35 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// 【文字识别】【主题读取】按共享主题亮度返回原版明亮或暗色调色板，无参数；仅 OCR 窗口使用这些颜色
+    /// 【文字识别】【主题读取】按共享主题生成窗口配色；未自定义主题时返回原版明暗调色板
     pub fn current() -> Self {
-        Self::new(crate::theme::Mode::current() == crate::theme::Mode::Light)
+        let mode = crate::theme::Mode::current();
+        let config = crate::config::get();
+        if config.theme_custom == 0 {
+            return Self::new(mode == crate::theme::Mode::Light);
+        }
+        Self::from_theme(crate::theme::color::theme(), mode)
+    }
+
+    /// 【界面主题】【主题派生】从已解析的主题角色生成窗口层级配色，保留语义错误色
+    pub(crate) fn from_theme(theme: &crate::config::Theme, mode: crate::theme::Mode) -> Self {
+        let light = mode.resolved() == crate::theme::Mode::Light;
+        let accent = theme.accent;
+        Self {
+            window: theme.background,
+            base: theme.field,
+            error: theme.error,
+            text: theme.foreground,
+            muted: theme.muted,
+            border: theme.border,
+            alternate: theme.track,
+            accent,
+            on_accent: theme.on_accent,
+            pressed: accent.with_alpha(if light { 60 } else { 80 }),
+            segment: theme.field,
+            selected_segment: theme.background,
+            more_icon: theme.muted,
+        }
     }
 
     /// 【文字识别】【主题生成】按 light 返回原版设置界面调色板及 OCR 独有页签颜色，无其他参数

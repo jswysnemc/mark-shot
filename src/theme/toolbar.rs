@@ -63,10 +63,106 @@ pub struct Palette {
     pub tile_checked_text: Rgba,
 }
 
+/// 【界面主题】【显式色判定】任一工具栏颜色被用户显式写入时，Palette::current 使用主题派生路径
+fn toolbar_has_explicit(toolbar: &crate::config::Toolbar) -> bool {
+    [
+        toolbar.background,
+        toolbar.icon,
+        toolbar.icon_hovered,
+        toolbar.icon_selected,
+        toolbar.icon_to,
+        toolbar.button_hovered,
+        toolbar.button_selected,
+        toolbar.separator,
+    ]
+    .iter()
+    .any(|color| color.is_explicit())
+}
+
 impl Palette {
-    /// 【界面主题】【当前配色】返回当前进程工具栏配色，无参数
+    /// 【界面主题】【当前配色】按当前配置主题生成工具栏配色；未自定义主题时保留原版明暗令牌
     pub fn current() -> Self {
-        Self::new(Mode::current())
+        let mode = Mode::current();
+        let config = crate::config::get();
+        if config.theme_custom == 0 && !toolbar_has_explicit(&config.toolbar) {
+            return Self::new(mode);
+        }
+        Self::from_theme(crate::theme::color::theme(), &config.toolbar, mode)
+    }
+
+    /// 【界面主题】【主题派生】从已解析主题与工具栏显式色生成完整 Palette，保留原版明暗尺寸与语义红色
+    pub(crate) fn from_theme(
+        theme: &crate::config::Theme,
+        toolbar: &crate::config::Toolbar,
+        mode: Mode,
+    ) -> Self {
+        let light = mode.resolved() == Mode::Light;
+        let accent = toolbar.button_selected.get();
+        let hover = toolbar.button_hovered.get();
+        let hover_icon = toolbar.icon_hovered.get();
+        let selected_icon = toolbar.icon_selected.get();
+        let foreground = theme.foreground;
+        let muted = theme.muted;
+        let error = theme.error;
+        Self {
+            panel_fill: theme.background,
+            panel_border: theme.border,
+            popup_fill: theme.background,
+            popup_border: theme.border,
+            separator: toolbar.separator.get(),
+            grip_dot: muted.with_alpha(145),
+            grip_dot_hover: foreground.with_alpha(220),
+            grip_dot_disabled: muted.with_alpha(56),
+            grip_hover_fill: foreground.with_alpha(22),
+            text: foreground,
+            strong_text: foreground,
+            muted_text: muted,
+            primary_text: selected_icon,
+            hover_fill: hover,
+            hover_border: hover,
+            hover_text: hover_icon,
+            hover_icon,
+            pressed_fill: hover,
+            pressed_border: hover,
+            active_fill: accent.with_alpha(if light { 36 } else { 58 }),
+            active_border: accent.with_alpha(if light { 110 } else { 145 }),
+            primary_top: accent,
+            primary_bottom: accent,
+            primary_border: accent,
+            primary_hover_top: hover,
+            primary_hover_bottom: hover,
+            primary_hover_border: hover,
+            accent_fill: accent.with_alpha(if light { 26 } else { 34 }),
+            accent_border: accent.with_alpha(if light { 90 } else { 96 }),
+            accent_hover_fill: accent.with_alpha(if light { 52 } else { 58 }),
+            accent_hover_border: accent.with_alpha(150),
+            danger_hover_text: error,
+            danger_hover_fill: error.with_alpha(if light { 40 } else { 64 }),
+            danger_hover_border: error.with_alpha(if light { 110 } else { 135 }),
+            control_fill: theme.field,
+            control_hover_fill: foreground.with_alpha(if light { 18 } else { 26 }),
+            control_border: theme.border,
+            focus_border: accent.with_alpha(170),
+            list_fill: theme.background,
+            list_border: theme.border,
+            selection_fill: accent.with_alpha(68),
+            soft_hover_fill: accent.with_alpha(28),
+            soft_hover_border: accent.with_alpha(84),
+            slider_groove: theme.track,
+            slider_start: accent,
+            slider_end: accent,
+            slider_handle: foreground,
+            slider_handle_border: theme.border,
+            slider_handle_hover_border: accent,
+            tile_fill: theme.field,
+            tile_border: theme.border,
+            tile_hover_fill: accent.with_alpha(36),
+            tile_hover_border: accent.with_alpha(92),
+            tile_checked_top: accent,
+            tile_checked_bottom: accent,
+            tile_checked_border: accent,
+            tile_checked_text: selected_icon,
+        }
     }
 
     /// 【界面主题】【原版配色】按 mode 返回完整配色，尺寸与主题无关

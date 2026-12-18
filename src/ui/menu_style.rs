@@ -34,9 +34,44 @@ pub struct MenuStyle {
 }
 
 impl MenuStyle {
-    /// 【下拉与菜单】【当前主题】无参数，按当前解析后的明暗模式返回统一菜单配色令牌
+    /// 【下拉与菜单】【当前主题】未自定义主题时保留原版明暗令牌，否则按当前配置主题生成菜单配色
     pub fn current() -> Self {
-        Self::new(Mode::current())
+        let mode = Mode::current();
+        let config = crate::config::get();
+        if config.theme_custom == 0 {
+            return Self::new(mode);
+        }
+        Self::from_theme(crate::theme::color::theme(), mode)
+    }
+
+    /// 【下拉与菜单】【主题派生】从已解析主题生成菜单配色，保持选中、悬停与危险状态层次
+    pub(crate) fn from_theme(theme: &crate::config::Theme, mode: Mode) -> Self {
+        let base = Self::new(mode);
+        let light = mode.resolved() == Mode::Light;
+        let accent = theme.accent;
+        let error = theme.error;
+        Self {
+            popup_fill: theme.background,
+            popup_border: theme.border,
+            popup_shadow: base.popup_shadow,
+            text: theme.foreground,
+            muted_text: theme.muted,
+            disabled_text: theme.muted.with_alpha(130),
+            accent,
+            selected_fill: accent.with_alpha(if light { 24 } else { 34 }),
+            selected_border: accent.with_alpha(if light { 76 } else { 88 }),
+            selected_text: accent,
+            hover_fill: theme.hover.with_alpha(if light { 22 } else { 28 }),
+            hover_border: theme.border,
+            hover_text: theme.foreground,
+            selected_hover_fill: accent.with_alpha(if light { 42 } else { 52 }),
+            selected_hover_border: accent.with_alpha(if light { 118 } else { 132 }),
+            danger_text: error,
+            danger_hover_fill: error.with_alpha(if light { 26 } else { 48 }),
+            danger_hover_border: error.with_alpha(if light { 84 } else { 110 }),
+            danger_hover_text: error,
+            separator: theme.border,
+        }
     }
 
     /// 【下拉与菜单】【主题令牌】按 mode 生成选中态与悬停态明确分离的配色表，返回 MenuStyle

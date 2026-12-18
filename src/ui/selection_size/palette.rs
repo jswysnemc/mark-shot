@@ -20,7 +20,28 @@ pub struct Colors {
 impl Colors {
     /// 【选区尺寸】【当前配色】按当前主题返回共用字段与弹层颜色，无参数，不改变输入状态
     pub fn current() -> Self {
-        Self::new(Mode::current())
+        let mode = Mode::current();
+        let config = crate::config::get();
+        if config.theme_custom == 0 {
+            return Self::new(mode);
+        }
+        let theme = crate::theme::color::theme();
+        let palette = Palette::current();
+        Self {
+            text: theme.foreground,
+            muted: theme.muted,
+            hover: theme
+                .foreground
+                .with_alpha(if mode == Mode::Light { 18 } else { 24 }),
+            fill: theme.background,
+            border: theme.border,
+            separator: palette.separator,
+            accent: theme.accent,
+            editor_text: theme.foreground,
+            editor_fill: theme.field,
+            editor_border: theme.accent.with_alpha(170),
+            editor_selection: theme.accent.with_alpha(110),
+        }
     }
 
     /// 【选区尺寸】【配色映射】按 mode 返回原版颜色，暗色使用独立底板，亮色复用统一工具栏

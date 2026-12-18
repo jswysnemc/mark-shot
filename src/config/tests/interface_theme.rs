@@ -125,3 +125,37 @@ fn explicit_light_replaces_builtin_dark_roles_before_the_first_frame() {
     assert_eq!(config.model_picker.background.get(), expected.background);
     assert_eq!(config.toasts.background.get(), expected.background);
 }
+
+/// 【主题配置测试】【matugen 派生】自定义主题颜色必须取代工具栏、菜单与窗口的原版蓝绿硬编码
+#[test]
+fn custom_theme_colors_drive_toolbar_menu_and_window_palettes() {
+    let config = super::super::loading::parse(
+        "[ui]\ntheme=\"dark\"\n[theme]\nbackground=\"#191a13F2\"\nforeground=\"#fdfdf7\"\nmuted=\"#acaba2\"\nhover=\"#e8fda0\"\naccent=\"#e8fda0\"\non_accent=\"#526217\"\nerror=\"#ff7351\"\nborder=\"#48484199\"\nfield=\"#1f2019\"\ntrack=\"#484841\"\n[toolbar]\nseparator=\"#484841\"\n",
+        "palette-theme-test",
+    );
+    assert_ne!(config.theme_custom, 0);
+    let accent = crate::theme::Rgba(0xe8, 0xfd, 0xa0, 255);
+    let on_accent = crate::theme::Rgba(0x52, 0x62, 0x17, 255);
+    let error = crate::theme::Rgba(0xff, 0x73, 0x51, 255);
+    let toolbar = Palette::from_theme(&config.theme, &config.toolbar, Mode::Dark);
+    assert_eq!(toolbar.primary_top, accent);
+    assert_eq!(toolbar.primary_bottom, accent);
+    assert_eq!(toolbar.hover_fill, accent);
+    assert_eq!(toolbar.hover_icon, on_accent);
+    assert_eq!(toolbar.primary_text, on_accent);
+    assert_eq!(toolbar.active_fill, accent.with_alpha(58));
+    assert_eq!(toolbar.separator, crate::theme::Rgba(0x48, 0x48, 0x41, 255));
+    assert_eq!(toolbar.danger_hover_text, error);
+    assert_eq!(
+        toolbar.panel_fill,
+        crate::theme::Rgba(0x19, 0x1a, 0x13, 0xF2)
+    );
+    let menu = crate::ui::menu_style::MenuStyle::from_theme(&config.theme, Mode::Dark);
+    assert_eq!(menu.accent, accent);
+    assert_eq!(menu.hover_fill, accent.with_alpha(28));
+    assert_eq!(menu.danger_text, error);
+    let window = crate::theme::window::Palette::from_theme(&config.theme, Mode::Dark);
+    assert_eq!(window.accent, accent);
+    assert_eq!(window.on_accent, on_accent);
+    assert_eq!(window.error, error);
+}

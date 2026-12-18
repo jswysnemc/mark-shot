@@ -52,6 +52,7 @@ fn border(p: &mut Painter, rect: Rect, radius: f32, color: Rgba) {
 /// 【截图工具栏】【内容绘制】将 toolbar 的本地按钮、分组和握柄绘入 p
 fn content(p: &mut Painter, toolbar: &Toolbar) {
     let cfg = &crate::config::get().toolbar;
+    let palette = crate::theme::toolbar::Palette::current();
     if !toolbar.window_bar {
         let rect = Rect::from_xywh(0.5, 0.5, toolbar.size.0 - 1.0, toolbar.size.1 - 1.0).unwrap();
         p.fill_rounded(rect, 11.0, cfg.background.get());
@@ -70,7 +71,7 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
                 grip.left() + grip.width() / 2.0 + dx,
                 grip.top() + grip.height() / 2.0 + dy,
                 1.25,
-                crate::theme::toolbar::Palette::current().grip_dot,
+                palette.grip_dot,
             );
         }
     }
@@ -101,11 +102,7 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
                 )
             };
             if let Some(separator) = separator {
-                p.fill_rounded(
-                    separator,
-                    0.0,
-                    crate::theme::toolbar::Palette::current().separator,
-                );
+                p.fill_rounded(separator, 0.0, palette.separator);
             }
             continue;
         };
@@ -120,20 +117,20 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
         let cancel = *button == ToolbarButton::Cancel;
         let fill = if save {
             Some(if hovered {
-                crate::theme::toolbar::Palette::current().primary_top
+                palette.primary_top
             } else {
-                crate::theme::toolbar::Palette::current().primary_bottom
+                palette.primary_bottom
             })
         } else if hovered && cancel {
-            Some(crate::theme::toolbar::Palette::current().danger_hover_fill)
+            Some(palette.danger_hover_fill)
         } else if hovered && copy {
-            Some(crate::theme::toolbar::Palette::current().accent_hover_fill)
+            Some(palette.accent_hover_fill)
         } else if hovered {
-            Some(crate::theme::toolbar::Palette::current().hover_fill)
+            Some(palette.hover_fill)
         } else if selected {
-            Some(crate::theme::toolbar::Palette::current().active_fill)
+            Some(palette.active_fill)
         } else if copy {
-            Some(crate::theme::toolbar::Palette::current().accent_fill)
+            Some(palette.accent_fill)
         } else {
             None
         };
@@ -143,9 +140,9 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
                     cell,
                     6.0,
                     if hovered {
-                        crate::theme::toolbar::Palette::current().primary_border
+                        palette.primary_border
                     } else {
-                        crate::theme::toolbar::Palette::current().primary_top
+                        palette.primary_top
                     }
                     .into(),
                     fill.into(),
@@ -154,19 +151,19 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
                 p.fill_rounded(cell, 6.0, fill);
             }
             let edge = if save && hovered {
-                crate::theme::toolbar::Palette::current().primary_hover_border
+                palette.primary_hover_border
             } else if save {
-                crate::theme::toolbar::Palette::current().primary_border
+                palette.primary_border
             } else if hovered && cancel {
-                crate::theme::toolbar::Palette::current().danger_hover_border
+                palette.danger_hover_border
             } else if hovered && copy {
-                crate::theme::toolbar::Palette::current().accent_hover_border
+                palette.accent_hover_border
             } else if hovered {
-                crate::theme::toolbar::Palette::current().hover_border
+                palette.hover_border
             } else if selected {
-                crate::theme::toolbar::Palette::current().active_border
+                palette.active_border
             } else if copy {
-                crate::theme::toolbar::Palette::current().accent_border
+                palette.accent_border
             } else {
                 fill
             };
@@ -175,11 +172,11 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
         let ink = if disabled {
             cfg.icon.get().with_alpha(90)
         } else if save {
-            Rgba(255, 255, 255, 255)
+            cfg.icon_selected.get()
         } else if hovered && cancel {
-            crate::theme::toolbar::Palette::current().danger_hover_text
+            palette.danger_hover_text
         } else if hovered && !copy {
-            crate::theme::toolbar::Palette::current().hover_icon
+            palette.hover_icon
         } else {
             cfg.icon.get()
         };
