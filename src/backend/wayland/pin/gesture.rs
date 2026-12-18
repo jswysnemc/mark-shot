@@ -83,6 +83,9 @@ impl Pin {
 
     /// 【贴图】【光标切换】按 position 和当前手势显示边缘、文字或拖动光标，不改变窗口几何
     pub fn cursor(&self, position: (f64, f64)) {
+        if self.touch_active {
+            return;
+        }
         let edge = self
             .drag
             .and_then(|drag| match drag.kind {
@@ -165,7 +168,7 @@ impl Pin {
         });
         self.native_resizing = false;
         if let Shell::Window(window) = &self.shell
-            && let Some(seat) = &self.pointer_seat
+            && let Some(seat) = self.pointer_seat.as_ref().or(self.touch_seat.as_ref())
         {
             if let Some(edge) = edge {
                 window.resize(seat, serial, native_edge(edge));

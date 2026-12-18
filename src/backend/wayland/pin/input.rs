@@ -8,11 +8,12 @@ use crate::{
 use smithay_client_toolkit::seat::{
     Capability, SeatHandler, SeatState,
     keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers, RawModifiers, RepeatInfo},
-    pointer::{PointerEvent, PointerEventKind, PointerHandler},
+    pointer::{PointerData, PointerEvent, PointerEventKind, PointerHandler},
+    touch::TouchHandler,
 };
 use wayland_client::{
-    Connection, QueueHandle,
-    protocol::{wl_keyboard, wl_pointer, wl_seat, wl_surface},
+    Connection, Proxy, QueueHandle,
+    protocol::{wl_keyboard, wl_pointer, wl_seat, wl_surface, wl_touch::WlTouch},
 };
 const LEFT: u32 = 0x110;
 const RIGHT: u32 = 0x111;
@@ -66,6 +67,101 @@ impl Pin {
     }
 }
 
+impl Pin {
+    /// 【贴图】【统一指针】处理鼠标或触摸合成事件，from_touch 保留触摸手势并跳过指针光标协议
+    fn pointer_event(
+        &mut self,
+        qh: &QueueHandle<Self>,
+        seat: Option<&wl_seat::WlSeat>,
+        event: &PointerEvent,
+        from_touch: bool,
+    ) {
+        if let PointerEventKind::Press { serial, .. } | PointerEventKind::Release { serial, .. } =
+            event.kind
+            && serial != 0
+            && let Some(core) = &self.clipboard
+            && let Some(seat) = seat
+        {
+            let mut core = core.borrow_mut();
+            core.input(seat.clone(), serial, false);
+            core.advance(None);
+        }
+        let position = event.position;
+        if &event.surface == self.shell.surface() {
+            self.last_position = position;
+        }
+        if self.menu_pointer(event, qh) {
+            return;
+        }
+        if &event.surface != self.shell.surface() {
+            return;
+        }
+        match event.kind {
+            PointerEventKind::Enter { serial } => {
+                self.serial = serial;
+                // 1. 【贴图】【系统移动结束】合成器交还普通窗口指针后清除移动状态，原生缩放仍等待最终尺寸配置
+                if !from_touch
+                    && matches!(self.shell, super::runtime::Shell::Window(_))
+                    && self
+                        .drag
+                        .is_some_and(|drag| matches!(drag.kind, super::gesture::Kind::Move))
+                {
+                    self.finish_gesture(qh);
+                }
+                if !from_touch {
+                    self.cursor(position);
+                }
+            }
+            PointerEventKind::Press {
+                button: RIGHT,
+                serial,
+                ..
+            } => {
+                let result = self.open_menu(qh, position, serial);
+                self.report(result);
+            }
+            PointerEventKind::Press {
+                button: LEFT,
+                serial,
+                ..
+            } => {
+                self.begin_gesture(position, serial);
+            }
+            PointerEventKind::Motion { .. } => self.continue_gesture(position, qh),
+            PointerEventKind::Release { button: LEFT, .. } => {
+                self.finish_gesture(qh);
+                if !from_touch {
+                    self.cursor(position);
+                }
+            }
+            PointerEventKind::Axis { vertical, .. } if self.popup.is_none() && !from_touch => {
+                let old_size = self.size;
+                let point = self.local_point(position);
+                let factor = 1.08_f32.powf(-vertical.absolute as f32 / 15.0);
+                if self.image.scale(self.image.zoom * factor) {
+                    self.position.0 += (point.0
+                        * (1.0 - self.image.size().0 as f64 / old_size.0 as f64))
+                        .round() as i32;
+                    self.position.1 += (point.1
+                        * (1.0 - self.image.size().1 as f64 / old_size.1 as f64))
+                        .round() as i32;
+                    // 1. 【贴图】【滚轮锚点】已有移动从新大小继续，避免下一次指针事件恢复旧倍率
+                    if let Some(drag) = &mut self.drag {
+                        drag.start = crate::features::pinned_image::placement::Geometry::new(
+                            self.position,
+                            self.image.size(),
+                        );
+                        drag.pointer = drag.global(position);
+                    }
+                    self.resize(false, qh);
+                    self.feedback.zoom(self.image.zoom);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 impl PointerHandler for Pin {
     /// 【贴图】【指针事件】按 events 顺序区分主表面和菜单表面；右键不能选择菜单动作
     fn pointer_frame(
@@ -75,88 +171,182 @@ impl PointerHandler for Pin {
         pointer: &wl_pointer::WlPointer,
         events: &[PointerEvent],
     ) {
+        let Some(data) = Proxy::data::<PointerData<()>>(pointer) else {
+            return;
+        };
+        let seat = data.seat().clone();
         for event in events {
-            if let PointerEventKind::Press { serial, .. } | PointerEventKind::Release { serial, .. } =
-                event.kind
-                && let Some(core) = &self.clipboard
-                && let Some(data) = wayland_client::Proxy::data::<
-                    smithay_client_toolkit::seat::pointer::PointerData<()>,
-                >(pointer)
-            {
-                let mut core = core.borrow_mut();
-                core.input(data.seat().clone(), serial, false);
-                core.advance(None);
-            }
-            let position = event.position;
-            if &event.surface == self.shell.surface() {
-                self.last_position = position;
-            }
-            if self.menu_pointer(event, qh) {
-                continue;
-            }
-            if &event.surface != self.shell.surface() {
-                continue;
-            }
-            match event.kind {
-                PointerEventKind::Enter { serial } => {
-                    self.serial = serial;
-                    // 1. 【贴图】【系统移动结束】合成器交还普通窗口指针后清除移动状态，原生缩放仍等待最终尺寸配置
-                    if matches!(self.shell, super::runtime::Shell::Window(_))
-                        && self
-                            .drag
-                            .is_some_and(|drag| matches!(drag.kind, super::gesture::Kind::Move))
-                    {
-                        self.finish_gesture(qh);
-                    }
-                    self.cursor(position);
-                }
-                PointerEventKind::Press {
-                    button: RIGHT,
-                    serial,
-                    ..
-                } => {
-                    let result = self.open_menu(qh, position, serial);
-                    self.report(result);
-                }
-                PointerEventKind::Press {
-                    button: LEFT,
-                    serial,
-                    ..
-                } => {
-                    self.begin_gesture(position, serial);
-                }
-                PointerEventKind::Motion { .. } => self.continue_gesture(position, qh),
-                PointerEventKind::Release { button: LEFT, .. } => {
-                    self.finish_gesture(qh);
-                    self.cursor(position);
-                }
-                PointerEventKind::Axis { vertical, .. } if self.popup.is_none() => {
-                    let old_size = self.size;
-                    let point = self.local_point(position);
-                    let factor = 1.08_f32.powf(-vertical.absolute as f32 / 15.0);
-                    if self.image.scale(self.image.zoom * factor) {
-                        self.position.0 += (point.0
-                            * (1.0 - self.image.size().0 as f64 / old_size.0 as f64))
-                            .round() as i32;
-                        self.position.1 += (point.1
-                            * (1.0 - self.image.size().1 as f64 / old_size.1 as f64))
-                            .round() as i32;
-                        // 1. 【贴图】【滚轮锚点】已有移动从新大小继续，避免下一次指针事件恢复旧倍率
-                        if let Some(drag) = &mut self.drag {
-                            drag.start = crate::features::pinned_image::placement::Geometry::new(
-                                self.position,
-                                self.image.size(),
-                            );
-                            drag.pointer = drag.global(position);
-                        }
-                        self.resize(false, qh);
-                        self.feedback.zoom(self.image.zoom);
-                    }
-                }
-                _ => {}
-            }
+            self.pointer_event(qh, Some(&seat), event, false);
         }
     }
+}
+
+impl TouchHandler for Pin {
+    /// 【贴图】【触摸按下】首指映射为左键按下，第二指忽略
+    fn down(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        _: &WlTouch,
+        serial: u32,
+        time: u32,
+        surface: wl_surface::WlSurface,
+        id: i32,
+        position: (f64, f64),
+    ) {
+        if self.touch_active {
+            // 【贴图】【双指菜单】第一指未移动时第二指按下把当前触摸转换为右键菜单，触摸屏也可使用贴图菜单
+            if !self.touch_moved
+                && !self.touch_consumed
+                && self.popup.is_none()
+                && let Some(surface) = self.touch_surface.clone()
+            {
+                self.touch_consumed = true;
+                let position = self.touch_position;
+                let seat = self.touch_seat.clone();
+                let release = PointerEvent {
+                    surface,
+                    position,
+                    kind: PointerEventKind::Release {
+                        time,
+                        button: LEFT,
+                        serial: 0,
+                    },
+                };
+                self.pointer_event(qh, seat.as_ref(), &release, true);
+                if let Err(error) = self.open_menu(qh, position, serial) {
+                    log::error!("【贴图】【触摸菜单】无法打开菜单: {error}");
+                }
+            }
+            return;
+        }
+        self.touch_active = true;
+        self.touch_id = id;
+        self.touch_position = position;
+        self.touch_origin = position;
+        self.touch_press_serial = serial;
+        self.touch_moved = false;
+        self.touch_consumed = false;
+        self.touch_surface = Some(surface.clone());
+        let seat = self.touch_seat.clone();
+        let press = PointerEvent {
+            surface,
+            position,
+            kind: PointerEventKind::Press {
+                time,
+                button: LEFT,
+                serial,
+            },
+        };
+        self.pointer_event(qh, seat.as_ref(), &press, true);
+    }
+
+    /// 【贴图】【触摸移动】同一触点移动时继续拖动、缩放或选字
+    fn motion(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        _: &WlTouch,
+        time: u32,
+        id: i32,
+        position: (f64, f64),
+    ) {
+        if !self.touch_active || self.touch_id != id || self.touch_consumed {
+            return;
+        }
+        self.touch_position = position;
+        let dx = position.0 - self.touch_origin.0;
+        let dy = position.1 - self.touch_origin.1;
+        if dx * dx + dy * dy > 144.0 {
+            self.touch_moved = true;
+        }
+        if let Some(surface) = self.touch_surface.clone() {
+            let seat = self.touch_seat.clone();
+            let event = PointerEvent {
+                surface,
+                position,
+                kind: PointerEventKind::Motion { time },
+            };
+            self.pointer_event(qh, seat.as_ref(), &event, true);
+        }
+    }
+
+    /// 【贴图】【触摸抬起】释放左键并完成手势
+    fn up(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        _: &WlTouch,
+        serial: u32,
+        time: u32,
+        id: i32,
+    ) {
+        if !self.touch_active || self.touch_id != id {
+            return;
+        }
+        self.touch_id = -1;
+        if !self.touch_consumed
+            && let Some(surface) = self.touch_surface.take()
+        {
+            let position = self.touch_position;
+            let seat = self.touch_seat.clone();
+            let event = PointerEvent {
+                surface,
+                position,
+                kind: PointerEventKind::Release {
+                    time,
+                    button: LEFT,
+                    serial,
+                },
+            };
+            self.pointer_event(qh, seat.as_ref(), &event, true);
+        } else {
+            self.touch_surface = None;
+        }
+        self.touch_active = false;
+        self.touch_consumed = false;
+    }
+
+    /// 【贴图】【触摸取消】取消手势并结束当前抓取状态
+    fn cancel(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &WlTouch) {
+        if !self.touch_active {
+            return;
+        }
+        self.touch_id = -1;
+        if !self.touch_consumed
+            && let Some(surface) = self.touch_surface.take()
+        {
+            let position = self.touch_position;
+            let seat = self.touch_seat.clone();
+            let event = PointerEvent {
+                surface,
+                position,
+                kind: PointerEventKind::Release {
+                    time: 0,
+                    button: LEFT,
+                    serial: 0,
+                },
+            };
+            self.pointer_event(qh, seat.as_ref(), &event, true);
+        } else {
+            self.touch_surface = None;
+        }
+        self.touch_active = false;
+        self.touch_consumed = false;
+    }
+
+    fn shape(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlTouch,
+        _: i32,
+        _: f64,
+        _: f64,
+    ) {
+    }
+
+    fn orientation(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: i32, _: f64) {}
 }
 
 impl KeyboardHandler for Pin {
@@ -292,6 +482,12 @@ impl SeatHandler for Pin {
             Capability::Keyboard if self.keyboard.is_none() => {
                 self.keyboard = self.seats.get_keyboard(qh, &seat, None).ok();
             }
+            Capability::Touch if self.touch.is_none() => {
+                if let Ok(touch) = self.seats.get_touch(qh, &seat) {
+                    self.touch = Some(touch);
+                    self.touch_seat = Some(seat);
+                }
+            }
             _ => {}
         }
     }
@@ -327,12 +523,25 @@ impl SeatHandler for Pin {
                 }
                 self.mods = Mods::default();
             }
+            Capability::Touch if self.touch_seat.as_ref() == Some(&seat) => {
+                if let Some(touch) = self.touch.take()
+                    && touch.version() >= 3
+                {
+                    touch.release();
+                }
+                self.touch_seat = None;
+                self.touch_active = false;
+                self.touch_id = -1;
+                self.touch_surface = None;
+                self.finish_gesture(qh);
+            }
             _ => {}
         }
     }
-    /// 【贴图】【座席移除】释放 seat 的指针与键盘
+    /// 【贴图】【座席移除】释放 seat 的指针、键盘与触摸
     fn remove_seat(&mut self, conn: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
         self.remove_capability(conn, qh, seat.clone(), Capability::Pointer);
+        self.remove_capability(conn, qh, seat.clone(), Capability::Touch);
         self.remove_capability(conn, qh, seat, Capability::Keyboard);
     }
 }
