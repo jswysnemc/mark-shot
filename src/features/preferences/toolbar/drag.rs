@@ -39,6 +39,17 @@ impl Drag {
 
 /// 【工具栏设置】【栏内编辑】按 profile 返回 config 的可修改项目，图片场景沿用主栏
 pub(super) fn items(config: &mut ToolbarLayout, profile: Profile) -> &mut Vec<ToolbarItem> {
+    if profile == Profile::Compact {
+        if config
+            .compact
+            .as_ref()
+            .is_none_or(|items| items.contains(&ToolbarItem::Seperator))
+        {
+            let items = config.compact_items();
+            config.compact = Some(items);
+        }
+        return config.compact.as_mut().expect("compact items initialized");
+    }
     match profile {
         Profile::Actions => &mut config.actions,
         _ => &mut config.main,
@@ -82,9 +93,11 @@ pub(super) fn update(state: &mut Preferences, position: (f64, f64)) {
         return;
     };
     drag.active |= (position.0 - drag.start.0).hypot(position.1 - drag.start.1) >= 4.0;
-    drag.target = Profile::ALL
-        .into_iter()
-        .find_map(|profile| {
+    drag.target = layout
+        .bars
+        .iter()
+        .find_map(|bar| {
+            let profile = bar.profile;
             layout.insertion(profile, position).map(|index| {
                 let index = if let Source::Bar(source, original) = drag.source {
                     index.saturating_sub(usize::from(source == profile && original < index))

@@ -479,6 +479,7 @@ impl Preferences {
                 self.toolbar.cancel();
                 self.toolbar.config = serde_json::from_value(self.values["toolbar_layout"].clone())
                     .unwrap_or_default();
+                self.toolbar.sync_profile();
                 self.page_scroll[self.page as usize] = self.scroll;
                 self.page = page;
                 if page == Page::Ocr {

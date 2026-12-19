@@ -65,6 +65,35 @@ fn legacy_fullscreen_fields_do_not_override_the_two_bars() {
     let serialized = serde_json::to_value(json_layout).unwrap();
     assert!(serialized.get("fullscreen").is_none());
     assert!(serialized.get("fullscreen_vertical").is_none());
+    assert!(serialized.get("compact").is_none());
+}
+
+/// 【工具栏回归】【简洁单栏】无参数，未配置时沿用两栏合并按钮并移除分隔线，覆盖配置可独立保存与往返
+#[test]
+fn compact_items_fallback_and_override_round_trip() {
+    let layout = ToolbarLayout {
+        main: list(&["selection", "separator", "copy"]),
+        actions: list(&["save", "separator", "cancel"]),
+        ..Default::default()
+    };
+    assert_eq!(
+        layout.compact_items(),
+        list(&["selection", "copy", "save", "cancel"])
+    );
+    assert_eq!(Profile::Compact.key(), "compact");
+    assert_eq!(
+        Profile::Compact.items(&layout).as_ref(),
+        layout.compact_items()
+    );
+    let mut custom = layout.clone();
+    custom.compact = Some(list(&["pen", "separator", "undo"]));
+    assert_eq!(custom.compact_items(), list(&["pen", "undo"]));
+    let encoded = serde_json::to_value(&custom).unwrap();
+    assert_eq!(encoded["compact"], json!(["pen", "separator", "undo"]));
+    let decoded: ToolbarLayout = serde_json::from_value(encoded).unwrap();
+    assert_eq!(decoded, custom);
+    let toml_layout: ToolbarLayout = toml::from_str("compact = ['pen', 'copy']\n").unwrap();
+    assert_eq!(toml_layout.compact_items(), list(&["pen", "copy"]));
 }
 
 /// 【工具栏回归】【录屏默认升级】旧完整默认主栏自动加入录屏，用户明确配置的精简主栏保持原样

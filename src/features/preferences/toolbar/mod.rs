@@ -10,7 +10,7 @@ mod shortcuts;
 mod tests;
 
 use crate::{
-    config::toolbar_layout::{Profile, ToolbarLayout},
+    config::toolbar_layout::{Profile, ToolbarLayout, Variant},
     renderer::Icons,
 };
 
@@ -32,9 +32,33 @@ pub(super) struct Editor {
 impl Editor {
     /// 【工具栏设置】【页面构造】按 values 载入有效布局，图标延迟到首次打开页面解析，返回状态
     pub fn new(values: &serde_json::Value) -> Self {
+        let config = serde_json::from_value(values["toolbar_layout"].clone()).unwrap_or_default();
+        let profile = Self::profile_for(&config);
         Self {
-            config: serde_json::from_value(values["toolbar_layout"].clone()).unwrap_or_default(),
+            config,
+            profile,
             ..Default::default()
+        }
+    }
+
+    /// 【工具栏设置】【模式同步】无参数，按当前布局变体选择默认编辑栏，简洁单栏使用独立单栏配置
+    pub fn sync_profile(&mut self) {
+        let profile = Self::profile_for(&self.config);
+        if self.profile != profile {
+            self.profile = profile;
+            self.selected = None;
+            self.drag = None;
+            self.keyboard = None;
+            self.pressed = None;
+        }
+    }
+
+    /// 【工具栏设置】【默认栏位】按 config 的布局变体返回默认编辑栏，无副作用
+    fn profile_for(config: &ToolbarLayout) -> Profile {
+        if config.variant == Variant::Compact {
+            Profile::Compact
+        } else {
+            Profile::Main
         }
     }
 

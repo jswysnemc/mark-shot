@@ -25,6 +25,12 @@ pub struct ToolbarLayout {
     pub main: Vec<ToolbarItem>,
     #[serde(with = "items")]
     pub actions: Vec<ToolbarItem>,
+    #[serde(
+        default,
+        with = "optional_items",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub compact: Option<Vec<ToolbarItem>>,
     pub main_vertical: bool,
     pub actions_vertical: bool,
 }
@@ -36,6 +42,7 @@ impl Default for ToolbarLayout {
             variant: Variant::Classic,
             main: ITEMS.to_vec(),
             actions: ACTION_ITEMS.to_vec(),
+            compact: None,
             main_vertical: false,
             actions_vertical: true,
         }
@@ -48,6 +55,7 @@ pub enum Profile {
     Main,
     Actions,
     Fullscreen,
+    Compact,
 }
 
 impl Profile {
@@ -59,6 +67,7 @@ impl Profile {
             Self::Main => "main",
             Self::Actions => "actions",
             Self::Fullscreen => "fullscreen",
+            Self::Compact => "compact",
         }
     }
 
@@ -68,9 +77,11 @@ impl Profile {
             (Self::Main, true) => "主工具栏",
             (Self::Actions, true) => "侧工具栏",
             (Self::Fullscreen, true) => "图片 / 全屏",
+            (Self::Compact, true) => "简洁工具栏",
             (Self::Main, false) => "Main",
             (Self::Actions, false) => "Side toolbar",
             (Self::Fullscreen, false) => "Image / full",
+            (Self::Compact, false) => "Compact toolbar",
         }
     }
 
@@ -80,6 +91,7 @@ impl Profile {
             Self::Main => Cow::Borrowed(&config.main),
             Self::Actions => Cow::Borrowed(&config.actions),
             Self::Fullscreen => Cow::Owned(config.merged()),
+            Self::Compact => Cow::Owned(config.compact_items()),
         }
     }
 
@@ -89,6 +101,7 @@ impl Profile {
             Self::Main => config.main_vertical,
             Self::Actions => config.actions_vertical,
             Self::Fullscreen => config.main_vertical,
+            Self::Compact => config.main_vertical,
         }
     }
 }
@@ -115,6 +128,15 @@ impl ToolbarLayout {
             }
         }
         merged
+    }
+
+    /// 【工具栏配置】【简洁单栏】无参数，返回简洁布局的自定义按钮；未单独配置时沿用两栏合并结果并移除无效分隔线
+    pub fn compact_items(&self) -> Vec<ToolbarItem> {
+        let items = self.compact.clone().unwrap_or_else(|| self.merged());
+        items
+            .into_iter()
+            .filter(|item| *item != ToolbarItem::Seperator)
+            .collect()
     }
 }
 
@@ -181,5 +203,37 @@ mod items {
             return Ok(ITEMS.to_vec());
         }
         Ok(items)
+    }
+}
+
+mod optional_items {
+    use super::*;
+    /// 【工具栏配置】【可选写入】把简洁单栏覆盖按稳定身份写入 serializer，未配置时省略字段
+    pub fn serialize<S: serde::Serializer>(
+        value: &Option<Vec<ToolbarItem>>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        match value {
+            Some(items) => items::serialize(items, serializer),
+            None => serializer.serialize_none(),
+        }
+    }
+    /// 【工具栏配置】【可选读取】从 deserializer 解析简洁单栏覆盖并校验，缺省返回空值沿用合并结果
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Vec<ToolbarItem>>, D::Error> {
+        let Some(names) = Option::<Vec<String>>::deserialize(deserializer)? else {
+            return Ok(None);
+        };
+        let items = names
+            .iter()
+            .map(|name| {
+                catalog::parse(name).ok_or_else(|| {
+                    serde::de::Error::custom(format!("unknown toolbar item: {name}"))
+                })
+            })
+            .collect::<Result<Vec<_>, D::Error>>()?;
+        validate(&items).map_err(serde::de::Error::custom)?;
+        Ok(Some(items))
     }
 }

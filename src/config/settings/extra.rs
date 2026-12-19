@@ -85,8 +85,8 @@ pub(super) const ENTRIES: &[Entry] = &[
         Toolbar,
         "toolbar_layout",
         "layout",
-        "主栏、侧栏与工具池",
-        "Main toolbar, side toolbar and tool pool",
+        "自定义工具栏与工具池",
+        "Customize toolbars and tool pool",
         Kind::Link(Page::Toolbar)
     ),
     field!(

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     backend::window::{LEFT_BUTTON, WindowAction, WindowEvent},
-    config::toolbar_layout::ToolbarLayout,
+    config::toolbar_layout::{Profile, ToolbarLayout, Variant},
     keys::Key,
     ui::toolbar::{ToolbarItem, catalog},
 };
@@ -20,15 +20,16 @@ pub(super) fn save_layout(
     selected: Option<usize>,
 ) -> bool {
     let value = serde_json::to_value(&config).unwrap();
-    let result = crate::config::preferences::write_fields(
-        &state.path,
-        "toolbar_layout",
-        &[
+    let fields = if config.variant == Variant::Compact {
+        vec![("compact", value["compact"].clone())]
+    } else {
+        vec![
             ("main", value["main"].clone()),
             ("actions", value["actions"].clone()),
-        ],
-    )
-    .and_then(|()| crate::config::preferences::read(&state.path));
+        ]
+    };
+    let result = crate::config::preferences::write_fields(&state.path, "toolbar_layout", &fields)
+        .and_then(|()| crate::config::preferences::read(&state.path));
     match result {
         Ok(values) => {
             state.values = values;
@@ -100,10 +101,14 @@ pub(super) fn activate(state: &mut Preferences, hit: Hit) {
             state.toolbar.selected = Some(index);
         }
         Hit::Add(item) => {
-            if item != ToolbarItem::Seperator
-                && (state.toolbar.config.main.contains(&item)
-                    || state.toolbar.config.actions.contains(&item))
-            {
+            let duplicate = if state.toolbar.profile == Profile::Compact {
+                items.contains(&item)
+            } else {
+                item != ToolbarItem::Seperator
+                    && (state.toolbar.config.main.contains(&item)
+                        || state.toolbar.config.actions.contains(&item))
+            };
+            if duplicate {
                 return;
             }
             let index = state
@@ -117,6 +122,11 @@ pub(super) fn activate(state: &mut Preferences, hit: Hit) {
         Hit::Reset(profile) => {
             state.toolbar.profile = profile;
             state.toolbar.selected = None;
+            if profile == Profile::Compact {
+                let restored = ToolbarLayout::default().compact_items();
+                save(state, restored, None);
+                return;
+            }
             let mut config = state.toolbar.config.clone();
             let restored = profile.items(&ToolbarLayout::default()).to_vec();
             let other = if profile == crate::config::toolbar_layout::Profile::Main {

@@ -136,13 +136,18 @@ pub(in crate::features::preferences) fn draw(
     let positions = super::drag::positions(state, &layout);
     let shortcut_label = super::shortcuts::label(state);
     let profile = state.toolbar.profile;
+    let compact = state.toolbar.config.variant == crate::config::toolbar_layout::Variant::Compact;
     let captions: Vec<_> = layout
         .bars
         .iter()
         .map(|bar| caption(state, bar, hover))
         .collect();
     let pool_title = if chinese {
-        format!("工具池 · 拖入任意栏，点击添加到{}", profile.label(true))
+        if compact {
+            format!("工具池 · 拖入或点击添加到{}", profile.label(true))
+        } else {
+            format!("工具池 · 拖入任意栏，点击添加到{}", profile.label(true))
+        }
     } else {
         format!("Add to {}", profile.label(false))
     };
@@ -154,7 +159,7 @@ pub(in crate::features::preferences) fn draw(
     crate::fonts::ui_fallback::ensure_text(
         &mut state.fonts,
         &format!(
-            "{labels} {} {pool_title} {shortcut_label} 主工具栏 侧工具栏 恢复默认 移除 分隔线",
+            "{labels} {} {pool_title} {shortcut_label} 主工具栏 侧工具栏 简洁工具栏 恢复默认 移除 分隔线",
             captions.join(" ")
         ),
     );

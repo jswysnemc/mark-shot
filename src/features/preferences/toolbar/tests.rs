@@ -9,7 +9,7 @@ use crate::{
     backend::window::{KeyInput, LEFT_BUTTON, WindowContent, WindowEvent},
     config::{
         preferences,
-        toolbar_layout::{Profile, ToolbarLayout},
+        toolbar_layout::{Profile, ToolbarLayout, Variant},
     },
     features::preferences::{catalog::Page, window::Preferences},
     keys::Key,
@@ -22,6 +22,24 @@ fn fixture() -> (tempfile::TempDir, Preferences) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("config.toml");
     std::fs::write(&path, "# preserve\n[custom]\nkeep = 17\n").unwrap();
+    let mut state = Preferences::new(false).unwrap();
+    state.path = path;
+    state.values = preferences::read(&state.path).unwrap();
+    state.toolbar = Editor::new(&state.values);
+    state.page = Page::Toolbar;
+    state.open_toolbar();
+    (directory, state)
+}
+
+/// 【工具栏回归】【简洁配置】无参数，返回启用简洁单栏的独立页面并保留原始经典两栏
+fn compact_fixture() -> (tempfile::TempDir, Preferences) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("config.toml");
+    std::fs::write(
+        &path,
+        "# preserve\n[toolbar_layout]\nvariant = \"compact\"\n[custom]\nkeep = 17\n",
+    )
+    .unwrap();
     let mut state = Preferences::new(false).unwrap();
     state.path = path;
     state.values = preferences::read(&state.path).unwrap();
@@ -203,6 +221,122 @@ fn narrow_window_wraps_and_scrolls_to_the_last_candidate() {
     state.draw(&mut canvas, 1.0);
 }
 
+/// 【工具栏回归】【简洁单栏】无参数，简洁模式只显示单栏面板，增删排序与重置写入独立配置且不改经典两栏
+#[test]
+fn compact_editor_uses_single_bar_and_saves_override() {
+    let (_directory, mut state) = compact_fixture();
+    assert_eq!(state.toolbar.config.variant, Variant::Compact);
+    assert_eq!(state.toolbar.profile, Profile::Compact);
+    let classic_main = state.toolbar.config.main.clone();
+    let classic_actions = state.toolbar.config.actions.clone();
+    let layout = Layout::new(&state);
+    assert_eq!(layout.bars.len(), 1);
+    assert_eq!(layout.bars[0].profile, Profile::Compact);
+    assert_eq!(
+        layout.bars[0].cells.len(),
+        state.toolbar.config.compact_items().len()
+    );
+    assert!(
+        !layout
+            .available
+            .iter()
+            .any(|(item, _)| *item == ToolbarItem::Seperator)
+    );
+    assert!(
+        layout
+            .controls
+            .iter()
+            .any(|(hit, _)| *hit == Hit::Orientation(Profile::Compact))
+    );
+    assert!(
+        layout
+            .controls
+            .iter()
+            .any(|(hit, _)| *hit == Hit::Reset(Profile::Compact))
+    );
+    let item = layout
+        .available
+        .iter()
+        .map(|(item, _)| *item)
+        .find(|item| matches!(item, ToolbarItem::Button(_)))
+        .unwrap();
+    activate(&mut state, Hit::Add(item));
+    let compact = state.toolbar.config.compact.clone().unwrap();
+    assert!(compact.contains(&item));
+    assert!(!compact.contains(&ToolbarItem::Seperator));
+    activate(&mut state, Hit::Left);
+    let selected = state.toolbar.selected.unwrap();
+    let reordered = state.toolbar.config.compact.as_ref().unwrap();
+    assert_eq!(reordered[selected], item);
+    assert_eq!(reordered[selected + 1], compact[selected]);
+    activate(&mut state, Hit::Remove);
+    assert!(
+        !state
+            .toolbar
+            .config
+            .compact
+            .as_ref()
+            .unwrap()
+            .contains(&item)
+    );
+    let saved = preferences::load(&state.path).unwrap().toolbar_layout;
+    assert_eq!(saved.main, classic_main);
+    assert_eq!(saved.actions, classic_actions);
+    assert_eq!(saved.compact, state.toolbar.config.compact);
+    activate(&mut state, Hit::Reset(Profile::Compact));
+    assert_eq!(
+        state.toolbar.config.compact.as_ref().unwrap(),
+        &ToolbarLayout::default().compact_items()
+    );
+    assert_eq!(state.toolbar.config.main, classic_main);
+    assert_eq!(state.toolbar.config.actions, classic_actions);
+    state.toolbar.prepare();
+    let mut canvas = tiny_skia::Pixmap::new(900, 640).unwrap();
+    state.draw(&mut canvas, 1.0);
+}
+
+/// 【工具栏回归】【独立工具池】无参数，简洁单栏可添加经典栏已有按钮，保存后两套配置互不覆盖
+#[test]
+fn compact_pool_is_independent_from_classic_bars() {
+    let (_directory, mut state) = compact_fixture();
+    state.toolbar.config.compact = Some(vec![
+        crate::ui::toolbar::catalog::parse("pen").unwrap(),
+        crate::ui::toolbar::catalog::parse("copy").unwrap(),
+    ]);
+    let selection = crate::ui::toolbar::catalog::parse("selection").unwrap();
+    let layout = Layout::new(&state);
+    assert!(layout.available.iter().any(|(item, _)| *item == selection));
+    assert!(state.toolbar.config.main.contains(&selection));
+    activate(&mut state, Hit::Add(selection));
+    let saved = preferences::load(&state.path).unwrap().toolbar_layout;
+    assert!(saved.main.contains(&selection));
+    assert!(saved.compact.as_ref().unwrap().contains(&selection));
+    assert_eq!(saved.main, state.toolbar.config.main);
+    assert_eq!(saved.actions, state.toolbar.config.actions);
+}
+
+/// 【工具栏回归】【简洁拖动】无参数，简洁单栏内拖动按单栏顺序保存覆盖配置且经典两栏不变
+#[test]
+fn compact_drag_reorders_override_without_touching_classic_bars() {
+    let (_directory, mut state) = compact_fixture();
+    let classic_main = state.toolbar.config.main.clone();
+    let classic_actions = state.toolbar.config.actions.clone();
+    let layout = Layout::new(&state);
+    assert_eq!(layout.bars.len(), 1);
+    let first = state.toolbar.config.compact_items()[0];
+    let start = center(layout.bars[0].cells[0]);
+    let target = center(layout.bars[0].cells[2]);
+    pointer(&mut state, start, true);
+    state.event(WindowEvent::PointerMove { position: target });
+    pointer(&mut state, target, false);
+    let compact = state.toolbar.config.compact.as_ref().unwrap();
+    assert_eq!(compact[2], first);
+    let saved = preferences::load(&state.path).unwrap().toolbar_layout;
+    assert_eq!(saved.compact.as_ref(), Some(compact));
+    assert_eq!(saved.main, classic_main);
+    assert_eq!(saved.actions, classic_actions);
+}
+
 /// 【工具栏回归】【非法布局】无参数，拒绝空栏、重复按钮和未知按钮，分隔线允许重复
 #[test]
 fn invalid_layouts_and_shortcut_arrays_leave_configuration_untouched() {
@@ -215,6 +349,10 @@ fn invalid_layouts_and_shortcut_arrays_leave_configuration_untouched() {
         json!(["unknown"]),
     ] {
         assert!(preferences::write(&state.path, "toolbar_layout", "main", value).is_err());
+        assert_eq!(std::fs::read_to_string(&state.path).unwrap(), original);
+    }
+    for value in [json!([]), json!(["pen", "pen"]), json!(["unknown"])] {
+        assert!(preferences::write(&state.path, "toolbar_layout", "compact", value).is_err());
         assert_eq!(std::fs::read_to_string(&state.path).unwrap(), original);
     }
     assert!(

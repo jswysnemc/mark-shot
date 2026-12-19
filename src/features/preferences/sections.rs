@@ -31,8 +31,8 @@ pub(super) fn description(page: Page, chinese: bool) -> &'static str {
             "Choose a service and configure its connection, model and options",
         ),
         Page::Toolbar => (
-            "经典与简洁布局共用已启用的按钮，切换时保留自定义顺序",
-            "Both layouts use your enabled buttons and preserve your custom order",
+            "分别自定义经典双栏与简洁单栏的按钮和顺序",
+            "Customize buttons and order for the classic and compact layouts",
         ),
         Page::Advanced => (
             "管理窗口兼容性与诊断选项",

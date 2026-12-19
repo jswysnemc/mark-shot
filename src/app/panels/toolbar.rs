@@ -198,8 +198,12 @@ pub(crate) fn configure(
         let items = if state.image_window.enabled && profile == Profile::Fullscreen {
             super::super::image_window::layout::toolbar_items(config)
         } else {
-            profile
-                .items(config)
+            let source = if compact && profile == Profile::Fullscreen {
+                std::borrow::Cow::Owned(config.compact_items())
+            } else {
+                profile.items(config)
+            };
+            source
                 .iter()
                 .copied()
                 .filter(|item| {

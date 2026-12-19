@@ -104,7 +104,7 @@ pub(super) fn validate(section: &str, key: &str, value: &Value) -> io::Result<()
     {
         entry.validate(value)?;
     }
-    if section == "toolbar_layout" && matches!(key, "main" | "actions") {
+    if section == "toolbar_layout" && matches!(key, "main" | "actions" | "compact") {
         let mut root = serde_json::Map::new();
         root.insert(key.into(), value.clone());
         serde_json::from_value::<super::toolbar_layout::ToolbarLayout>(root.into())

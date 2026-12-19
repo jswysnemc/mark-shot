@@ -2,7 +2,7 @@
 
 use super::super::window::{Preferences, contains};
 use crate::{
-    config::toolbar_layout::Profile,
+    config::toolbar_layout::{Profile, Variant},
     ui::{
         scrollbar,
         toolbar::{ToolbarItem, catalog},
@@ -69,7 +69,13 @@ impl Layout {
         let mut next_top = top;
         let mut controls = Vec::new();
         let mut bars = Vec::new();
-        for profile in Profile::ALL {
+        let compact = state.toolbar.config.variant == Variant::Compact;
+        let profiles: Vec<Profile> = if compact {
+            vec![Profile::Compact]
+        } else {
+            Profile::ALL.to_vec()
+        };
+        for profile in profiles {
             let items = profile.items(&state.toolbar.config);
             let columns = ((width - 20.0) / 34.0).floor().max(1.0) as usize;
             let extra = usize::from(state.toolbar.drag.as_ref().is_some_and(|drag| {
@@ -135,14 +141,25 @@ impl Layout {
             });
         }
         let columns = (width / 158.0).floor().max(2.0) as usize;
-        let available: Vec<_> = catalog::ENTRIES
+        let compact_items = compact.then(|| state.toolbar.config.compact_items());
+        let mut pool_items: Vec<_> = catalog::ENTRIES
             .iter()
             .map(|entry| ToolbarItem::Button(entry.button))
             .filter(|item| {
-                !state.toolbar.config.main.contains(item)
-                    && !state.toolbar.config.actions.contains(item)
+                compact_items.as_ref().map_or_else(
+                    || {
+                        !state.toolbar.config.main.contains(item)
+                            && !state.toolbar.config.actions.contains(item)
+                    },
+                    |used| !used.contains(item),
+                )
             })
-            .chain([ToolbarItem::Seperator])
+            .collect();
+        if !compact {
+            pool_items.push(ToolbarItem::Seperator);
+        }
+        let available: Vec<_> = pool_items
+            .into_iter()
             .enumerate()
             .map(|(index, item)| {
                 (

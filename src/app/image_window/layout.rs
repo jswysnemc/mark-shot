@@ -15,7 +15,12 @@ pub(crate) fn toolbar_items(
 ) -> Vec<ToolbarItem> {
     let mut items = Vec::new();
     let mut separator = false;
-    for item in Profile::Fullscreen.items(config).iter().copied() {
+    let source = if config.variant == crate::config::toolbar_layout::Variant::Compact {
+        config.compact_items()
+    } else {
+        Profile::Fullscreen.items(config).into_owned()
+    };
+    for item in source {
         match item {
             ToolbarItem::Button(ToolbarButton::Scroll)
                 if config.variant == crate::config::toolbar_layout::Variant::Compact =>

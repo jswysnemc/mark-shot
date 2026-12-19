@@ -239,6 +239,35 @@ fn clear_sits_right_of_undo_in_compact_bar() {
     );
 }
 
+/// 【简洁工具栏】【独立配置】无参数，简洁单栏优先使用 toolbar_layout.compact 覆盖并保持经典两栏不变
+#[test]
+fn compact_override_items_drive_single_bar() {
+    let (mut state, mut config) = scene();
+    let classic_main = config.toolbar_layout.main.clone();
+    config.toolbar_layout.compact = Some(items(&["pen", "rectangle", "copy"]));
+    update_with_config(&mut state, &config, &mut 0);
+    assert!(state.toolbar.button_index(B::Tool(Tool::Pen)).is_some());
+    assert!(
+        state
+            .toolbar
+            .button_index(B::Tool(Tool::Rectangle))
+            .is_some()
+    );
+    assert!(
+        state
+            .toolbar
+            .button_index(B::Finish(crate::types::Finish::Copy))
+            .is_some()
+    );
+    assert!(
+        state
+            .toolbar
+            .button_index(B::Tool(Tool::Selection))
+            .is_none()
+    );
+    assert_eq!(config.toolbar_layout.main, classic_main);
+}
+
 /// 【简洁工具栏】【历史与全屏】无参数，历史操作显隐和全屏切换不改变拖动位置及最近选择
 #[test]
 fn history_and_fullscreen_keep_group_selection_and_position() {
