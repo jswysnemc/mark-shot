@@ -7,7 +7,7 @@ use super::{
     layout::{Hit, Layout},
 };
 use crate::{
-    backend::window::{KeyInput, LEFT_BUTTON, WindowContent, WindowEvent},
+    backend::window::{KeyInput, LEFT_BUTTON, RIGHT_BUTTON, WindowContent, WindowEvent},
     config::{
         preferences,
         toolbar_layout::{Profile, ToolbarLayout, Variant},
@@ -38,7 +38,7 @@ fn compact_fixture() -> (tempfile::TempDir, Preferences) {
     let path = directory.path().join("config.toml");
     std::fs::write(
         &path,
-        "# preserve\n[toolbar_layout]\nvariant = \"compact\"\n[custom]\nkeep = 17\n",
+        "# preserve\n[ui]\nlanguage = \"chinese\"\n[toolbar_layout]\nvariant = \"compact\"\n[custom]\nkeep = 17\n",
     )
     .unwrap();
     let mut state = Preferences::new(false).unwrap();
@@ -458,6 +458,70 @@ fn compact_group_and_member_order_adjust_independently() {
     let saved = preferences::load(&state.path).unwrap().toolbar_layout;
     assert_eq!(saved.main, classic_main);
     assert_eq!(saved.actions, classic_actions);
+}
+
+/// 【工具栏回归】【悬停与右键】无参数，悬停项目和分组优先展示详情，右键选择目标并保留详情
+#[test]
+fn compact_hover_and_right_click_show_details() {
+    let (_directory, mut state) = compact_fixture();
+    let layout = Layout::new(&state);
+    let bar = &layout.bars[0];
+    let compact = bar.compact.as_ref().unwrap();
+    let brush = compact.plan.find_group(Group::Brush).unwrap();
+    let rectangle = compact
+        .plan
+        .find_flat(B::Tool(crate::tools::Tool::Rectangle))
+        .unwrap();
+    activate(&mut state, Hit::Item(Profile::Compact, rectangle));
+    assert_eq!(state.toolbar.selected, Some(rectangle));
+    let caption = super::draw::caption(&state, bar, Some(Hit::CompactGroup(brush)));
+    assert!(
+        caption.contains("画笔") && caption.contains("个工具"),
+        "{caption}"
+    );
+    let pen = compact
+        .plan
+        .find_flat(B::Tool(crate::tools::Tool::Pen))
+        .unwrap();
+    let caption = super::draw::caption(&state, bar, Some(Hit::Item(Profile::Compact, pen)));
+    assert!(
+        caption.contains("画笔") && caption.contains('P'),
+        "{caption}"
+    );
+    let title = compact.units[brush].title.unwrap();
+    let position = center(title);
+    for pressed in [true, false] {
+        state.event(WindowEvent::PointerButton {
+            position,
+            button: RIGHT_BUTTON,
+            pressed,
+        });
+    }
+    assert_eq!(state.toolbar.selected_group, Some(brush));
+    assert_eq!(state.toolbar.selected, None);
+    let caption = super::draw::caption(&state, bar, None);
+    assert!(caption.contains("画笔"), "{caption}");
+    let circle = compact
+        .plan
+        .find_flat(B::Tool(crate::tools::Tool::Circle))
+        .unwrap();
+    let shapes = compact.plan.find_group(Group::Shapes).unwrap();
+    let member = compact.plan.locate(circle).unwrap().1;
+    let position = center(compact.units[shapes].cells[member]);
+    for pressed in [true, false] {
+        state.event(WindowEvent::PointerButton {
+            position,
+            button: RIGHT_BUTTON,
+            pressed,
+        });
+    }
+    assert_eq!(state.toolbar.selected, Some(circle));
+    assert_eq!(state.toolbar.selected_group, None);
+    let caption = super::draw::caption(&state, bar, None);
+    assert!(
+        caption.contains("形状") && caption.contains("椭圆"),
+        "{caption}"
+    );
 }
 
 /// 【工具栏回归】【非法布局】无参数，拒绝空栏、重复按钮和未知按钮，分隔线允许重复

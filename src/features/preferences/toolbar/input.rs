@@ -7,7 +7,7 @@ use super::{
     layout::{Hit, Layout},
 };
 use crate::{
-    backend::window::{LEFT_BUTTON, WindowAction, WindowEvent},
+    backend::window::{LEFT_BUTTON, RIGHT_BUTTON, WindowAction, WindowEvent},
     config::toolbar_layout::{Profile, ToolbarLayout, Variant},
     keys::Key,
     ui::toolbar::{ToolbarItem, catalog},
@@ -448,6 +448,30 @@ pub(in crate::features::preferences) fn event(
                 .filter(|hit| Some(*hit) == layout.hit(*position))
             {
                 activate(state, hit);
+            }
+            if !contains(layout.viewport, *position) {
+                return None;
+            }
+        }
+        WindowEvent::PointerButton {
+            position,
+            button: RIGHT_BUTTON,
+            pressed: true,
+        } => {
+            state.pointer = *position;
+            state.toolbar.keyboard = None;
+            match layout.hit(*position) {
+                Some(Hit::Item(profile, index)) => {
+                    state.toolbar.profile = profile;
+                    state.toolbar.selected = Some(index);
+                    state.toolbar.selected_group = None;
+                }
+                Some(Hit::CompactGroup(unit)) => {
+                    state.toolbar.profile = Profile::Compact;
+                    state.toolbar.selected = None;
+                    state.toolbar.selected_group = Some(unit);
+                }
+                _ => {}
             }
             if !contains(layout.viewport, *position) {
                 return None;

@@ -7,7 +7,7 @@ use crate::{
     theme::window::Palette,
     ui::{
         controls,
-        toolbar::{ToolbarItem, catalog, icons},
+        toolbar::{ToolbarItem, catalog, compact::Group, icons},
     },
 };
 use tiny_skia::{Pixmap, Rect};
@@ -35,11 +35,81 @@ fn icon(painter: &mut Painter<'_>, item: ToolbarItem, area: Rect, palette: Palet
     }
 }
 
-/// 【工具栏设置】【工具说明】按 state 和 bar 的选择或悬停项目返回名称及快捷键，否则返回操作提示
-fn caption(state: &Preferences, bar: &Bar, hover: Option<Hit>) -> String {
+/// 【工具栏设置】【项目详情】按 state、bar 和扁平索引返回分组、名称和快捷键，越界返回空值
+fn item_detail(state: &Preferences, bar: &Bar, index: usize, chinese: bool) -> Option<String> {
+    let item = *bar.items.get(index)?;
+    let entry = catalog::entry(item);
+    let mut name = entry.map_or_else(
+        || if chinese { "分隔线" } else { "Separator" }.to_owned(),
+        |entry| entry.label(chinese).to_owned(),
+    );
+    if let Some(layout) = &bar.compact
+        && let Some((unit, _)) = layout.plan.locate(index)
+        && let Some(group) = layout.plan.units[unit].title(chinese)
+    {
+        name = format!("{group} · {name}");
+    }
+    let shortcut = entry
+        .and_then(|entry| entry.shortcut())
+        .map(|key| shortcuts::text(&state.values, key))
+        .filter(|text| !text.is_empty());
+    Some(shortcut.map_or_else(|| name.clone(), |shortcut| format!("{name} · {shortcut}")))
+}
+
+/// 【工具栏设置】【分组详情】按分组单元和 chinese 返回名称、工具数量与整组移动提示
+fn group_detail(entry: &super::compact::Unit, chinese: bool) -> String {
+    let title = entry
+        .group
+        .map(|group| group.label(chinese))
+        .unwrap_or(if chinese { "分组" } else { "Group" });
+    if chinese {
+        format!(
+            "{title} · {} 个工具 · 拖动标题调整分组顺序",
+            entry.buttons.len()
+        )
+    } else {
+        format!(
+            "{title} · {} tools · Drag title to move group",
+            entry.buttons.len()
+        )
+    }
+}
+
+/// 【工具栏设置】【工具说明】按 state 和 bar 的悬停或选择项目返回名称及快捷键，否则返回操作提示
+pub(super) fn caption(state: &Preferences, bar: &Bar, hover: Option<Hit>) -> String {
     let chinese = state.chinese();
     let compact = bar.compact.is_some();
     let active_profile = state.toolbar.profile == bar.profile;
+    // 1. 悬停优先展示目标详情，选中状态不遮挡悬停信息
+    if compact
+        && active_profile
+        && let Some(Hit::CompactGroup(unit)) = hover
+        && let Some(entry) = bar
+            .compact
+            .as_ref()
+            .and_then(|layout| layout.plan.units.get(unit))
+    {
+        return group_detail(entry, chinese);
+    }
+    if let Some(Hit::Item(profile, index)) = hover
+        && profile == bar.profile
+        && let Some(detail) = item_detail(state, bar, index, chinese)
+    {
+        return detail;
+    }
+    if active_profile && let Some(Hit::Add(ToolbarItem::Button(button))) = hover {
+        let entry = catalog::entry(ToolbarItem::Button(button));
+        let mut name = entry.map_or_else(String::new, |entry| entry.label(chinese).to_owned());
+        if compact && let Some(group) = Group::of(button) {
+            name = format!("{} · {name}", group.label(chinese));
+        }
+        let shortcut = entry
+            .and_then(|entry| entry.shortcut())
+            .map(|key| shortcuts::text(&state.values, key))
+            .filter(|text| !text.is_empty());
+        return shortcut.map_or_else(|| name.clone(), |shortcut| format!("{name} · {shortcut}"));
+    }
+    // 2. 无悬停目标时显示当前选择项或分组详情
     if compact
         && active_profile
         && let Some(unit) = state.toolbar.selected_group
@@ -48,74 +118,13 @@ fn caption(state: &Preferences, bar: &Bar, hover: Option<Hit>) -> String {
             .as_ref()
             .and_then(|layout| layout.plan.units.get(unit))
     {
-        let title = entry
-            .group
-            .map(|group| group.label(chinese))
-            .unwrap_or(if chinese { "分组" } else { "Group" });
-        return if chinese {
-            format!(
-                "{title} · {} 个工具 · 拖动标题调整分组顺序",
-                entry.buttons.len()
-            )
-        } else {
-            format!(
-                "{title} · {} tools · Drag title to move group",
-                entry.buttons.len()
-            )
-        };
+        return group_detail(entry, chinese);
     }
-    let selected = if state.toolbar.profile == bar.profile && state.toolbar.selected.is_some() {
-        state.toolbar.selected
-    } else if let Some(Hit::Item(profile, index)) = hover
-        && profile == bar.profile
+    if state.toolbar.profile == bar.profile
+        && let Some(index) = state.toolbar.selected
+        && let Some(detail) = item_detail(state, bar, index, chinese)
     {
-        Some(index)
-    } else if state.toolbar.profile == bar.profile {
-        state.toolbar.selected
-    } else {
-        None
-    };
-    if let Some(index) = selected
-        && let Some(item) = bar.items.get(index)
-    {
-        let entry = catalog::entry(*item);
-        let mut name = entry.map_or_else(
-            || if chinese { "分隔线" } else { "Separator" }.to_owned(),
-            |entry| entry.label(chinese).to_owned(),
-        );
-        if compact
-            && let Some(layout) = &bar.compact
-            && let Some((unit, _)) = layout.plan.locate(index)
-            && let Some(group) = layout.plan.units[unit].title(chinese)
-        {
-            name = format!("{group} · {name}");
-        }
-        let shortcut = entry
-            .and_then(|entry| entry.shortcut())
-            .map(|key| shortcuts::text(&state.values, key))
-            .filter(|text| !text.is_empty());
-        return shortcut.map_or_else(|| name.clone(), |shortcut| format!("{name} · {shortcut}"));
-    }
-    if compact
-        && active_profile
-        && let Some(Hit::CompactGroup(unit)) = hover
-        && let Some(entry) = bar
-            .compact
-            .as_ref()
-            .and_then(|layout| layout.plan.units.get(unit))
-        && let Some(title) = entry.title(chinese)
-    {
-        return if chinese {
-            format!(
-                "{title} · {} 个工具 · 拖动标题调整分组顺序",
-                entry.buttons.len()
-            )
-        } else {
-            format!(
-                "{title} · {} tools · Drag title to move group",
-                entry.buttons.len()
-            )
-        };
+        return detail;
     }
     if compact {
         return match (chinese, active_profile) {
