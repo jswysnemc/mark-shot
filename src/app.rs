@@ -15,6 +15,7 @@ pub(crate) mod selection_translation;
 mod theme_switch;
 pub(crate) mod upload;
 use event_loop::run_overlay;
+mod fast_drag;
 mod foreground_residency;
 mod frame_backdrop;
 #[cfg(all(test, target_os = "linux"))]

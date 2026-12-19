@@ -35,6 +35,83 @@ pub fn init_dimming(
     }
 }
 
+/// 【快速拖动】【边框直绘】在已按损坏范围裁切的 painter 上直接填充描边，避免固定分块临时位图
+pub(super) fn draw_selection_border_fast(
+    p: &mut Painter,
+    sel: &Rect,
+    edges: Option<&SelectionEdges>,
+    radius: f32,
+) {
+    let cfg = &crate::config::get().selection;
+    let Some(edges) = edges else { return };
+    let origin = p.origin();
+    let size = p.size();
+    let Some(visible) = Rect::from_xywh(origin.0, origin.1, size.0, size.1) else {
+        return;
+    };
+    let width = cfg.border_width;
+    let outer = Rect::from_ltrb(
+        sel.left() - width,
+        sel.top() - width,
+        sel.right() + width,
+        sel.bottom() + width,
+    )
+    .unwrap_or(*sel);
+    if visible.intersect(&outer).is_none() {
+        return;
+    }
+    // 1. 【快速拖动】【直角边框】零圆角时四边即完整框线，只填充与损坏范围相交的边，避免反复栅格化整圈描边
+    if radius <= 0.0 && edges.top && edges.bottom && edges.left && edges.right {
+        let color = cfg.border.get().color();
+        let strips = [
+            Rect::from_ltrb(
+                sel.left() - width,
+                sel.top() - width,
+                sel.right() + width,
+                sel.top(),
+            ),
+            Rect::from_ltrb(
+                sel.left() - width,
+                sel.bottom(),
+                sel.right() + width,
+                sel.bottom() + width,
+            ),
+            Rect::from_ltrb(sel.left() - width, sel.top(), sel.left(), sel.bottom()),
+            Rect::from_ltrb(sel.right(), sel.top(), sel.right() + width, sel.bottom()),
+        ];
+        for strip in strips.into_iter().flatten() {
+            if visible.intersect(&strip).is_some() {
+                let path = tiny_skia::PathBuilder::from_rect(strip);
+                p.fill_path(&path, color);
+            }
+        }
+        return;
+    }
+    let stroke = Stroke {
+        width: cfg.border_width,
+        ..Stroke::default()
+    };
+    let half = stroke.width / 2.0;
+    let outer = Rect::from_ltrb(
+        sel.left() - half,
+        sel.top() - half,
+        sel.right() + half,
+        sel.bottom() + half,
+    )
+    .unwrap_or(*sel);
+    if let Some(path) = rounded_rect_path(
+        &outer,
+        radius,
+        edges.top && edges.left,
+        edges.top && edges.right,
+        edges.bottom && edges.right,
+        edges.bottom && edges.left,
+    ) && let Some(outline) = path.stroke(&stroke, p.scale())
+    {
+        p.fill_path(&outline, cfg.border.get().color());
+    }
+}
+
 /// 【截图选框】【边框绘制】按 radius 把 sel 和可见 edges 绘入 p，局部损坏不改变描边栅格，无返回值
 pub(super) fn draw_selection_border(
     p: &mut Painter,

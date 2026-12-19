@@ -84,6 +84,20 @@ impl Info {
         scale.clamp(0.25, 8.0)
     }
 
+    /// 【Linux输出】【原生尺寸】按当前模式与旋转返回物理像素尺寸，缺失模式返回空值
+    pub fn native_size(&self) -> Option<(u32, u32)> {
+        let mode = self.modes.iter().find(|mode| mode.current)?;
+        let (width, height) = if matches!(
+            self.transform,
+            Transform::_90 | Transform::_270 | Transform::Flipped90 | Transform::Flipped270
+        ) {
+            (mode.dimensions.1, mode.dimensions.0)
+        } else {
+            mode.dimensions
+        };
+        (width > 0 && height > 0).then_some((width as u32, height as u32))
+    }
+
     /// 【Linux输出】【X11投影】按 id、name、position、size 构造物理像素坐标描述，返回一倍比例输出
     pub fn x11(id: u32, name: String, position: (i32, i32), size: (i32, i32)) -> Self {
         Self {

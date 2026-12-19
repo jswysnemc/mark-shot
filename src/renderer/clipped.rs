@@ -43,6 +43,49 @@ impl Painter<'_> {
         self.clipped(Some(local), draw);
     }
 
+    /// 【快速拖动】【透明裁切】与 clipped 相同但假定目标范围已被清空，跳过旧像素复制，供快速拖动使用
+    pub fn clipped_transparent(
+        &mut self,
+        dirty: Option<Rect>,
+        draw: impl FnOnce(&mut Painter<'_>),
+    ) {
+        let Some(area) = dirty else {
+            draw(self);
+            return;
+        };
+        let Some(pixels) = scale_rect(&area, self.scale()) else {
+            return;
+        };
+        let Some((x, y, width, height)) =
+            rect_bounds(&pixels, self.canvas.width(), self.canvas.height())
+        else {
+            return;
+        };
+        if x == 0 && y == 0 && width == self.canvas.width() && height == self.canvas.height() {
+            draw(self);
+            return;
+        }
+        let Some(mut local) = Pixmap::new(width, height) else {
+            return;
+        };
+        let origin = self.origin();
+        let scale = self.scale();
+        draw(
+            &mut self
+                .sub(&mut local)
+                .with_origin((origin.0 + x as f32 / scale, origin.1 + y as f32 / scale)),
+        );
+        let stride = self.canvas.width() as usize * 4;
+        let local_stride = width as usize * 4;
+        for row in 0..height as usize {
+            let start = (y as usize + row) * stride + x as usize * 4;
+            crate::utils::transparent_pixmap::copy_changed(
+                &mut self.canvas.data_mut()[start..start + local_stride],
+                &local.data()[row * local_stride..(row + 1) * local_stride],
+            );
+        }
+    }
+
     /// 【局部绘制】【范围回调】用 dirty 本地逻辑区域限制 draw，返回值为空；整屏损坏直接绘制，部分损坏只分配范围缓冲
     pub fn clipped(&mut self, dirty: Option<Rect>, draw: impl FnOnce(&mut Painter<'_>)) {
         let Some(area) = dirty else {

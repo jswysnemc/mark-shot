@@ -66,6 +66,43 @@ pub use painter::{Icons, Painter};
 pub use paths::{rect_bounds, rounded_rect_path, scale_rect};
 pub use text::measure_line_width;
 
+/// 【快速拖动】【透明清除】按 canvas、本地逻辑 rect 和 scale 清空前景非零像素，保留稀疏零页
+pub(crate) fn clear_overlay_rect(canvas: &mut tiny_skia::Pixmap, rect: &Rect, scale: f32) {
+    let Some(area) = background_restore::damage(canvas, Some(rect), scale) else {
+        return;
+    };
+    let stride = canvas.width() as usize * 4;
+    for row in area.top()..area.bottom() {
+        let first = row as usize * stride + area.left() as usize * 4;
+        let bytes = &mut canvas.data_mut()[first..first + area.width() as usize * 4];
+        for block in bytes.chunks_mut(256) {
+            if !crate::utils::transparent_pixmap::is_zero(block) {
+                block.fill(0);
+            }
+        }
+    }
+}
+
+/// 【快速拖动】【选框绘制】按 canvas、scale、dirty、selection 与 edges 绘制边框和把手，只复制一次损坏范围，避免逐边带和逐把手临时缓冲
+pub(crate) fn draw_selection_chrome_rect(
+    canvas: &mut tiny_skia::Pixmap,
+    scale: f32,
+    dirty: Rect,
+    selection: &Rect,
+    edges: Option<&SelectionEdges>,
+    radius: f32,
+    handles: bool,
+) {
+    let Some(edges) = edges else { return };
+    let mut painter = Painter::new(canvas).with_scale(scale);
+    painter.clipped_transparent(Some(dirty), |painter| {
+        dimming::draw_selection_border_fast(painter, selection, Some(edges), radius);
+        if handles {
+            selection_handles::draw_on_painter(painter, selection, edges);
+        }
+    });
+}
+
 use crate::types::SelectionEdges;
 use crate::types::annotations::Annotation;
 use crate::ui::color_popover::ColorPickerPopover;

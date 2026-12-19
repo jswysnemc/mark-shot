@@ -50,6 +50,7 @@ pub(super) fn stage(
     overlay: &mut dyn ScreenOverlay,
     monitor: usize,
     damage: Option<DamageRect>,
+    damage_rects: &[DamageRect],
     reclaim_transparent: bool,
 ) -> crate::AppResult {
     if editor.region_rendering.native_scene {
@@ -81,17 +82,30 @@ pub(super) fn stage(
                 foreground: &mut editor.canvas[monitor],
                 background: &editor.captures[monitor].pixmap,
                 damage,
+                damage_rects,
                 selection,
                 hovered,
                 opaque,
             },
         )?;
         if !opaque && reclaim_transparent {
-            let size = &editor.canvas[monitor];
-            let (x, y, width, height) = damage.unwrap_or((0, 0, size.width(), size.height()));
-            if let Some(area) = tiny_skia::IntRect::from_xywh(x as i32, y as i32, width, height) {
-                // 1. 【截图场景】【透明页归还】交付成功并获得定期检查许可后回收相交全零页，保留非零前景及尚未提交输出
-                crate::utils::transparent_pixmap::reclaim_region(&mut editor.canvas[monitor], area);
+            let canvas = &mut editor.canvas[monitor];
+            if damage_rects.is_empty() {
+                let area = damage.unwrap_or_else(|| (0, 0, canvas.width(), canvas.height()));
+                if let Some(area) =
+                    tiny_skia::IntRect::from_xywh(area.0 as i32, area.1 as i32, area.2, area.3)
+                {
+                    // 1. 【截图场景】【透明页归还】交付成功并获得定期检查许可后回收相交全零页，保留非零前景及尚未提交输出
+                    crate::utils::transparent_pixmap::reclaim_region(canvas, area);
+                }
+            } else {
+                for &(x, y, width, height) in damage_rects {
+                    if let Some(area) =
+                        tiny_skia::IntRect::from_xywh(x as i32, y as i32, width, height)
+                    {
+                        crate::utils::transparent_pixmap::reclaim_region(canvas, area);
+                    }
+                }
             }
         }
         return Ok(());

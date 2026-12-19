@@ -44,6 +44,17 @@ pub(crate) fn compose(frame: &Frame<'_>, target: &mut [u8], bgra: bool) -> crate
         return Err("software scene pixel grids do not match".into());
     }
     let full = IntRect::from_xywh(0, 0, size.0, size.1).ok_or("empty software scene")?;
+    if !frame.damage_rects.is_empty() {
+        for &(x, y, width, height) in frame.damage_rects {
+            let Some(area) = IntRect::from_xywh(x as i32, y as i32, width, height)
+                .and_then(|rect| rect.intersect(&full))
+            else {
+                continue;
+            };
+            compose_area(frame, target, bgra, area);
+        }
+        return Ok(());
+    }
     let dirty = match frame.damage {
         Some((x, y, w, h)) => {
             IntRect::from_xywh(x as i32, y as i32, w, h).and_then(|rect| rect.intersect(&full))
@@ -53,6 +64,14 @@ pub(crate) fn compose(frame: &Frame<'_>, target: &mut [u8], bgra: bool) -> crate
     let Some(dirty) = dirty else {
         return Ok(());
     };
+    compose_area(frame, target, bgra, dirty);
+    Ok(())
+}
+
+/// 【截图场景】【范围合成】按 dirty 指定物理范围把前景叠加到冻结背景，返回空值
+fn compose_area(frame: &Frame<'_>, target: &mut [u8], bgra: bool, dirty: IntRect) {
+    let source = &*frame.foreground;
+    let size = (source.width(), source.height());
     if frame.opaque {
         let stride = size.0 as usize * 4;
         for row in dirty.top()..dirty.bottom() {
@@ -64,7 +83,7 @@ pub(crate) fn compose(frame: &Frame<'_>, target: &mut [u8], bgra: bool) -> crate
                 target[start..end].copy_from_slice(&source.data()[start..end]);
             }
         }
-        return Ok(());
+        return;
     }
     let hole = bounds(frame.selection, size);
     let hover = bounds(frame.hovered, size);
@@ -96,7 +115,6 @@ pub(crate) fn compose(frame: &Frame<'_>, target: &mut [u8], bgra: bool) -> crate
                 bgra,
             );
         });
-    Ok(())
 }
 
 #[cfg(test)]

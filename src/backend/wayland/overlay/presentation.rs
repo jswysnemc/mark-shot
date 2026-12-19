@@ -230,8 +230,12 @@ impl WaylandOverlay {
                 (scrolling.is_some() && matches!(&role, Role::Layer(_))).then(Default::default);
             let capture_surface = rt.state.image_window.is_none() && panel_rect.is_none();
             let capture_logical_size = capture_surface.then_some((w.max(1), h.max(1)));
-            let capture_buffer_size = (capture_surface && viewport.is_some())
-                .then(|| crate::types::px_size((w.max(1), h.max(1)), scale));
+            let capture_buffer_size = (capture_surface && viewport.is_some()).then(|| {
+                self.capture_sizes
+                    .get(i)
+                    .copied()
+                    .unwrap_or_else(|| crate::types::px_size((w.max(1), h.max(1)), scale))
+            });
             let fullscreen_output =
                 (capture_surface && matches!(&role, Role::Window(_))).then_some(wl_output);
             rt.state.surfaces.insert(
