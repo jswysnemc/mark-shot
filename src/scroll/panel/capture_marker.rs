@@ -1,7 +1,14 @@
-//! 【滚动截图】【捕获范围】黄色框独立表达最近捕获帧，不随细节浏览位置移动
+//! 【滚动截图】【捕获范围】暖黄色圆角框独立表达最近捕获帧，不随细节浏览位置移动
 
-use crate::{renderer::Painter, theme::Rgba};
-use tiny_skia::Rect;
+use crate::{
+    renderer::{Painter, paths::rounded_rect_path},
+    theme::Rgba,
+};
+use tiny_skia::{Rect, Stroke};
+
+const CAPTURE_BORDER: Rgba = Rgba(245, 196, 48, 235);
+const CAPTURE_FILL: Rgba = Rgba(245, 196, 48, 34);
+const MARKER_RADIUS: f32 = 3.0;
 
 /// 【滚动截图】【范围映射】按overview、length、horizontal与range返回裁切后的捕获框，未匹配或范围外返回空值
 pub(super) fn rect(
@@ -38,24 +45,29 @@ pub(super) fn rect(
     Rect::from_xywh(x, y, width, height)?.intersect(&overview)
 }
 
-/// 【滚动截图】【黄色标记】按捕获原图区间绘制原版两像素黄色边框及透明填充，不分配长图缓冲
+/// 【滚动截图】【黄色标记】按捕获原图区间绘制圆角暖黄色边框及低透明度填充，不分配长图缓冲
 pub(super) fn draw(
-    p: &mut Painter,
+    p: &mut Painter<'_>,
     overview: Rect,
     length: f32,
     horizontal: bool,
     range: (i32, i32),
 ) {
     if let Some(marker) = rect(overview, length, horizontal, range) {
-        p.fill_rounded(marker, 0.0, Rgba(250, 204, 21, 42));
-        p.stroke_path(
-            &tiny_skia::PathBuilder::from_rect(marker),
-            Rgba(250, 204, 21, 245),
-            &tiny_skia::Stroke {
-                width: 2.0,
-                ..Default::default()
-            },
-        );
+        let radius = MARKER_RADIUS
+            .min(marker.width() * 0.5)
+            .min(marker.height() * 0.5);
+        p.fill_rounded(marker, radius, CAPTURE_FILL);
+        if let Some(path) = rounded_rect_path(&marker, radius, true, true, true, true) {
+            p.stroke_path(
+                &path,
+                CAPTURE_BORDER,
+                &Stroke {
+                    width: 2.0,
+                    ..Default::default()
+                },
+            );
+        }
     }
 }
 
@@ -80,5 +92,13 @@ mod tests {
         );
         assert!(rect(area, 1000.0, false, (1100, 100)).is_none());
         assert!(rect(area, 0.0, false, (0, 100)).is_none());
+    }
+
+    /// 【滚动截图测试】【暖黄标记色域】锁定最近捕获框边线颜色，确保外部连续边线检测仍可识别
+    #[test]
+    fn capture_marker_color_stays_in_detection_range() {
+        let Rgba(red, green, blue, alpha) = CAPTURE_BORDER;
+        assert!(alpha >= 220);
+        assert!(red > 180 && green > 150 && green < 235 && blue < 110);
     }
 }

@@ -248,3 +248,80 @@ fn borderless_minimal_panel_preserves_region_outline_and_scroll_stamp() {
         }
     }
 }
+
+/// 【滚动截图测试】【稳定热区】验证六个按钮保持居中均布、互不重叠，且旧回归脚本的相对点击偏移全部命中对应按钮
+#[test]
+fn toolbar_keeps_centered_controls_and_compatible_hit_offsets() {
+    use panel::PanelButton;
+
+    let layout = panel::layout(region(400.0, 300.0), (1920.0, 1080.0), Some((360, 2200)));
+    let center = |button: PanelButton| {
+        let (_, rect) = layout
+            .buttons
+            .iter()
+            .find(|(value, _)| *value == button)
+            .unwrap();
+        (
+            rect.left() + rect.width() * 0.5,
+            rect.top() + rect.height() * 0.5,
+        )
+    };
+    let save = center(PanelButton::Save);
+    for (button, offset) in [
+        (PanelButton::ToggleAxis, -145.0),
+        (PanelButton::TogglePause, -94.0),
+        (PanelButton::Annotate, -47.0),
+        (PanelButton::Save, 0.0),
+        (PanelButton::Copy, 47.0),
+        (PanelButton::Cancel, 94.0),
+    ] {
+        assert_eq!(
+            panel::hit_test(&layout, ((save.0 + offset) as f64, save.1 as f64)),
+            Some(button),
+            "offset {offset} must hit {button:?}"
+        );
+    }
+    for pair in layout.buttons.windows(2) {
+        assert!(
+            pair[0].1.intersect(&pair[1].1).is_none(),
+            "buttons must not overlap: {:?} and {:?}",
+            pair[0].0,
+            pair[1].0
+        );
+    }
+    let divider = layout
+        .divider
+        .expect("capture and result groups are separated");
+    let pause = layout
+        .buttons
+        .iter()
+        .find(|(value, _)| *value == PanelButton::TogglePause)
+        .unwrap()
+        .1;
+    let annotate = layout
+        .buttons
+        .iter()
+        .find(|(value, _)| *value == PanelButton::Annotate)
+        .unwrap()
+        .1;
+    assert!(divider.left() >= pause.right() && divider.right() <= annotate.left());
+}
+
+/// 【滚动截图测试】【舞台内缩与轨道留白】验证主预览与概览均与舞台边缘保持呼吸空间，概览缩略位于轨道内且竖向靠底
+#[test]
+fn preview_stage_insets_slots_and_pads_overview_thumbnail() {
+    let layout = panel::layout(region(400.0, 300.0), (1920.0, 1080.0), Some((360, 2200)));
+    let area = layout.preview.expect("preview stage exists");
+    let view = panel::preview::layout(area, (360, 2200), shot_stitch::Axis::Vertical).unwrap();
+    let overview = view.overview.expect("overview rail exists");
+    assert!(view.detail.left() > area.left());
+    assert!(view.detail.top() > area.top());
+    assert!(overview.right() < area.right());
+    assert!(overview.bottom() < area.bottom());
+    let thumbnail = panel::preview::overview_rect(&view, (360, 2200)).unwrap();
+    assert!(thumbnail.left() > overview.left());
+    assert!(thumbnail.right() < overview.right());
+    assert!(thumbnail.top() > overview.top());
+    assert!((overview.bottom() - thumbnail.bottom() - 4.0).abs() < 0.01);
+    assert!(view.detail.intersect(&overview).is_none());
+}

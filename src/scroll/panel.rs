@@ -1,12 +1,18 @@
-//! 【滚动截图】【控制面板】原版六类操作、状态行、细节预览与概览入口
+//! 【滚动截图】【控制面板】原版六类操作、状态行、圆角双预览与轻量工具栏
 
 mod capture_marker;
+mod chrome;
 mod draw;
+mod labels;
 mod layout;
 pub mod preview;
+mod theme;
+mod toolbar;
 
-pub use draw::{button_icon, draw, is_button_enabled, metric_text};
+pub use draw::draw;
+pub use labels::metric_text;
 pub use layout::{PanelLayout, constrained_layout, hit_test, layout};
+pub use toolbar::{button_icon, is_button_enabled};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelButton {
