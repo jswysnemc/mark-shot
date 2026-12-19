@@ -1,3 +1,4 @@
+mod button;
 pub mod catalog;
 pub(crate) mod compact;
 pub(crate) mod docking;

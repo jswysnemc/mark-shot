@@ -1,8 +1,21 @@
-//! 【截图工具栏】【面板绘制】复用原版图标、分组细线、握柄和按钮角色
+//! 【截图工具栏】【面板绘制】统一绘制外框、握柄、分隔线、按钮外观与主图标及下拉箭头
 
-use super::{Orientation, Toolbar, ToolbarButton, ToolbarItem, icons};
-use crate::{renderer::Painter, theme::Rgba, types::Finish, ui::panel::UiPanel};
+use super::{
+    Orientation, Toolbar, ToolbarButton, ToolbarItem, button,
+    button::{ButtonFill, CARET_SIZE},
+    icons,
+};
+use crate::{
+    renderer::{Painter, paths::rounded_rect_path},
+    theme::{Rgba, toolbar::Palette},
+    ui::{menu_style::MenuStyle, panel::UiPanel},
+};
 use tiny_skia::{Rect, Stroke};
+
+const PANEL_RADIUS: f32 = 11.0;
+const BORDER_WIDTH: f32 = 1.0;
+const GRIP_DOT_RADIUS: f32 = 1.2;
+const SEPARATOR_LENGTH: f32 = 16.0;
 
 /// 【截图工具栏】【缓存绘制】将 toolbar 绘入 p；只在外观或缓冲尺寸变化时重建缓存
 pub fn draw_toolbar(p: &mut Painter, toolbar: &mut Toolbar) {
@@ -33,30 +46,45 @@ pub fn draw_toolbar(p: &mut Painter, toolbar: &mut Toolbar) {
     toolbar.drawn_look = Some(look);
 }
 
-/// 【截图工具栏】【圆角描边】按 rect、radius 和 color 绘制细边，不添加尖角装饰
-fn border(p: &mut Painter, rect: Rect, radius: f32, color: Rgba) {
-    if let Some(path) =
-        crate::renderer::paths::rounded_rect_path(&rect, radius, true, true, true, true)
-    {
+/// 【截图工具栏】【圆角描边】按 rect、radius 和 color 绘制圆角轮廓，不添加尖角装饰
+fn stroke_outline(p: &mut Painter<'_>, rect: Rect, radius: f32, color: Rgba) {
+    if let Some(path) = rounded_rect_path(&rect, radius, true, true, true, true) {
         p.stroke_path(
             &path,
             color,
             &Stroke {
-                width: 1.0,
-                ..Stroke::default()
+                width: BORDER_WIDTH,
+                ..Default::default()
             },
         );
     }
 }
 
-/// 【截图工具栏】【内容绘制】将 toolbar 的本地按钮、分组和握柄绘入 p
-fn content(p: &mut Painter, toolbar: &Toolbar) {
+/// 【截图工具栏】【按钮描边】按 cell、radius 和 color 在单元格内侧绘制单像素边框，保持边缘锐利
+fn stroke_button_border(p: &mut Painter<'_>, cell: Rect, radius: f32, color: Rgba) {
+    let Some(border_rect) = Rect::from_xywh(
+        cell.left() + 0.5,
+        cell.top() + 0.5,
+        (cell.width() - 1.0).max(0.1),
+        (cell.height() - 1.0).max(0.1),
+    ) else {
+        return;
+    };
+    stroke_outline(p, border_rect, (radius - 0.5).max(0.0), color);
+}
+
+/// 【截图工具栏】【内容绘制】将 toolbar 的本地背景、握柄、分隔线与按钮绘入 p
+fn content(p: &mut Painter<'_>, toolbar: &Toolbar) {
     let cfg = &crate::config::get().toolbar;
+    let menu = MenuStyle::current();
+    let palette = Palette::current();
     if !toolbar.window_bar {
         let rect = Rect::from_xywh(0.5, 0.5, toolbar.size.0 - 1.0, toolbar.size.1 - 1.0).unwrap();
-        p.fill_rounded(rect, 11.0, cfg.background.get());
-        border(p, rect, 11.0, crate::theme::color::border());
+        p.fill_rounded(rect, PANEL_RADIUS, cfg.background.get());
+        stroke_outline(p, rect, PANEL_RADIUS, crate::theme::color::border());
     }
+
+    // 1. 握柄沿用双列六点布局，保持轻量拖动提示
     let grip = toolbar.grip();
     for row in 0..3 {
         for column in 0..2 {
@@ -69,11 +97,12 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
             p.fill_circle(
                 grip.left() + grip.width() / 2.0 + dx,
                 grip.top() + grip.height() / 2.0 + dy,
-                1.25,
-                crate::theme::toolbar::Palette::current().grip_dot,
+                GRIP_DOT_RADIUS,
+                palette.grip_dot,
             );
         }
     }
+
     for (index, item) in toolbar.items.iter().enumerate() {
         let Some(cell) = toolbar.cell(index) else {
             continue;
@@ -85,149 +114,84 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
             {
                 continue;
             }
+            // 2. 分隔线使用与菜单一致的低对比色和圆角端点
             let separator = if toolbar.orientation == Orientation::Vertical {
                 Rect::from_xywh(
-                    cell.left() + (cell.width() - 16.0) / 2.0,
+                    cell.left() + (cell.width() - SEPARATOR_LENGTH) / 2.0,
                     cell.top() + (cell.height() - 1.0) / 2.0,
-                    16.0,
+                    SEPARATOR_LENGTH,
                     1.0,
                 )
             } else {
                 Rect::from_xywh(
                     cell.left() + (cell.width() - 1.0) / 2.0,
-                    cell.top() + (cell.height() - 16.0) / 2.0,
+                    cell.top() + (cell.height() - SEPARATOR_LENGTH) / 2.0,
                     1.0,
-                    16.0,
+                    SEPARATOR_LENGTH,
                 )
             };
             if let Some(separator) = separator {
-                p.fill_rounded(
-                    separator,
-                    0.0,
-                    crate::theme::toolbar::Palette::current().separator,
-                );
+                p.fill_rounded(separator, 0.5, menu.separator);
             }
             continue;
         };
+
+        // 3. 按角色与交互状态解析按钮底板、描边、主图标和下拉箭头颜色
         let disabled = toolbar.disabled.contains(&index);
         let hovered = toolbar.hovered == Some(index) && !disabled;
         let selected = toolbar.selected == Some(index)
             || (toolbar.translating
                 && toolbar.button_index(ToolbarButton::Integration(super::Integration::Translate))
                     == Some(index));
-        let save = *button == ToolbarButton::SaveAs;
-        let copy = *button == ToolbarButton::Finish(Finish::Copy);
-        let cancel = *button == ToolbarButton::Cancel;
-        let fill = if save {
-            Some(if hovered {
-                crate::theme::toolbar::Palette::current().primary_top
-            } else {
-                crate::theme::toolbar::Palette::current().primary_bottom
-            })
-        } else if hovered && cancel {
-            Some(crate::theme::toolbar::Palette::current().danger_hover_fill)
-        } else if hovered && copy {
-            Some(crate::theme::toolbar::Palette::current().accent_hover_fill)
-        } else if hovered {
-            Some(crate::theme::toolbar::Palette::current().hover_fill)
-        } else if selected {
-            Some(crate::theme::toolbar::Palette::current().active_fill)
-        } else if copy {
-            Some(crate::theme::toolbar::Palette::current().accent_fill)
-        } else {
-            None
-        };
-        if let Some(fill) = fill {
-            if save {
-                p.fill_rounded_gradient(
-                    cell,
-                    6.0,
-                    if hovered {
-                        crate::theme::toolbar::Palette::current().primary_border
-                    } else {
-                        crate::theme::toolbar::Palette::current().primary_top
-                    }
-                    .into(),
-                    fill.into(),
-                );
-            } else {
-                p.fill_rounded(cell, 6.0, fill);
+        let visual = button::visual(*button, disabled, hovered, selected, cfg.icon.get());
+        let radius = button::radius(cell);
+        if let Some(fill) = visual.fill {
+            match fill {
+                ButtonFill::Solid(color) => p.fill_rounded(cell, radius, color),
+                ButtonFill::Gradient(top, bottom) => {
+                    p.fill_rounded_gradient(cell, radius, top.color(), bottom.color());
+                }
             }
-            let edge = if save && hovered {
-                crate::theme::toolbar::Palette::current().primary_hover_border
-            } else if save {
-                crate::theme::toolbar::Palette::current().primary_border
-            } else if hovered && cancel {
-                crate::theme::toolbar::Palette::current().danger_hover_border
-            } else if hovered && copy {
-                crate::theme::toolbar::Palette::current().accent_hover_border
-            } else if hovered {
-                crate::theme::toolbar::Palette::current().hover_border
-            } else if selected {
-                crate::theme::toolbar::Palette::current().active_border
-            } else if copy {
-                crate::theme::toolbar::Palette::current().accent_border
-            } else {
-                fill
-            };
-            border(p, cell, 6.0, edge);
         }
-        let ink = if disabled {
-            cfg.icon.get().with_alpha(90)
-        } else if save {
-            Rgba(255, 255, 255, 255)
-        } else if hovered && cancel {
-            crate::theme::toolbar::Palette::current().danger_hover_text
-        } else if hovered && !copy {
-            crate::theme::toolbar::Palette::current().hover_icon
-        } else {
-            cfg.icon.get()
-        };
-        // 1. 【简洁工具栏】【分区绘制】主图标与箭头各自居中，分界线与点击范围共用几何
-        let cell = if let Some((icon, arrow)) = toolbar.split_cell(index) {
+        if let Some(border) = visual.border {
+            stroke_button_border(p, cell, radius, border);
+        }
+
+        // 4. 下拉按钮将主图标与箭头各自居中，无需内部竖线分隔
+        let icon_cell = if let Some((icon_cell, arrow)) = toolbar.split_cell(index) {
             let (cx, cy) = (
                 arrow.x() + arrow.width() * 0.5,
                 arrow.y() + arrow.height() * 0.5,
             );
-            let line = if toolbar.orientation == Orientation::Vertical {
-                Rect::from_xywh(cx - 6.0, arrow.top(), 12.0, 1.0)
-            } else {
-                Rect::from_xywh(arrow.left(), cy - 6.0, 1.0, 12.0)
-            };
-            if hovered || selected {
-                p.fill_rounded(line.unwrap(), 0.5, ink.with_alpha(80));
-            }
             p.icon(
                 crate::ui::icons::CHEVRON_DOWN,
-                14.0,
-                cx - 7.0,
-                cy - 7.0,
-                if hovered || selected || disabled {
-                    ink
-                } else {
-                    crate::theme::toolbar::Palette::current().muted_text
-                },
+                CARET_SIZE,
+                cx - CARET_SIZE * 0.5,
+                cy - CARET_SIZE * 0.5,
+                visual.caret,
             );
-            icon
+            icon_cell
         } else {
             cell
         };
         let size = super::metrics::icon()
-            .min(cell.width() - 4.0)
-            .min(cell.height() - 4.0);
-        let icon_rect = Rect::from_xywh(
-            cell.left() + (cell.width() - size) / 2.0,
-            cell.top() + (cell.height() - size) / 2.0,
+            .min(icon_cell.width() - 4.0)
+            .min(icon_cell.height() - 4.0)
+            .max(1.0);
+        let Some(icon_rect) = Rect::from_xywh(
+            icon_cell.left() + (icon_cell.width() - size) / 2.0,
+            icon_cell.top() + (icon_cell.height() - size) / 2.0,
             size,
             size,
-        )
-        .unwrap();
+        ) else {
+            continue;
+        };
         if toolbar.compact.is_some() && *button == ToolbarButton::Tool(crate::tools::Tool::Marker) {
             crate::features::marker::draw_icon(
                 p,
                 toolbar.marker_shape,
                 icon_rect,
-                ink.color(),
+                visual.ink.color(),
                 toolbar.marker_filled,
             );
             continue;
@@ -239,6 +203,6 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
         } else {
             icons::icon(*button)
         };
-        p.icon(svg, size, icon_rect.left(), icon_rect.top(), ink);
+        p.icon(svg, size, icon_rect.left(), icon_rect.top(), visual.ink);
     }
 }
