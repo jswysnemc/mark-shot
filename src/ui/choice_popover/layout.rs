@@ -21,10 +21,16 @@ impl ChoiceLayout {
     /// 【选择面板】【尺寸计算】按 count 和 max_size 计算紧凑网格；返回布局，超出高度的条目通过滚动访问
     pub fn new(count: usize, max_size: (f32, f32)) -> Self {
         let cfg = &crate::config::get().choice_picker;
+        Self::with_cell_size(count, max_size, cfg.cell_size)
+    }
+
+    /// 【选择面板】【指定边长】按 count、max_size 与 cell_size 计算同规则网格；返回布局并保留滚动与列数约束
+    pub(crate) fn with_cell_size(count: usize, max_size: (f32, f32), cell_size: f32) -> Self {
+        let cfg = &crate::config::get().choice_picker;
         Self::grid(
             count,
             max_size,
-            cfg.cell_size.max(1.0),
+            cell_size.max(1.0),
             cfg.columns,
             cfg.title_height.max(1.0),
             cfg.label_height.max(1.0),

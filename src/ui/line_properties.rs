@@ -9,6 +9,8 @@ use crate::features::{
 use crate::renderer::Painter;
 use crate::ui::choice_popover::{ChoiceOption, ChoicePopover, draw_choice_popover};
 
+const ARROW_CELL_SIZE: f32 = 56.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineChoice {
     Heads,
@@ -21,13 +23,14 @@ impl LineChoice {
     /// 【线条】【样式面板创建】按当前选择类型返回关闭的紧凑面板，不分配像素缓存
     pub fn popover(self) -> ChoicePopover {
         match self {
-            Self::Heads => ChoicePopover::new(
+            Self::Heads => ChoicePopover::with_cell_size(
                 "Arrow style",
                 ArrowStyle::ALL
                     .map(|style| ChoiceOption {
                         label: style.label(),
                     })
                     .to_vec(),
+                ARROW_CELL_SIZE,
             ),
             Self::Pattern => ChoicePopover::new(
                 "Line style",

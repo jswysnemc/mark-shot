@@ -36,6 +36,7 @@ pub struct ChoicePopover {
     pub title: &'static str,
     pub(super) options: Vec<ChoiceOption>,
     pub layout: ChoiceLayout,
+    cell_size: Option<f32>,
     pub first_row: usize,
     pub active: Option<usize>,
     pub hovered: Option<usize>,
@@ -54,11 +55,26 @@ pub struct ChoicePopover {
 impl ChoicePopover {
     /// 【选择面板】【状态构造】使用 title、options 初始化关闭状态；返回面板，不生成图形路径或加载字体
     pub fn new(title: &'static str, options: Vec<ChoiceOption>) -> Self {
-        let layout = ChoiceLayout::new(options.len(), (f32::MAX, f32::MAX));
+        Self::build(title, options, None)
+    }
+
+    /// 【选择面板】【指定边长构造】使用 title、options 与 cell_size 初始化关闭状态；返回带独立网格边长的面板
+    pub(crate) fn with_cell_size(
+        title: &'static str,
+        options: Vec<ChoiceOption>,
+        cell_size: f32,
+    ) -> Self {
+        Self::build(title, options, Some(cell_size.max(1.0)))
+    }
+
+    /// 【选择面板】【构造实现】按 cell_size 覆盖值初始化布局与交互状态；返回关闭状态面板
+    fn build(title: &'static str, options: Vec<ChoiceOption>, cell_size: Option<f32>) -> Self {
+        let layout = Self::layout_for(options.len(), (f32::MAX, f32::MAX), cell_size);
         Self {
             title,
             options,
             layout,
+            cell_size,
             first_row: 0,
             active: None,
             hovered: None,
@@ -75,9 +91,17 @@ impl ChoicePopover {
         }
     }
 
+    /// 【选择面板】【布局选择】按 count、max_size 与 cell_size 返回默认或独立边长网格，无副作用
+    fn layout_for(count: usize, max_size: (f32, f32), cell_size: Option<f32>) -> ChoiceLayout {
+        match cell_size {
+            Some(cell_size) => ChoiceLayout::with_cell_size(count, max_size, cell_size),
+            None => ChoiceLayout::new(count, max_size),
+        }
+    }
+
     /// 【选择面板】【空间适配】依据 max_size 重新布局并约束滚动位置；返回布局是否变化
     pub fn resize(&mut self, max_size: (f32, f32)) -> bool {
-        let layout = ChoiceLayout::new(self.options.len(), max_size);
+        let layout = Self::layout_for(self.options.len(), max_size, self.cell_size);
         if layout == self.layout {
             return false;
         }

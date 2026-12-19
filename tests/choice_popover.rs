@@ -137,3 +137,26 @@ fn canceling_scroll_discards_fractional_rows() {
     assert!(!panel.scroll(0.6));
     assert_eq!(panel.first_row, 0);
 }
+
+/// 【选择测试】【箭头样式专用尺寸】验证箭头样式选项框大于通用网格，窄屏时收缩列数并保持可访问
+#[test]
+fn arrow_style_popover_uses_larger_tiles_and_stays_bounded() {
+    use mark_shot::ui::line_properties::LineChoice;
+
+    let mut arrow = LineChoice::Heads.popover();
+    let pattern = LineChoice::Pattern.popover();
+    assert!(
+        arrow.layout.cell_size > pattern.layout.cell_size,
+        "arrow tiles should be larger than default choice tiles"
+    );
+    assert!(arrow.layout.size.0 > pattern.layout.size.0);
+    assert!(arrow.layout.size.1 > pattern.layout.size.1);
+    assert!(arrow.resize((150.0, 144.0)));
+    assert!(arrow.layout.size.0 <= 150.0 && arrow.layout.size.1 <= 144.0);
+    assert!(arrow.layout.columns < 3);
+    assert_eq!(arrow.layout.rows, 2);
+    assert_eq!(arrow.layout.visible_rows, 1);
+    assert!(arrow.layout.item_rect(0, arrow.first_row).is_some());
+    assert!(arrow.scroll_rows(1));
+    assert!(arrow.layout.item_rect(2, arrow.first_row).is_some());
+}
