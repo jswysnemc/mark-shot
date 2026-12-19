@@ -29,16 +29,14 @@ impl Group {
             | B::Integration(
                 Integration::OcrCopy | Integration::ScanCode | Integration::Translate,
             ) => Self::Recognize,
-            B::Tool(Tool::Recording)
-            | B::Integration(_)
-            | B::Scope
-            | B::Clear
-            | B::Layout
-            | B::More => Self::More,
+            B::Tool(Tool::Recording) | B::Integration(_) | B::Scope | B::Layout | B::More => {
+                Self::More
+            }
             B::Tool(Tool::Selection | Tool::Pick)
             | B::Scroll
             | B::Undo
             | B::Redo
+            | B::Clear
             | B::Cancel
             | B::SaveAs
             | B::Finish(_) => {
@@ -80,7 +78,7 @@ enum Section {
 fn section(button: B) -> Section {
     match button {
         B::Tool(Tool::Selection | Tool::Pick) => Section::Selection,
-        B::Undo | B::Redo => Section::History,
+        B::Undo | B::Redo | B::Clear => Section::History,
         B::Finish(crate::types::Finish::Pin)
         | B::Scroll
         | B::Integration(_)
@@ -111,9 +109,15 @@ impl Compact {
         let mut menus: Vec<Dropdown> = Vec::new();
         let mut more = Vec::new();
         let mut previous = None;
+        let has_undo = source.contains(&Item::Button(B::Undo));
+        let has_clear = source.contains(&Item::Button(B::Clear));
         // 1. 【简洁工具栏】【合并按钮】同组首次出现时保留位置，低频操作单独收集
         for &item in &source {
             let Item::Button(button) = item else { continue };
+            // 清空固定在撤销右侧，跳过源顺序中的原位置
+            if button == B::Clear && has_undo {
+                continue;
+            }
             let current = section(button);
             let separator = previous.is_some_and(|last| last != current);
             if let Some(group) = Group::of(button) {
@@ -136,6 +140,10 @@ impl Compact {
             }
             previous = Some(current);
             items.push(item);
+            // 清空紧跟撤销按钮，与历史操作保持同一分区
+            if button == B::Undo && has_clear {
+                items.push(Item::Button(B::Clear));
+            }
         }
         // 2. 【简洁工具栏】【默认工具】只有单个工具时省略箭头，形状标记和滤镜保留变体菜单
         menus.retain(|menu| {

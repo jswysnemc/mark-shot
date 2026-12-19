@@ -206,6 +206,39 @@ fn more_actions_work_at_each_screen_edge() {
     }
 }
 
+/// 【简洁工具栏】【清空入口】无参数，清空按钮位于撤销右侧且不再进入更多菜单
+#[test]
+fn clear_sits_right_of_undo_in_compact_bar() {
+    let (mut state, config) = scene();
+    state.pending = Some(crate::app::region_rendering_test_support::annotation(
+        1,
+        0.0,
+        crate::types::AnnotationShape::Rectangle {
+            start: (120.0, 140.0),
+            end: (180.0, 200.0),
+            filled: false,
+            radius: 0.0,
+            fixed_ratio: false,
+        },
+    ));
+    update_with_config(&mut state, &config, &mut 0);
+    let items = &state.toolbar.items;
+    let undo = items
+        .iter()
+        .position(|item| *item == Item::Button(B::Undo))
+        .unwrap();
+    assert_eq!(items[undo + 1], Item::Button(B::Clear));
+    let more = state.toolbar.button_index(B::More).unwrap();
+    assert!(
+        !state
+            .toolbar
+            .dropdown(more)
+            .unwrap()
+            .buttons
+            .contains(&B::Clear)
+    );
+}
+
 /// 【简洁工具栏】【历史与全屏】无参数，历史操作显隐和全屏切换不改变拖动位置及最近选择
 #[test]
 fn history_and_fullscreen_keep_group_selection_and_position() {
