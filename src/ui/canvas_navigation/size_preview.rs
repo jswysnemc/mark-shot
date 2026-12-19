@@ -111,21 +111,22 @@ pub(crate) fn draw(
 ) {
     footprint(painter, point, sample);
     let palette = crate::theme::toolbar::Palette::current();
-    let (fill, border, ink, muted) = if Mode::current() == Mode::Dark {
-        (
-            Rgba(17, 24, 39, 242),
-            Rgba(148, 163, 184, 90),
-            Rgba(243, 244, 246, 255),
-            Rgba(226, 232, 240, 150),
-        )
-    } else {
-        (
-            palette.panel_fill,
-            palette.panel_border,
-            palette.strong_text,
-            palette.muted_text,
-        )
-    };
+    let (fill, border, ink, muted) =
+        if Mode::current() == Mode::Dark && crate::config::get().theme_custom == 0 {
+            (
+                Rgba(17, 24, 39, 242),
+                Rgba(148, 163, 184, 90),
+                Rgba(243, 244, 246, 255),
+                Rgba(226, 232, 240, 150),
+            )
+        } else {
+            (
+                palette.panel_fill,
+                palette.panel_border,
+                palette.strong_text,
+                palette.muted_text,
+            )
+        };
     painter.fill_rounded(rect, 6.0, fill);
     if let Some(path) = crate::renderer::rounded_rect_path(&rect, 6.0, true, true, true, true) {
         painter.stroke_path(

@@ -72,6 +72,7 @@ section!(Theme {
     hover: Rgba = rgb(13, 148, 136),
     accent: Rgba = Rgba(13, 148, 136, 36),
     on_accent: Rgba = rgb(51, 65, 85),
+    error: Rgba = rgb(239, 68, 68),
     border: Rgba = Rgba(15, 23, 42, 30),
     border_on_light: Rgba = CRUST.with_alpha(55),
     field: Rgba = Rgba(15, 23, 42, 10),

@@ -113,6 +113,11 @@ impl ThemeColor {
         })
     }
 
+    /// 【主题配置】【显式判定】返回该组件颜色是否来自用户显式配置，不解析角色或回退
+    pub fn is_explicit(self) -> bool {
+        self.explicit.is_some()
+    }
+
     /// 【主题配置】【角色解析】用 color 和 role 保存启动回退及运行时角色，不覆盖显式颜色，无返回值
     pub(super) fn or(&mut self, color: Rgba, role: crate::theme::Role) {
         // 1. 【主题配置】【旧组件迁移】旧模板内置值继续继承当前主题，真正自定义值保持显式覆盖
