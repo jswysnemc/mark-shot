@@ -3,11 +3,12 @@
 use smithay_client_toolkit::seat::{
     Capability, SeatHandler, SeatState,
     keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers, RawModifiers, RepeatInfo},
-    pointer::{PointerEvent, PointerEventKind, PointerHandler},
+    pointer::{PointerData, PointerEvent, PointerEventKind, PointerHandler},
+    touch::TouchHandler,
 };
 use wayland_client::{
     Connection, Proxy, QueueHandle,
-    protocol::{wl_keyboard, wl_pointer, wl_seat, wl_surface},
+    protocol::{wl_keyboard, wl_pointer, wl_seat, wl_surface, wl_touch::WlTouch},
 };
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::Shape;
 
@@ -72,118 +73,265 @@ impl NativeWindow {
     }
 }
 
+impl NativeWindow {
+    /// 【原生窗口】【统一指针】处理鼠标或触摸合成的指针事件，from_touch 避免触摸改写指针光标与序列状态
+    fn pointer_event(
+        &mut self,
+        qh: &QueueHandle<Self>,
+        seat: Option<&wl_seat::WlSeat>,
+        event: &PointerEvent,
+        from_touch: bool,
+    ) {
+        if let PointerEventKind::Press { serial, .. } | PointerEventKind::Release { serial, .. } =
+            event.kind
+            && serial != 0
+        {
+            self.clipboard_input(seat.cloned(), serial);
+        }
+        if self.popup_pointer(event) {
+            return;
+        }
+        let Some(id) = self.surface_id(&event.surface) else {
+            return;
+        };
+        let position = event.position;
+        if id == SurfaceId::Main {
+            self.pointer_position = position;
+        }
+        match event.kind {
+            PointerEventKind::Enter { serial } => {
+                self.enter_serial = serial;
+                if !from_touch {
+                    self.update_cursor(id, position);
+                }
+                self.dispatch_to(id, WindowEvent::PointerMove { position }, None);
+            }
+            PointerEventKind::Motion { .. } => {
+                if id == SurfaceId::Main && self.layer_motion(position, qh) {
+                    return;
+                }
+                self.dispatch_to(id, WindowEvent::PointerMove { position }, None);
+                if !from_touch {
+                    self.update_cursor(id, position);
+                }
+            }
+            PointerEventKind::Press { button, serial, .. } => {
+                if id == SurfaceId::Main
+                    && self.dialog.is_none()
+                    && let Some(seat) = seat
+                {
+                    self.pointer_grabs
+                        .begin(button, serial, (seat.clone(), event.surface.clone()));
+                }
+                self.dispatch_to(
+                    id,
+                    WindowEvent::PointerButton {
+                        position,
+                        button,
+                        pressed: true,
+                    },
+                    Some(serial),
+                );
+                if !from_touch {
+                    self.update_cursor(id, position);
+                }
+                if id == SurfaceId::Main {
+                    self.sync_popup(qh, seat.map(|seat| (seat, serial)));
+                }
+            }
+            PointerEventKind::Release { button, .. } => {
+                if id == SurfaceId::Main && button == super::LEFT_BUTTON {
+                    self.end_layer_gesture();
+                }
+                let serial = seat.and_then(|seat| {
+                    self.pointer_grabs
+                        .release(button, &(seat.clone(), event.surface.clone()))
+                });
+                self.dispatch_to(
+                    id,
+                    WindowEvent::PointerButton {
+                        position,
+                        button,
+                        pressed: false,
+                    },
+                    None,
+                );
+                if !from_touch {
+                    self.update_cursor(id, position);
+                }
+                if id == SurfaceId::Main {
+                    self.sync_popup(qh, seat.zip(serial));
+                }
+            }
+            PointerEventKind::Axis {
+                horizontal,
+                vertical,
+                source,
+                ..
+            } => {
+                self.dispatch_to(
+                    id,
+                    WindowEvent::Wheel(super::ScrollInput::from_axes(
+                        position,
+                        horizontal,
+                        vertical,
+                        source,
+                        self.modifiers,
+                    )),
+                    None,
+                );
+                if !from_touch {
+                    self.update_cursor(id, position);
+                }
+            }
+            PointerEventKind::Leave { .. } => self.dispatch_to(id, WindowEvent::PointerLeave, None),
+        }
+    }
+}
+
 impl PointerHandler for NativeWindow {
     /// 【原生窗口】【鼠标输入】按 events 顺序分发窗口内的移动、按键与滚动；移动请求使用真实序列号
     fn pointer_frame(
         &mut self,
         _: &Connection,
         qh: &QueueHandle<Self>,
-        _: &wl_pointer::WlPointer,
+        pointer: &wl_pointer::WlPointer,
         events: &[PointerEvent],
     ) {
+        let Some(data) = Proxy::data::<PointerData<()>>(pointer) else {
+            return;
+        };
+        let seat = data.seat().clone();
         for event in events {
-            if let PointerEventKind::Press { serial, .. }
-            | PointerEventKind::Release { serial, .. } = event.kind
-            {
-                self.clipboard_input(self.pointer_seat.clone(), serial);
-            }
-            if self.popup_pointer(event) {
-                continue;
-            }
-            let Some(id) = self.surface_id(&event.surface) else {
-                continue;
-            };
-            let position = event.position;
-            if id == SurfaceId::Main {
-                self.pointer_position = position;
-            }
-            match event.kind {
-                PointerEventKind::Enter { serial } => {
-                    self.enter_serial = serial;
-                    self.update_cursor(id, position);
-                    self.dispatch_to(id, WindowEvent::PointerMove { position }, None);
-                }
-                PointerEventKind::Motion { .. } => {
-                    if id == SurfaceId::Main && self.layer_motion(position, qh) {
-                        continue;
-                    }
-                    self.dispatch_to(id, WindowEvent::PointerMove { position }, None);
-                    self.update_cursor(id, position);
-                }
-                PointerEventKind::Press { button, serial, .. } => {
-                    if id == SurfaceId::Main
-                        && self.dialog.is_none()
-                        && let Some(seat) = &self.pointer_seat
-                    {
-                        self.pointer_grabs.begin(
-                            button,
-                            serial,
-                            (seat.clone(), event.surface.clone()),
-                        );
-                    }
-                    self.dispatch_to(
-                        id,
-                        WindowEvent::PointerButton {
-                            position,
-                            button,
-                            pressed: true,
-                        },
-                        Some(serial),
-                    );
-                    self.update_cursor(id, position);
-                    if id == SurfaceId::Main {
-                        let seat = self.pointer_seat.clone();
-                        self.sync_popup(qh, seat.as_ref().map(|seat| (seat, serial)));
-                    }
-                }
-                PointerEventKind::Release { button, .. } => {
-                    if id == SurfaceId::Main && button == super::LEFT_BUTTON {
-                        self.end_layer_gesture();
-                    }
-                    let seat = self.pointer_seat.clone();
-                    let serial = seat.as_ref().and_then(|seat| {
-                        self.pointer_grabs
-                            .release(button, &(seat.clone(), event.surface.clone()))
-                    });
-                    self.dispatch_to(
-                        id,
-                        WindowEvent::PointerButton {
-                            position,
-                            button,
-                            pressed: false,
-                        },
-                        None,
-                    );
-                    self.update_cursor(id, position);
-                    if id == SurfaceId::Main {
-                        self.sync_popup(qh, seat.as_ref().zip(serial));
-                    }
-                }
-                PointerEventKind::Axis {
-                    horizontal,
-                    vertical,
-                    source,
-                    ..
-                } => {
-                    self.dispatch_to(
-                        id,
-                        WindowEvent::Wheel(super::ScrollInput::from_axes(
-                            position,
-                            horizontal,
-                            vertical,
-                            source,
-                            self.modifiers,
-                        )),
-                        None,
-                    );
-                    self.update_cursor(id, position);
-                }
-                PointerEventKind::Leave { .. } => {
-                    self.dispatch_to(id, WindowEvent::PointerLeave, None)
-                }
-            }
+            self.pointer_event(qh, Some(&seat), event, false);
         }
     }
+}
+
+impl TouchHandler for NativeWindow {
+    /// 【原生窗口】【触摸按下】首指映射为左键按下并先派发移动，第二指忽略
+    fn down(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        _: &WlTouch,
+        serial: u32,
+        time: u32,
+        surface: wl_surface::WlSurface,
+        id: i32,
+        position: (f64, f64),
+    ) {
+        if self.touch_active {
+            return;
+        }
+        self.touch_active = true;
+        self.touch_id = id;
+        self.touch_position = position;
+        self.touch_surface = Some(surface.clone());
+        let seat = self.touch_seat.clone();
+        let press = PointerEvent {
+            surface,
+            position,
+            kind: PointerEventKind::Press {
+                time,
+                button: super::LEFT_BUTTON,
+                serial,
+            },
+        };
+        self.pointer_event(qh, seat.as_ref(), &press, true);
+    }
+
+    /// 【原生窗口】【触摸移动】同一触点移动时继续派发指针移动事件
+    fn motion(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        _: &WlTouch,
+        time: u32,
+        id: i32,
+        position: (f64, f64),
+    ) {
+        if !self.touch_active || self.touch_id != id {
+            return;
+        }
+        self.touch_position = position;
+        if let Some(surface) = self.touch_surface.clone() {
+            let seat = self.touch_seat.clone();
+            let event = PointerEvent {
+                surface,
+                position,
+                kind: PointerEventKind::Motion { time },
+            };
+            self.pointer_event(qh, seat.as_ref(), &event, true);
+        }
+    }
+
+    /// 【原生窗口】【触摸抬起】释放左键并恢复抓取状态
+    fn up(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        _: &WlTouch,
+        serial: u32,
+        time: u32,
+        id: i32,
+    ) {
+        if !self.touch_active || self.touch_id != id {
+            return;
+        }
+        self.touch_active = false;
+        self.touch_id = -1;
+        if let Some(surface) = self.touch_surface.take() {
+            let position = self.touch_position;
+            let seat = self.touch_seat.clone();
+            let event = PointerEvent {
+                surface,
+                position,
+                kind: PointerEventKind::Release {
+                    time,
+                    button: super::LEFT_BUTTON,
+                    serial,
+                },
+            };
+            self.pointer_event(qh, seat.as_ref(), &event, true);
+        }
+    }
+
+    /// 【原生窗口】【触摸取消】取消手势时结束按下却不授权旧序列号
+    fn cancel(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &WlTouch) {
+        if !self.touch_active {
+            return;
+        }
+        self.touch_active = false;
+        self.touch_id = -1;
+        if let Some(surface) = self.touch_surface.take() {
+            let position = self.touch_position;
+            let seat = self.touch_seat.clone();
+            let event = PointerEvent {
+                surface,
+                position,
+                kind: PointerEventKind::Release {
+                    time: 0,
+                    button: super::LEFT_BUTTON,
+                    serial: 0,
+                },
+            };
+            self.pointer_event(qh, seat.as_ref(), &event, true);
+        }
+    }
+
+    fn shape(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlTouch,
+        _: i32,
+        _: f64,
+        _: f64,
+    ) {
+    }
+
+    fn orientation(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlTouch, _: i32, _: f64) {}
 }
 
 impl KeyboardHandler for NativeWindow {
@@ -385,6 +533,12 @@ impl SeatHandler for NativeWindow {
                     self.keyboard_seat = Some(seat);
                 }
             }
+            Capability::Touch if self.touch.is_none() => {
+                if let Ok(touch) = self.seats.get_touch(qh, &seat) {
+                    self.touch = Some(touch);
+                    self.touch_seat = Some(seat);
+                }
+            }
             _ => {}
         }
     }
@@ -434,6 +588,18 @@ impl SeatHandler for NativeWindow {
                 }
                 self.modifiers = Mods::default();
             }
+            Capability::Touch if self.touch_seat.as_ref() == Some(&seat) => {
+                if let Some(touch) = self.touch.take()
+                    && touch.version() >= 3
+                {
+                    touch.release();
+                }
+                self.touch_seat = None;
+                self.touch_active = false;
+                self.touch_id = -1;
+                self.touch_surface = None;
+                self.pointer_grabs.cancel();
+            }
             _ => {}
         }
     }
@@ -441,6 +607,7 @@ impl SeatHandler for NativeWindow {
     /// 【原生窗口】【移除座席】释放 seat 关联的全部输入设备
     fn remove_seat(&mut self, conn: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
         self.remove_capability(conn, qh, seat.clone(), Capability::Pointer);
+        self.remove_capability(conn, qh, seat.clone(), Capability::Touch);
         self.remove_capability(conn, qh, seat, Capability::Keyboard);
     }
 }

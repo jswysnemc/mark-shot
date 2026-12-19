@@ -52,7 +52,13 @@ pub(super) struct NativeWindow {
     pub cursor: Option<WpCursorShapeDeviceV1>,
     pub pointer: Option<wl_pointer::WlPointer>,
     pub keyboard: Option<wl_keyboard::WlKeyboard>,
+    pub touch: Option<wayland_client::protocol::wl_touch::WlTouch>,
     pub pointer_seat: Option<wl_seat::WlSeat>,
+    pub touch_seat: Option<wl_seat::WlSeat>,
+    pub touch_active: bool,
+    pub touch_id: i32,
+    pub touch_surface: Option<wl_surface::WlSurface>,
+    pub touch_position: (f64, f64),
     pub keyboard_seat: Option<wl_seat::WlSeat>,
     pub keyboard_surface: Option<SurfaceId>,
     pub pointer_grabs: PressGrabs<(wl_seat::WlSeat, wl_surface::WlSurface)>,
@@ -164,9 +170,11 @@ impl NativeWindow {
                 if id == SurfaceId::Main && self.begin_layer_gesture(action) {
                     return;
                 }
-                if let (Some(seat), Some(serial), Some(surface)) =
-                    (&self.pointer_seat, serial, self.surface(id))
-                {
+                if let (Some(seat), Some(serial), Some(surface)) = (
+                    self.pointer_seat.as_ref().or(self.touch_seat.as_ref()),
+                    serial,
+                    self.surface(id),
+                ) {
                     if action == WindowAction::Move {
                         if let Some(window) = surface.role.as_window() {
                             window.move_(seat, serial);
@@ -310,7 +318,13 @@ pub fn run_on(
         cursor: None,
         pointer: None,
         keyboard: None,
+        touch: None,
         pointer_seat: None,
+        touch_seat: None,
+        touch_active: false,
+        touch_id: -1,
+        touch_surface: None,
+        touch_position: (0.0, 0.0),
         keyboard_seat: None,
         keyboard_surface: None,
         pointer_grabs: PressGrabs::default(),

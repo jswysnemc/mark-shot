@@ -107,7 +107,7 @@ impl Pin {
         if let Shell::Layer(layer) = &self.shell {
             layer.get_popup(popup.xdg_popup());
         }
-        if let Some(seat) = &self.pointer_seat {
+        if let Some(seat) = self.pointer_seat.as_ref().or(self.touch_seat.as_ref()) {
             popup.xdg_popup().grab(seat, serial);
         }
         let viewport = self.viewporter.as_ref().map(|manager| {
