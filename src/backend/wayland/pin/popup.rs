@@ -31,6 +31,7 @@ pub(super) struct PinPopup {
     pub viewport: Option<WpViewport>,
     pub language: bool,
     pub grab_serial: u32,
+    pub grab_seat: Option<wayland_client::protocol::wl_seat::WlSeat>,
 }
 
 impl PinPopup {
@@ -107,7 +108,8 @@ impl Pin {
         if let Shell::Layer(layer) = &self.shell {
             layer.get_popup(popup.xdg_popup());
         }
-        if let Some(seat) = self.pointer_seat.as_ref().or(self.touch_seat.as_ref()) {
+        let grab_seat = self.gesture_seat().cloned();
+        if let Some(seat) = &grab_seat {
             popup.xdg_popup().grab(seat, serial);
         }
         let viewport = self.viewporter.as_ref().map(|manager| {
@@ -126,6 +128,7 @@ impl Pin {
             viewport,
             language: false,
             grab_serial: serial,
+            grab_seat,
         });
         Ok(())
     }

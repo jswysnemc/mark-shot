@@ -64,6 +64,7 @@ pub struct OverlayState {
     pub pointer_surface_idx: Option<usize>,
     /// 【触摸屏】【触控座席】提供 wl_touch 能力的座席，供触摸事件复用菜单抓取与剪贴板授权
     pub touch_seat: Option<wayland_client::protocol::wl_seat::WlSeat>,
+    pub touch: Option<wayland_client::protocol::wl_touch::WlTouch>,
     /// 【触摸屏】【单指追踪】只把第一根手指映射为指针，第二条触点按下时忽略
     pub touch_active: bool,
     pub touch_id: i32,
@@ -201,6 +202,7 @@ impl OverlayState {
             cursors: HashMap::new(),
             pointer_seat: None,
             touch_seat: None,
+            touch: None,
             touch_active: false,
             touch_id: -1,
             touch_surface: None,

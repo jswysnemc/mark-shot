@@ -17,6 +17,24 @@ use super::{KeyInput, WindowCursor, WindowEvent, runtime::NativeWindow};
 use crate::{backend::wayland::keysym, keys::Mods};
 
 impl NativeWindow {
+    /// 【原生窗口】【触摸中断】无参数，撤销手势和内容按下状态，不派发点击或复用抓取序号，无返回值
+    fn cancel_touch(&mut self) {
+        if !self.touch_active {
+            return;
+        }
+        self.touch_active = false;
+        self.touch_id = -1;
+        self.pointer_grabs.cancel();
+        self.end_layer_gesture();
+        if let Some(surface) = self.touch_surface.take() {
+            if self.is_popup_surface(&surface) {
+                self.close_popups();
+            } else if let Some(id) = self.surface_id(&surface) {
+                self.dispatch_to(id, WindowEvent::Focused(false), None);
+            }
+        }
+    }
+
     /// 【原生窗口】【按键转换】将 event 的键名、文字与修饰键发送给内容；不替内容执行快捷键
     fn key_event(&mut self, event: KeyEvent) {
         if self.theme_key(keysym::chord(event.keysym, event.raw_code, self.modifiers)) {
@@ -214,14 +232,14 @@ impl TouchHandler for NativeWindow {
         &mut self,
         _: &Connection,
         qh: &QueueHandle<Self>,
-        _: &WlTouch,
+        touch: &WlTouch,
         serial: u32,
         time: u32,
         surface: wl_surface::WlSurface,
         id: i32,
         position: (f64, f64),
     ) {
-        if self.touch_active {
+        if self.touch.as_ref() != Some(touch) || self.touch_active {
             return;
         }
         self.touch_active = true;
@@ -229,6 +247,12 @@ impl TouchHandler for NativeWindow {
         self.touch_position = position;
         self.touch_surface = Some(surface.clone());
         let seat = self.touch_seat.clone();
+        let motion = PointerEvent {
+            surface: surface.clone(),
+            position,
+            kind: PointerEventKind::Motion { time },
+        };
+        self.pointer_event(qh, seat.as_ref(), &motion, true);
         let press = PointerEvent {
             surface,
             position,
@@ -246,12 +270,12 @@ impl TouchHandler for NativeWindow {
         &mut self,
         _: &Connection,
         qh: &QueueHandle<Self>,
-        _: &WlTouch,
+        touch: &WlTouch,
         time: u32,
         id: i32,
         position: (f64, f64),
     ) {
-        if !self.touch_active || self.touch_id != id {
+        if self.touch.as_ref() != Some(touch) || !self.touch_active || self.touch_id != id {
             return;
         }
         self.touch_position = position;
@@ -271,12 +295,12 @@ impl TouchHandler for NativeWindow {
         &mut self,
         _: &Connection,
         qh: &QueueHandle<Self>,
-        _: &WlTouch,
+        touch: &WlTouch,
         serial: u32,
         time: u32,
         id: i32,
     ) {
-        if !self.touch_active || self.touch_id != id {
+        if self.touch.as_ref() != Some(touch) || !self.touch_active || self.touch_id != id {
             return;
         }
         self.touch_active = false;
@@ -298,25 +322,9 @@ impl TouchHandler for NativeWindow {
     }
 
     /// 【原生窗口】【触摸取消】取消手势时结束按下却不授权旧序列号
-    fn cancel(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &WlTouch) {
-        if !self.touch_active {
-            return;
-        }
-        self.touch_active = false;
-        self.touch_id = -1;
-        if let Some(surface) = self.touch_surface.take() {
-            let position = self.touch_position;
-            let seat = self.touch_seat.clone();
-            let event = PointerEvent {
-                surface,
-                position,
-                kind: PointerEventKind::Release {
-                    time: 0,
-                    button: super::LEFT_BUTTON,
-                    serial: 0,
-                },
-            };
-            self.pointer_event(qh, seat.as_ref(), &event, true);
+    fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, touch: &WlTouch) {
+        if self.touch.as_ref() == Some(touch) {
+            self.cancel_touch();
         }
     }
 
@@ -589,16 +597,13 @@ impl SeatHandler for NativeWindow {
                 self.modifiers = Mods::default();
             }
             Capability::Touch if self.touch_seat.as_ref() == Some(&seat) => {
+                self.cancel_touch();
                 if let Some(touch) = self.touch.take()
                     && touch.version() >= 3
                 {
                     touch.release();
                 }
                 self.touch_seat = None;
-                self.touch_active = false;
-                self.touch_id = -1;
-                self.touch_surface = None;
-                self.pointer_grabs.cancel();
             }
             _ => {}
         }

@@ -23,14 +23,14 @@ impl TouchHandler for OverlayState {
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        _touch: &WlTouch,
+        touch: &WlTouch,
         serial: u32,
         time: u32,
         surface: WlSurface,
         id: i32,
         position: (f64, f64),
     ) {
-        if self.touch_active {
+        if self.touch.as_ref() != Some(touch) || self.touch_active {
             return;
         }
         self.touch_active = true;
@@ -54,12 +54,12 @@ impl TouchHandler for OverlayState {
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        _touch: &WlTouch,
+        touch: &WlTouch,
         time: u32,
         id: i32,
         position: (f64, f64),
     ) {
-        if !self.touch_active || self.touch_id != id {
+        if self.touch.as_ref() != Some(touch) || !self.touch_active || self.touch_id != id {
             return;
         }
         self.touch_position = position;
@@ -73,12 +73,12 @@ impl TouchHandler for OverlayState {
         &mut self,
         _: &Connection,
         _: &QueueHandle<Self>,
-        _touch: &WlTouch,
+        touch: &WlTouch,
         serial: u32,
         time: u32,
         id: i32,
     ) {
-        if !self.touch_active || self.touch_id != id {
+        if self.touch.as_ref() != Some(touch) || !self.touch_active || self.touch_id != id {
             return;
         }
         self.touch_active = false;
@@ -98,19 +98,10 @@ impl TouchHandler for OverlayState {
     }
 
     /// 【触摸屏】【取消】合成器取消手势时释放按下状态，不携带序列号以免授权无效
-    fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, _touch: &WlTouch) {
-        if !self.touch_active {
-            return;
+    fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, touch: &WlTouch) {
+        if self.touch.as_ref() == Some(touch) {
+            self.cancel_touch();
         }
-        self.touch_active = false;
-        self.touch_id = -1;
-        self.touch_surface = None;
-        self.events.push_back(OverlayEvent::PointerButton {
-            button: MouseButton::Left,
-            pressed: false,
-            serial: None,
-            timestamp: None,
-        });
     }
 
     fn shape(
@@ -128,6 +119,22 @@ impl TouchHandler for OverlayState {
 }
 
 impl OverlayState {
+    /// 【触摸屏】【手势清理】无参数，仅为画布上的活动手势清除按下状态，无返回值
+    pub(super) fn cancel_touch(&mut self) {
+        self.touch_active = false;
+        self.touch_id = -1;
+        if let Some(surface) = self.touch_surface.take()
+            && self.surfaces.values().any(|item| item.surface == surface)
+        {
+            self.events.push_back(OverlayEvent::PointerButton {
+                button: MouseButton::Left,
+                pressed: false,
+                serial: None,
+                timestamp: None,
+            });
+        }
+    }
+
     /// 【触摸屏】【指针转换】把触点事件还原为与 wl_pointer 相同的坐标、菜单抓取和授权流程
     fn touch_pointer(&mut self, surface: &WlSurface, position: (f64, f64), kind: PointerEventKind) {
         let seat = self.touch_seat.clone();

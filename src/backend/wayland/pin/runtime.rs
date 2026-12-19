@@ -109,7 +109,6 @@ pub(super) struct Pin {
     pub touch_surface: Option<wl_surface::WlSurface>,
     pub touch_position: (f64, f64),
     pub touch_origin: (f64, f64),
-    pub touch_press_serial: u32,
     pub touch_moved: bool,
     pub touch_consumed: bool,
     pub cursor_shapes: Option<CursorShapeManager>,
@@ -401,7 +400,6 @@ pub(super) fn run_at_seed(
         touch_surface: None,
         touch_position: (0.0, 0.0),
         touch_origin: (0.0, 0.0),
-        touch_press_serial: 0,
         touch_moved: false,
         touch_consumed: false,
         cursor_shapes: CursorShapeManager::bind(&globals, &qh).ok(),
@@ -461,7 +459,7 @@ pub(super) fn run_at_seed(
             pin.exit = true;
             break;
         }
-        let requested = visibility.requested()?;
+        let requested = visibility.requested_for_pin()?;
         if hidden != requested {
             if requested {
                 pin.popup = None;

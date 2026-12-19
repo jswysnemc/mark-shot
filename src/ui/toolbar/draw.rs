@@ -172,7 +172,7 @@ fn content(p: &mut Painter, toolbar: &Toolbar) {
         let ink = if disabled {
             cfg.icon.get().with_alpha(90)
         } else if save {
-            cfg.icon_selected.get()
+            crate::theme::toolbar::Palette::current().primary_text
         } else if hovered && cancel {
             palette.danger_hover_text
         } else if hovered && !copy {

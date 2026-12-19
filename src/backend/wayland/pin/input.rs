@@ -19,6 +19,34 @@ const LEFT: u32 = 0x110;
 const RIGHT: u32 = 0x111;
 
 impl Pin {
+    /// 【贴图】【触摸中断】使用 qh 结束预览，取消菜单按下状态，不触发菜单动作，无返回值
+    fn cancel_touch(&mut self, qh: &QueueHandle<Self>) {
+        if !self.touch_active {
+            return;
+        }
+        self.touch_active = false;
+        self.touch_consumed = false;
+        self.touch_id = -1;
+        self.touch_surface = None;
+        self.clicks.clear();
+        if let Some(root) = self.popup.as_mut() {
+            root.armed = None;
+            if let Some(child) = root.child.as_mut() {
+                child.armed = None;
+            }
+        }
+        self.finish_gesture(qh);
+    }
+
+    /// 【贴图】【抓取座席】无参数，返回当前手势序列号所属的触摸或鼠标座席
+    pub(super) fn gesture_seat(&self) -> Option<&wl_seat::WlSeat> {
+        if self.touch_active {
+            self.touch_seat.as_ref()
+        } else {
+            self.pointer_seat.as_ref()
+        }
+    }
+
     /// 【贴图】【快捷键】转换 event 为菜单导航或贴图快捷键；不把菜单 Escape 传给主窗口
     fn key(&mut self, event: KeyEvent, qh: &QueueHandle<Self>) {
         let chord = crate::backend::wayland::keysym::chord(event.keysym, event.raw_code, self.mods);
@@ -182,38 +210,31 @@ impl PointerHandler for Pin {
 }
 
 impl TouchHandler for Pin {
-    /// 【贴图】【触摸按下】首指映射为左键按下，第二指忽略
+    /// 【贴图】【触摸按下】首指映射为左键按下，在主表面双指轻触时打开菜单
     fn down(
         &mut self,
         _: &Connection,
         qh: &QueueHandle<Self>,
-        _: &WlTouch,
+        touch: &WlTouch,
         serial: u32,
         time: u32,
         surface: wl_surface::WlSurface,
         id: i32,
         position: (f64, f64),
     ) {
+        if self.touch.as_ref() != Some(touch) {
+            return;
+        }
         if self.touch_active {
             // 【贴图】【双指菜单】第一指未移动时第二指按下把当前触摸转换为右键菜单，触摸屏也可使用贴图菜单
             if !self.touch_moved
                 && !self.touch_consumed
                 && self.popup.is_none()
-                && let Some(surface) = self.touch_surface.clone()
+                && self.touch_surface.as_ref() == Some(self.shell.surface())
+                && &surface == self.shell.surface()
             {
                 self.touch_consumed = true;
                 let position = self.touch_position;
-                let seat = self.touch_seat.clone();
-                let release = PointerEvent {
-                    surface,
-                    position,
-                    kind: PointerEventKind::Release {
-                        time,
-                        button: LEFT,
-                        serial: 0,
-                    },
-                };
-                self.pointer_event(qh, seat.as_ref(), &release, true);
                 if let Err(error) = self.open_menu(qh, position, serial) {
                     log::error!("【贴图】【触摸菜单】无法打开菜单: {error}");
                 }
@@ -224,7 +245,6 @@ impl TouchHandler for Pin {
         self.touch_id = id;
         self.touch_position = position;
         self.touch_origin = position;
-        self.touch_press_serial = serial;
         self.touch_moved = false;
         self.touch_consumed = false;
         self.touch_surface = Some(surface.clone());
@@ -246,12 +266,16 @@ impl TouchHandler for Pin {
         &mut self,
         _: &Connection,
         qh: &QueueHandle<Self>,
-        _: &WlTouch,
+        touch: &WlTouch,
         time: u32,
         id: i32,
         position: (f64, f64),
     ) {
-        if !self.touch_active || self.touch_id != id || self.touch_consumed {
+        if self.touch.as_ref() != Some(touch)
+            || !self.touch_active
+            || self.touch_id != id
+            || self.touch_consumed
+        {
             return;
         }
         self.touch_position = position;
@@ -276,12 +300,12 @@ impl TouchHandler for Pin {
         &mut self,
         _: &Connection,
         qh: &QueueHandle<Self>,
-        _: &WlTouch,
+        touch: &WlTouch,
         serial: u32,
         time: u32,
         id: i32,
     ) {
-        if !self.touch_active || self.touch_id != id {
+        if self.touch.as_ref() != Some(touch) || !self.touch_active || self.touch_id != id {
             return;
         }
         self.touch_id = -1;
@@ -308,31 +332,10 @@ impl TouchHandler for Pin {
     }
 
     /// 【贴图】【触摸取消】取消手势并结束当前抓取状态
-    fn cancel(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &WlTouch) {
-        if !self.touch_active {
-            return;
+    fn cancel(&mut self, _: &Connection, qh: &QueueHandle<Self>, touch: &WlTouch) {
+        if self.touch.as_ref() == Some(touch) {
+            self.cancel_touch(qh);
         }
-        self.touch_id = -1;
-        if !self.touch_consumed
-            && let Some(surface) = self.touch_surface.take()
-        {
-            let position = self.touch_position;
-            let seat = self.touch_seat.clone();
-            let event = PointerEvent {
-                surface,
-                position,
-                kind: PointerEventKind::Release {
-                    time: 0,
-                    button: LEFT,
-                    serial: 0,
-                },
-            };
-            self.pointer_event(qh, seat.as_ref(), &event, true);
-        } else {
-            self.touch_surface = None;
-        }
-        self.touch_active = false;
-        self.touch_consumed = false;
     }
 
     fn shape(
@@ -524,16 +527,13 @@ impl SeatHandler for Pin {
                 self.mods = Mods::default();
             }
             Capability::Touch if self.touch_seat.as_ref() == Some(&seat) => {
+                self.cancel_touch(qh);
                 if let Some(touch) = self.touch.take()
                     && touch.version() >= 3
                 {
                     touch.release();
                 }
                 self.touch_seat = None;
-                self.touch_active = false;
-                self.touch_id = -1;
-                self.touch_surface = None;
-                self.finish_gesture(qh);
             }
             _ => {}
         }

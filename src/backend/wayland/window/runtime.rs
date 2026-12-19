@@ -171,7 +171,11 @@ impl NativeWindow {
                     return;
                 }
                 if let (Some(seat), Some(serial), Some(surface)) = (
-                    self.pointer_seat.as_ref().or(self.touch_seat.as_ref()),
+                    if self.touch_active {
+                        self.touch_seat.as_ref()
+                    } else {
+                        self.pointer_seat.as_ref()
+                    },
                     serial,
                     self.surface(id),
                 ) {

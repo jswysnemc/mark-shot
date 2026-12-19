@@ -55,7 +55,8 @@ impl Pin {
             self.compositor.create_surface(qh),
             &self.xdg,
         )?;
-        if let Some(seat) = self.pointer_seat.as_ref().or(self.touch_seat.as_ref()) {
+        let grab_seat = root.grab_seat.clone();
+        if let Some(seat) = &grab_seat {
             popup.xdg_popup().grab(seat, root.grab_serial);
         }
         let viewport = self.viewporter.as_ref().map(|manager| {
@@ -75,6 +76,7 @@ impl Pin {
             viewport,
             language: true,
             grab_serial,
+            grab_seat,
         }));
         Ok(())
     }

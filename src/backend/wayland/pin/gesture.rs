@@ -168,7 +168,7 @@ impl Pin {
         });
         self.native_resizing = false;
         if let Shell::Window(window) = &self.shell
-            && let Some(seat) = self.pointer_seat.as_ref().or(self.touch_seat.as_ref())
+            && let Some(seat) = self.gesture_seat()
         {
             if let Some(edge) = edge {
                 window.resize(seat, serial, native_edge(edge));
