@@ -17,7 +17,7 @@ pub(crate) enum Group {
 
 impl Group {
     /// 【简洁工具栏】【按钮归类】按 button 返回工具组，独立按钮返回空值
-    fn of(button: B) -> Option<Self> {
+    pub(crate) fn of(button: B) -> Option<Self> {
         Some(match button {
             B::Tool(Tool::Redact) => Self::Filters,
             B::Tool(Tool::Pen | Tool::Highlighter | Tool::Laser) => Self::Brush,
@@ -47,6 +47,11 @@ impl Group {
 
     /// 【简洁工具栏】【分组标题】无参数，返回当前语言的菜单名称
     pub(crate) fn title(self) -> &'static str {
+        self.label(Language::current() == Language::Chinese)
+    }
+
+    /// 【简洁工具栏】【分组名称】按 chinese 返回分组标题，设置页与运行时共用同一名称
+    pub(crate) fn label(self, chinese: bool) -> &'static str {
         let (cn, en) = match self {
             Self::Filters => ("马赛克与滤镜", "Mosaic and filters"),
             Self::Brush => ("画笔", "Brushes"),
@@ -57,11 +62,7 @@ impl Group {
             Self::Recognize => ("识别与翻译", "Recognize"),
             Self::More => super::catalog::MORE.labels,
         };
-        if Language::current() == Language::Chinese {
-            cn
-        } else {
-            en
-        }
+        if chinese { cn } else { en }
     }
 }
 

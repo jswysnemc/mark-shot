@@ -1,6 +1,7 @@
 //! 【工具栏设置】【共享几何】两栏预览、候选按钮与滚动条共用逻辑像素布局
 
 use super::super::window::{Preferences, contains};
+use super::compact::{CompactLayout, Plan};
 use crate::{
     config::toolbar_layout::{Profile, Variant},
     ui::{
@@ -14,6 +15,7 @@ use tiny_skia::Rect;
 pub(in crate::features::preferences) enum Hit {
     Profile(Profile),
     Item(Profile, usize),
+    CompactGroup(usize),
     Add(ToolbarItem),
     Reset(Profile),
     Orientation(Profile),
@@ -28,6 +30,8 @@ pub(in crate::features::preferences) struct Bar {
     pub panel: Rect,
     pub preview: Rect,
     pub cells: Vec<Rect>,
+    pub items: Vec<ToolbarItem>,
+    pub compact: Option<CompactLayout>,
     pub caption: Rect,
     columns: usize,
 }
@@ -76,24 +80,41 @@ impl Layout {
             Profile::ALL.to_vec()
         };
         for profile in profiles {
-            let items = profile.items(&state.toolbar.config);
             let columns = ((width - 20.0) / 34.0).floor().max(1.0) as usize;
-            let extra = usize::from(state.toolbar.drag.as_ref().is_some_and(|drag| {
-                drag.active && matches!(drag.target, Some(super::drag::Target::Bar(target, _)) if target == profile)
-            }));
-            let rows = (items.len() + extra).div_ceil(columns).max(1);
-            let preview = rect(left, next_top + 46.0, width, rows as f32 * 36.0 + 14.0);
-            let cells = (0..items.len())
-                .map(|index| {
-                    rect(
-                        left + 9.0 + (index % columns) as f32 * 34.0,
-                        preview.top() + 7.0 + (index / columns) as f32 * 36.0,
-                        32.0,
-                        32.0,
-                    )
-                })
-                .collect();
-            let selected = state.toolbar.profile == profile && state.toolbar.selected.is_some();
+            let (items, preview, cells, compact_layout) = if compact {
+                let plan = Plan::from_config(&state.toolbar.config);
+                let items = plan.flat_items();
+                let (layout, cells, content_height) =
+                    super::compact::arrange(plan, left, next_top + 46.0 + 7.0, width);
+                (
+                    items,
+                    rect(left, next_top + 46.0, width, content_height + 14.0),
+                    cells,
+                    Some(layout),
+                )
+            } else {
+                let items = profile.items(&state.toolbar.config).into_owned();
+                let extra = usize::from(state.toolbar.drag.as_ref().is_some_and(|drag| {
+                    drag.active
+                        && matches!(drag.target, Some(super::drag::Target::Bar(target, _)) if target == profile)
+                }));
+                let rows = (items.len() + extra).div_ceil(columns).max(1);
+                let preview = rect(left, next_top + 46.0, width, rows as f32 * 36.0 + 14.0);
+                let cells = (0..items.len())
+                    .map(|index| {
+                        rect(
+                            left + 9.0 + (index % columns) as f32 * 34.0,
+                            preview.top() + 7.0 + (index / columns) as f32 * 36.0,
+                            32.0,
+                            32.0,
+                        )
+                    })
+                    .collect();
+                (items, preview, cells, None)
+            };
+            let selected = state.toolbar.profile == profile
+                && (state.toolbar.selected.is_some()
+                    || (profile == Profile::Compact && state.toolbar.selected_group.is_some()));
             let caption = rect(
                 left,
                 preview.bottom() + 6.0,
@@ -112,6 +133,13 @@ impl Layout {
                 Hit::Reset(profile),
                 rect(left + width - 90.0, next_top + 10.0, 90.0, 28.0),
             ));
+            if let Some(layout) = &compact_layout {
+                for placement in &layout.units {
+                    if let Some(title) = placement.title {
+                        controls.push((Hit::CompactGroup(placement.unit), title));
+                    }
+                }
+            }
             if selected {
                 if super::shortcuts::key(state).is_some() {
                     controls.push((
@@ -136,6 +164,8 @@ impl Layout {
                 panel,
                 preview,
                 cells,
+                items,
+                compact: compact_layout,
                 caption,
                 columns,
             });
@@ -224,6 +254,51 @@ impl Layout {
                     .find(|(_, area)| contains(*area, point))
                     .map(|(item, _)| Hit::Add(*item))
             })
+    }
+
+    /// 【工具栏设置】【简洁单元插入】按 point 返回简洁单栏的单元插入位置，仅接受预览区域内的指针
+    pub fn compact_unit_insertion(&self, point: (f64, f64)) -> Option<usize> {
+        let bar = self.bars.iter().find(|bar| bar.compact.is_some())?;
+        if !contains(self.viewport, point) || !contains(bar.preview, point) {
+            return None;
+        }
+        let layout = bar.compact.as_ref()?;
+        Some(
+            layout
+                .units
+                .iter()
+                .position(|placement| {
+                    point.1 < f64::from(placement.frame.bottom())
+                        && (point.1 < f64::from(placement.frame.top())
+                            || point.0
+                                < f64::from(placement.frame.left() + placement.frame.width() / 2.0))
+                })
+                .unwrap_or(layout.units.len()),
+        )
+    }
+
+    /// 【工具栏设置】【简洁成员插入】按 unit 和 point 返回组内成员插入位置，离开该组返回空值
+    pub fn compact_member_insertion(&self, unit: usize, point: (f64, f64)) -> Option<usize> {
+        let bar = self.bars.iter().find(|bar| bar.compact.is_some())?;
+        if !contains(self.viewport, point) {
+            return None;
+        }
+        let placement = bar.compact.as_ref()?.units.get(unit)?;
+        let frame = placement.frame.outset(6.0, 6.0)?;
+        if !contains(frame, point) {
+            return None;
+        }
+        Some(
+            placement
+                .cells
+                .iter()
+                .position(|cell| {
+                    point.1 < f64::from(cell.bottom())
+                        && (point.1 < f64::from(cell.top())
+                            || point.0 < f64::from(cell.left() + cell.width() / 2.0))
+                })
+                .unwrap_or(placement.cells.len()),
+        )
     }
 
     /// 【工具栏设置】【插入位置】按 profile 与 point 返回栏内插槽，行尾支持追加，其他工具栏不接受投放

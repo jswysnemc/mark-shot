@@ -38,6 +38,32 @@ fn icon(painter: &mut Painter<'_>, item: ToolbarItem, area: Rect, palette: Palet
 /// 【工具栏设置】【工具说明】按 state 和 bar 的选择或悬停项目返回名称及快捷键，否则返回操作提示
 fn caption(state: &Preferences, bar: &Bar, hover: Option<Hit>) -> String {
     let chinese = state.chinese();
+    let compact = bar.compact.is_some();
+    let active_profile = state.toolbar.profile == bar.profile;
+    if compact
+        && active_profile
+        && let Some(unit) = state.toolbar.selected_group
+        && let Some(entry) = bar
+            .compact
+            .as_ref()
+            .and_then(|layout| layout.plan.units.get(unit))
+    {
+        let title = entry
+            .group
+            .map(|group| group.label(chinese))
+            .unwrap_or(if chinese { "分组" } else { "Group" });
+        return if chinese {
+            format!(
+                "{title} · {} 个工具 · 拖动标题调整分组顺序",
+                entry.buttons.len()
+            )
+        } else {
+            format!(
+                "{title} · {} tools · Drag title to move group",
+                entry.buttons.len()
+            )
+        };
+    }
     let selected = if state.toolbar.profile == bar.profile && state.toolbar.selected.is_some() {
         state.toolbar.selected
     } else if let Some(Hit::Item(profile, index)) = hover
@@ -49,22 +75,60 @@ fn caption(state: &Preferences, bar: &Bar, hover: Option<Hit>) -> String {
     } else {
         None
     };
-    let items = bar.profile.items(&state.toolbar.config);
-    if let Some(item) = selected.and_then(|index| items.get(index)) {
+    if let Some(index) = selected
+        && let Some(item) = bar.items.get(index)
+    {
         let entry = catalog::entry(*item);
-        let name = entry.map_or(if chinese { "分隔线" } else { "Separator" }, |entry| {
-            entry.label(chinese)
-        });
+        let mut name = entry.map_or_else(
+            || if chinese { "分隔线" } else { "Separator" }.to_owned(),
+            |entry| entry.label(chinese).to_owned(),
+        );
+        if compact
+            && let Some(layout) = &bar.compact
+            && let Some((unit, _)) = layout.plan.locate(index)
+            && let Some(group) = layout.plan.units[unit].title(chinese)
+        {
+            name = format!("{group} · {name}");
+        }
         let shortcut = entry
             .and_then(|entry| entry.shortcut())
             .map(|key| shortcuts::text(&state.values, key))
             .filter(|text| !text.is_empty());
-        return shortcut.map_or_else(
-            || name.to_owned(),
-            |shortcut| format!("{name} · {shortcut}"),
-        );
+        return shortcut.map_or_else(|| name.clone(), |shortcut| format!("{name} · {shortcut}"));
     }
-    match (chinese, state.toolbar.profile == bar.profile) {
+    if compact
+        && active_profile
+        && let Some(Hit::CompactGroup(unit)) = hover
+        && let Some(entry) = bar
+            .compact
+            .as_ref()
+            .and_then(|layout| layout.plan.units.get(unit))
+        && let Some(title) = entry.title(chinese)
+    {
+        return if chinese {
+            format!(
+                "{title} · {} 个工具 · 拖动标题调整分组顺序",
+                entry.buttons.len()
+            )
+        } else {
+            format!(
+                "{title} · {} tools · Drag title to move group",
+                entry.buttons.len()
+            )
+        };
+    }
+    if compact {
+        return match (chinese, active_profile) {
+            (true, true) => "拖动组标题调整分组顺序 · 组内拖动排序 · Alt+方向键移动 · Delete 移除",
+            (false, true) => {
+                "Drag group titles · Drag within group · Alt+arrows · Delete to remove"
+            }
+            (true, false) => "点击此栏，选择要添加的工具",
+            (false, false) => "Select this toolbar to add tools",
+        }
+        .into();
+    }
+    match (chinese, active_profile) {
         (true, true) if cfg!(target_os = "macos") => "拖动排序 · ⌥← / ⌥→ 移动 · ⌦ 移除",
         (false, true) if cfg!(target_os = "macos") => {
             "Drag to reorder · ⌥← / ⌥→ to move · ⌦ to remove"
@@ -85,13 +149,72 @@ fn preview(
     selected: Option<usize>,
     hover: Option<Hit>,
     palette: Palette,
+    chinese: bool,
     editor: &super::Editor,
     positions: &[(crate::config::toolbar_layout::Profile, usize, Rect)],
 ) {
     controls::frame(painter, bar.preview, palette.base, palette.border, 8.0);
+    if let Some(layout) = &bar.compact {
+        for placement in &layout.units {
+            let Some(title) = placement.title else {
+                continue;
+            };
+            let selected =
+                editor.profile == bar.profile && editor.selected_group == Some(placement.unit);
+            let hovered = hover == Some(Hit::CompactGroup(placement.unit));
+            let active = selected || hovered;
+            controls::frame(
+                painter,
+                placement.frame,
+                if selected {
+                    palette.pressed
+                } else {
+                    palette.alternate
+                },
+                if active {
+                    palette.accent
+                } else {
+                    palette.border
+                },
+                6.0,
+            );
+            if let Some(text) = layout.plan.units[placement.unit].title(chinese) {
+                painter.text(
+                    title,
+                    text,
+                    TextStyle::new(
+                        10.0,
+                        if active {
+                            palette.accent
+                        } else {
+                            palette.muted
+                        },
+                    ),
+                );
+            }
+        }
+    }
     for (index, item) in items.iter().enumerate() {
         if editor.drag.as_ref().is_some_and(|drag| {
-            drag.active && drag.source == super::drag::Source::Bar(bar.profile, index)
+            if !drag.active {
+                return false;
+            }
+            match drag.source {
+                super::drag::Source::Bar(profile, source) => {
+                    profile == bar.profile && source == index
+                }
+                super::drag::Source::Member(unit, member) => bar
+                    .compact
+                    .as_ref()
+                    .is_some_and(|layout| layout.plan.locate(index) == Some((unit, member))),
+                super::drag::Source::Unit(unit) => bar.compact.as_ref().is_some_and(|layout| {
+                    layout
+                        .plan
+                        .locate(index)
+                        .is_some_and(|(candidate, _)| candidate == unit)
+                }),
+                super::drag::Source::Pool(_) => false,
+            }
         }) {
             continue;
         }
@@ -137,6 +260,14 @@ pub(in crate::features::preferences) fn draw(
     let shortcut_label = super::shortcuts::label(state);
     let profile = state.toolbar.profile;
     let compact = state.toolbar.config.variant == crate::config::toolbar_layout::Variant::Compact;
+    let group_titles = layout
+        .bars
+        .iter()
+        .filter_map(|bar| bar.compact.as_ref())
+        .flat_map(|compact| compact.plan.units.iter())
+        .filter_map(|unit| unit.group.map(|group| group.label(chinese)))
+        .collect::<Vec<_>>()
+        .join(" ");
     let captions: Vec<_> = layout
         .bars
         .iter()
@@ -159,7 +290,7 @@ pub(in crate::features::preferences) fn draw(
     crate::fonts::ui_fallback::ensure_text(
         &mut state.fonts,
         &format!(
-            "{labels} {} {pool_title} {shortcut_label} 主工具栏 侧工具栏 简洁工具栏 恢复默认 移除 分隔线",
+            "{labels} {} {pool_title} {shortcut_label} {group_titles} 个工具 分组 调整分组顺序 组内拖动排序 拖动组标题 点击继续 主工具栏 侧工具栏 简洁工具栏 恢复默认 移除 分隔线",
             captions.join(" ")
         ),
     );
@@ -181,34 +312,83 @@ pub(in crate::features::preferences) fn draw(
                 },
                 8.0,
             );
-            let items = bar.profile.items(&state.toolbar.config);
             preview(
                 painter,
                 bar,
-                &items,
+                &bar.items,
                 if active { state.toolbar.selected } else { None },
                 hover,
                 palette,
+                chinese,
                 &state.toolbar,
                 &positions,
             );
             if let Some(drag) = &state.toolbar.drag
                 && drag.active
-                && let Some(super::drag::Target::Bar(target_profile, index)) = drag.target
-                && target_profile == bar.profile
             {
-                controls::frame(
-                    painter,
-                    bar.slot(index),
-                    palette.pressed,
-                    palette.accent,
-                    5.0,
-                );
+                match drag.target {
+                    Some(super::drag::Target::Bar(target_profile, index))
+                        if bar.compact.is_none() && target_profile == bar.profile =>
+                    {
+                        controls::frame(
+                            painter,
+                            bar.slot(index),
+                            palette.pressed,
+                            palette.accent,
+                            5.0,
+                        );
+                    }
+                    Some(super::drag::Target::Unit(index)) if bar.compact.is_some() => {
+                        if let Some(layout) = &bar.compact
+                            && !layout.units.is_empty()
+                        {
+                            let placement = layout
+                                .units
+                                .get(index)
+                                .or_else(|| layout.units.last())
+                                .unwrap();
+                            let x = if index < layout.units.len() {
+                                placement.frame.left() - 3.0
+                            } else {
+                                placement.frame.right() + 3.0
+                            };
+                            painter.fill_rounded(
+                                rect(x, placement.frame.top(), 2.0, placement.frame.height()),
+                                1.0,
+                                palette.accent,
+                            );
+                        }
+                    }
+                    Some(super::drag::Target::Member { unit, index }) if bar.compact.is_some() => {
+                        if let Some(placement) = bar
+                            .compact
+                            .as_ref()
+                            .and_then(|layout| layout.units.get(unit))
+                        {
+                            let marker = placement
+                                .cells
+                                .get(index)
+                                .map(|cell| rect(cell.left() - 2.0, cell.top(), 2.0, cell.height()))
+                                .or_else(|| {
+                                    placement.cells.last().map(|cell| {
+                                        rect(cell.right() + 1.0, cell.top(), 2.0, cell.height())
+                                    })
+                                });
+                            if let Some(marker) = marker {
+                                painter.fill_rounded(marker, 1.0, palette.accent);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
             }
             let caption = controls::fit_label(painter, caption, 12.0, bar.caption.width());
             painter.text(bar.caption, &caption, TextStyle::new(12.0, palette.muted));
         }
         for (hit, area) in &layout.controls {
+            if matches!(hit, Hit::CompactGroup(_)) {
+                continue;
+            }
             if let Hit::Profile(profile) = hit {
                 painter.text(
                     *area,
@@ -244,9 +424,28 @@ pub(in crate::features::preferences) fn draw(
                 Hit::Shortcut => &shortcut_label,
                 _ => "",
             };
-            let items = profile.items(&state.toolbar.config);
-            let enabled = *hit != Hit::Remove
-                || state
+            let enabled = if *hit != Hit::Remove {
+                true
+            } else if compact {
+                layout
+                    .bars
+                    .iter()
+                    .find_map(|bar| bar.compact.as_ref().map(|compact| &compact.plan))
+                    .is_some_and(|plan| {
+                        let total = plan.flat_buttons().len();
+                        if let Some(unit) = state.toolbar.selected_group {
+                            plan.units
+                                .get(unit)
+                                .is_some_and(|entry| total > entry.buttons.len())
+                        } else if let Some(flat) = state.toolbar.selected {
+                            total > 1 && plan.locate(flat).is_some()
+                        } else {
+                            false
+                        }
+                    })
+            } else {
+                let items = profile.items(&state.toolbar.config);
+                state
                     .toolbar
                     .selected
                     .and_then(|index| items.get(index))
@@ -257,7 +456,8 @@ pub(in crate::features::preferences) fn draw(
                                 .filter(|item| matches!(item, ToolbarItem::Button(_)))
                                 .count()
                                 > 1
-                    });
+                    })
+            };
             widgets::button(
                 painter,
                 *area,

@@ -2,6 +2,7 @@
 
 use super::{
     Editor,
+    compact::Plan,
     input::activate,
     layout::{Hit, Layout},
 };
@@ -13,7 +14,7 @@ use crate::{
     },
     features::preferences::{catalog::Page, window::Preferences},
     keys::Key,
-    ui::toolbar::ToolbarItem,
+    ui::toolbar::{ToolbarButton as B, ToolbarItem, compact::Group},
 };
 use serde_json::json;
 
@@ -286,7 +287,7 @@ fn compact_editor_uses_single_bar_and_saves_override() {
     activate(&mut state, Hit::Reset(Profile::Compact));
     assert_eq!(
         state.toolbar.config.compact.as_ref().unwrap(),
-        &ToolbarLayout::default().compact_items()
+        &Plan::from_config(&ToolbarLayout::default()).flat_items()
     );
     assert_eq!(state.toolbar.config.main, classic_main);
     assert_eq!(state.toolbar.config.actions, classic_actions);
@@ -323,16 +324,138 @@ fn compact_drag_reorders_override_without_touching_classic_bars() {
     let classic_actions = state.toolbar.config.actions.clone();
     let layout = Layout::new(&state);
     assert_eq!(layout.bars.len(), 1);
-    let first = state.toolbar.config.compact_items()[0];
-    let start = center(layout.bars[0].cells[0]);
-    let target = center(layout.bars[0].cells[2]);
+    let plan = Plan::from_config(&state.toolbar.config);
+    let brush = plan.find_group(Group::Brush).unwrap();
+    let shapes = plan.find_group(Group::Shapes).unwrap();
+    let compact = layout.bars[0].compact.as_ref().unwrap();
+    let start = center(compact.units[brush].title.unwrap());
+    let shapes_frame = compact.units[shapes].frame;
+    let target = (
+        f64::from(shapes_frame.left() + 8.0),
+        f64::from(shapes_frame.top() + shapes_frame.height() / 2.0),
+    );
     pointer(&mut state, start, true);
     state.event(WindowEvent::PointerMove { position: target });
     pointer(&mut state, target, false);
+    let plan = Plan::from_config(&state.toolbar.config);
+    assert_eq!(
+        plan.units[plan.find_group(Group::Brush).unwrap()].group,
+        Some(Group::Brush)
+    );
+    assert!(plan.find_group(Group::Lines).unwrap() < plan.find_group(Group::Brush).unwrap());
+    assert!(plan.find_group(Group::Brush).unwrap() < plan.find_group(Group::Shapes).unwrap());
     let compact = state.toolbar.config.compact.as_ref().unwrap();
-    assert_eq!(compact[2], first);
     let saved = preferences::load(&state.path).unwrap().toolbar_layout;
     assert_eq!(saved.compact.as_ref(), Some(compact));
+    assert_eq!(saved.main, classic_main);
+    assert_eq!(saved.actions, classic_actions);
+}
+
+/// 【工具栏回归】【分组显示】无参数，简洁单栏按运行时分出组卡片、标题和独立按钮，标题可命中整组
+#[test]
+fn compact_layout_shows_groups_and_group_hit_targets() {
+    let (_directory, mut state) = compact_fixture();
+    let layout = Layout::new(&state);
+    assert_eq!(layout.bars.len(), 1);
+    let bar = &layout.bars[0];
+    let compact = bar.compact.as_ref().unwrap();
+    let brush = compact.plan.find_group(Group::Brush).unwrap();
+    let entry = &compact.plan.units[brush];
+    assert!(entry.shows_group());
+    assert_eq!(entry.title(true), Some("画笔"));
+    assert_eq!(
+        entry.buttons,
+        vec![
+            B::Tool(crate::tools::Tool::Pen),
+            B::Tool(crate::tools::Tool::Highlighter),
+            B::Tool(crate::tools::Tool::Laser),
+        ]
+    );
+    let placement = &compact.units[brush];
+    let title = placement.title.unwrap();
+    assert!(placement.frame.bottom() > title.bottom());
+    assert_eq!(placement.cells.len(), entry.buttons.len());
+    assert_eq!(layout.hit(center(title)), Some(Hit::CompactGroup(brush)));
+    assert_eq!(bar.cells.len(), bar.items.len());
+    assert_eq!(compact.plan.flat_items(), bar.items);
+    let shapes = compact.plan.find_group(Group::Shapes).unwrap();
+    assert_eq!(compact.plan.units[shapes].title(false), Some("Shapes"));
+    state.toolbar.selected_group = Some(brush);
+    state.toolbar.selected = None;
+    state.toolbar.keyboard = Some(Hit::CompactGroup(brush));
+    state.toolbar.prepare();
+    for size in [(580, 420), (900, 640)] {
+        state.size = size;
+        let layout = Layout::new(&state);
+        let preview = layout.bars[0].preview;
+        for placement in &layout.bars[0].compact.as_ref().unwrap().units {
+            assert!(
+                placement.frame.left() >= preview.left()
+                    && placement.frame.right() <= preview.right()
+            );
+            assert!(
+                placement
+                    .cells
+                    .iter()
+                    .all(|cell| cell.left() >= preview.left() && cell.right() <= preview.right())
+            );
+        }
+        let mut canvas = tiny_skia::Pixmap::new(size.0, size.1).unwrap();
+        state.draw(&mut canvas, 1.0);
+    }
+}
+
+/// 【工具栏回归】【分组调整】无参数，整组左右移动、组内成员排序和工具池加入同类组都按分组保存
+#[test]
+fn compact_group_and_member_order_adjust_independently() {
+    let (_directory, mut state) = compact_fixture();
+    let classic_main = state.toolbar.config.main.clone();
+    let classic_actions = state.toolbar.config.actions.clone();
+    let plan = Plan::from_config(&state.toolbar.config);
+    let brush = plan.find_group(Group::Brush).unwrap();
+    activate(&mut state, Hit::CompactGroup(brush));
+    assert_eq!(state.toolbar.selected_group, Some(brush));
+    activate(&mut state, Hit::Right);
+    let plan = Plan::from_config(&state.toolbar.config);
+    assert!(plan.find_group(Group::Brush).unwrap() > plan.find_group(Group::Lines).unwrap());
+    assert_eq!(state.toolbar.selected_group, plan.find_group(Group::Brush));
+    let brush = plan.find_group(Group::Brush).unwrap();
+    let pen = B::Tool(crate::tools::Tool::Pen);
+    let flat = plan.find_flat(pen).unwrap();
+    activate(&mut state, Hit::Item(Profile::Compact, flat));
+    activate(&mut state, Hit::Right);
+    let plan = Plan::from_config(&state.toolbar.config);
+    let buttons = &plan.units[plan.find_group(Group::Brush).unwrap()].buttons;
+    assert_eq!(
+        buttons,
+        &[
+            B::Tool(crate::tools::Tool::Highlighter),
+            B::Tool(crate::tools::Tool::Pen),
+            B::Tool(crate::tools::Tool::Laser),
+        ]
+    );
+    let layout = Layout::new(&state);
+    let item = layout
+        .available
+        .iter()
+        .map(|(item, _)| *item)
+        .find(|item| {
+            matches!(item, ToolbarItem::Button(button) if Group::of(*button) == Some(Group::Lines))
+        })
+        .unwrap();
+    activate(&mut state, Hit::Add(item));
+    let plan = Plan::from_config(&state.toolbar.config);
+    let lines = plan.find_group(Group::Lines).unwrap();
+    let ToolbarItem::Button(button) = item else {
+        unreachable!()
+    };
+    assert!(plan.units[lines].buttons.contains(&button));
+    assert!(
+        plan.units[brush]
+            .buttons
+            .contains(&B::Tool(crate::tools::Tool::Pen))
+    );
+    let saved = preferences::load(&state.path).unwrap().toolbar_layout;
     assert_eq!(saved.main, classic_main);
     assert_eq!(saved.actions, classic_actions);
 }

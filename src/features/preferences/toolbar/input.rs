@@ -2,6 +2,7 @@
 
 use super::super::window::{Preferences, contains};
 use super::{
+    compact::Plan,
     drag::{self, Drag, Source},
     layout::{Hit, Layout},
 };
@@ -56,7 +57,7 @@ pub(super) fn save_layout(
 }
 
 /// 【工具栏设置】【布局保存】把 items 保存到 state 当前场景，selected 指定完成后的选择，成功刷新配置并清理拖动
-fn save(state: &mut Preferences, items: Vec<ToolbarItem>, selected: Option<usize>) {
+fn save(state: &mut Preferences, items: Vec<ToolbarItem>, selected: Option<usize>) -> bool {
     let value = items
         .iter()
         .map(|item| Value::from(catalog::id(*item)))
@@ -72,11 +73,166 @@ fn save(state: &mut Preferences, items: Vec<ToolbarItem>, selected: Option<usize
             "Saved. Applies when returning to the editor."
         }
         .into();
+        true
+    } else {
+        false
     }
+}
+
+/// 【工具栏设置】【简洁保存】把分组计划展开为简洁按钮并保存，成功后恢复指定的组或成员选择
+pub(super) fn save_compact(
+    state: &mut Preferences,
+    plan: Plan,
+    selected: Option<usize>,
+    selected_group: Option<usize>,
+) -> bool {
+    state.toolbar.profile = Profile::Compact;
+    let saved = save(state, plan.flat_items(), selected);
+    if saved {
+        state.toolbar.selected_group = selected_group;
+        if selected_group.is_some() {
+            state.toolbar.selected = None;
+        }
+    }
+    saved
+}
+
+/// 【工具栏设置】【简洁动作】在简洁模式下处理选择、分组移动、增删和快捷键，未处理返回 false
+fn activate_compact(state: &mut Preferences, hit: Hit) -> bool {
+    if state.toolbar.config.variant != Variant::Compact {
+        return false;
+    }
+    match hit {
+        Hit::Item(Profile::Compact, index) => {
+            state.toolbar.profile = Profile::Compact;
+            state.toolbar.selected = Some(index);
+            state.toolbar.selected_group = None;
+        }
+        Hit::CompactGroup(unit) => {
+            state.toolbar.profile = Profile::Compact;
+            state.toolbar.selected = None;
+            state.toolbar.selected_group = Some(unit);
+        }
+        Hit::Profile(profile) => {
+            state.toolbar.profile = profile;
+            state.toolbar.selected = None;
+            state.toolbar.selected_group = None;
+            state.toolbar.scroll = state.toolbar.scroll.min(Layout::new(state).maximum());
+        }
+        Hit::Orientation(profile) => {
+            let vertical = !profile.vertical(&state.toolbar.config);
+            if state.save_field("toolbar_layout", "main_vertical", vertical.into()) {
+                state.toolbar.config =
+                    serde_json::from_value(state.values["toolbar_layout"].clone()).unwrap();
+            }
+        }
+        Hit::Reset(Profile::Compact) => {
+            let plan = Plan::from_config(&ToolbarLayout::default());
+            save_compact(state, plan, None, None);
+        }
+        Hit::Add(item) => {
+            let ToolbarItem::Button(button) = item else {
+                return true;
+            };
+            let plan = Plan::from_config(&state.toolbar.config);
+            if plan.flat_buttons().contains(&button) {
+                return true;
+            }
+            let hint = if let Some(unit) = state.toolbar.selected_group {
+                unit + 1
+            } else if let Some(flat) = state.toolbar.selected {
+                plan.locate(flat)
+                    .map_or(plan.units.len(), |(unit, _)| unit + 1)
+            } else {
+                plan.units.len()
+            };
+            let new_plan = plan.add(button, hint);
+            let selected = new_plan.find_flat(button);
+            save_compact(state, new_plan, selected, None);
+        }
+        Hit::Left | Hit::Right => {
+            let left = hit == Hit::Left;
+            let plan = Plan::from_config(&state.toolbar.config);
+            if let Some(unit) = state.toolbar.selected_group {
+                let Some(entry) = plan.units.get(unit) else {
+                    return true;
+                };
+                let target = if left {
+                    unit.saturating_sub(1)
+                } else {
+                    (unit + 1).min(plan.units.len().saturating_sub(1))
+                };
+                if target != unit {
+                    let group = entry.shows_group().then_some(entry.group).flatten();
+                    let button = entry.buttons.first().copied();
+                    let new_plan = plan.move_unit(unit, target);
+                    let (selected, selected_group) = match group {
+                        Some(group) => (None, new_plan.find_group(group)),
+                        None => (button.and_then(|button| new_plan.find_flat(button)), None),
+                    };
+                    save_compact(state, new_plan, selected, selected_group);
+                }
+            } else if let Some(flat) = state.toolbar.selected {
+                let Some((unit, member)) = plan.locate(flat) else {
+                    return true;
+                };
+                let entry = &plan.units[unit];
+                if entry.shows_group() && entry.buttons.len() > 1 {
+                    let target = if left {
+                        member.saturating_sub(1)
+                    } else {
+                        (member + 1).min(entry.buttons.len() - 1)
+                    };
+                    if target != member {
+                        let button = entry.buttons[member];
+                        let new_plan = plan.move_member(unit, member, target);
+                        let selected = new_plan.find_flat(button);
+                        save_compact(state, new_plan, selected, None);
+                    }
+                } else {
+                    let target = if left {
+                        unit.saturating_sub(1)
+                    } else {
+                        (unit + 1).min(plan.units.len().saturating_sub(1))
+                    };
+                    if target != unit {
+                        let button = entry.buttons.first().copied();
+                        let new_plan = plan.move_unit(unit, target);
+                        let selected = button.and_then(|button| new_plan.find_flat(button));
+                        save_compact(state, new_plan, selected, None);
+                    }
+                }
+            }
+        }
+        Hit::Remove => {
+            let plan = Plan::from_config(&state.toolbar.config);
+            if let Some(unit) = state.toolbar.selected_group {
+                let new_plan = plan.remove_unit(unit);
+                save_compact(state, new_plan, None, None);
+            } else if let Some(flat) = state.toolbar.selected {
+                let new_plan = plan.remove_flat(flat);
+                save_compact(state, new_plan, None, None);
+            }
+        }
+        Hit::Shortcut => {
+            state.toolbar.recording = super::shortcuts::key(state);
+            state.status = if state.chinese() {
+                "录入以添加绑定 · Delete 清除 · Backspace 恢复默认 · Esc 取消"
+            } else {
+                "Record to add · Delete clears · Backspace resets · Esc cancels"
+            }
+            .into();
+        }
+        _ => return false,
+    }
+    true
 }
 
 /// 【工具栏设置】【按钮执行】在 state 中执行 hit，所有动作保存到实际配置，无占位按钮
 pub(super) fn activate(state: &mut Preferences, hit: Hit) {
+    if activate_compact(state, hit) {
+        return;
+    }
     let mut items = state.toolbar.profile.items(&state.toolbar.config).to_vec();
     match hit {
         Hit::Orientation(profile) => {
@@ -94,20 +250,18 @@ pub(super) fn activate(state: &mut Preferences, hit: Hit) {
         Hit::Profile(profile) => {
             state.toolbar.profile = profile;
             state.toolbar.selected = None;
+            state.toolbar.selected_group = None;
             state.toolbar.scroll = state.toolbar.scroll.min(Layout::new(state).maximum());
         }
         Hit::Item(profile, index) => {
             state.toolbar.profile = profile;
             state.toolbar.selected = Some(index);
+            state.toolbar.selected_group = None;
         }
         Hit::Add(item) => {
-            let duplicate = if state.toolbar.profile == Profile::Compact {
-                items.contains(&item)
-            } else {
-                item != ToolbarItem::Seperator
-                    && (state.toolbar.config.main.contains(&item)
-                        || state.toolbar.config.actions.contains(&item))
-            };
+            let duplicate = item != ToolbarItem::Seperator
+                && (state.toolbar.config.main.contains(&item)
+                    || state.toolbar.config.actions.contains(&item));
             if duplicate {
                 return;
             }
@@ -122,11 +276,7 @@ pub(super) fn activate(state: &mut Preferences, hit: Hit) {
         Hit::Reset(profile) => {
             state.toolbar.profile = profile;
             state.toolbar.selected = None;
-            if profile == Profile::Compact {
-                let restored = ToolbarLayout::default().compact_items();
-                save(state, restored, None);
-                return;
-            }
+            state.toolbar.selected_group = None;
             let mut config = state.toolbar.config.clone();
             let restored = profile.items(&ToolbarLayout::default()).to_vec();
             let other = if profile == crate::config::toolbar_layout::Profile::Main {
@@ -164,7 +314,28 @@ pub(super) fn activate(state: &mut Preferences, hit: Hit) {
             }
             .into();
         }
+        Hit::CompactGroup(_) => {}
     }
+}
+
+/// 【工具栏设置】【简洁拖动源】按 layout 和扁平索引返回组内成员或整组单元拖动来源
+fn compact_source(layout: &Layout, flat: usize) -> Source {
+    layout
+        .bars
+        .iter()
+        .find_map(|bar| {
+            bar.compact.as_ref().and_then(|compact| {
+                compact.plan.locate(flat).map(|(unit, member)| {
+                    let entry = &compact.plan.units[unit];
+                    if entry.shows_group() && entry.buttons.len() > 1 {
+                        Source::Member(unit, member)
+                    } else {
+                        Source::Unit(unit)
+                    }
+                })
+            })
+        })
+        .unwrap_or(Source::Bar(Profile::Compact, flat))
 }
 
 /// 【工具栏设置】【原生事件】按 event 更新 state 页面手势，返回消费结果；导航和窗口控件仍交给父窗口
@@ -240,8 +411,24 @@ pub(in crate::features::preferences) fn event(
                 if let Some(Hit::Item(profile, index)) = state.toolbar.pressed {
                     state.toolbar.profile = profile;
                     state.toolbar.selected = Some(index);
+                    state.toolbar.selected_group = None;
+                    let source = if profile == Profile::Compact {
+                        compact_source(&layout, index)
+                    } else {
+                        Source::Bar(profile, index)
+                    };
                     state.toolbar.drag = Some(Drag {
-                        source: Source::Bar(profile, index),
+                        source,
+                        start: *position,
+                        target: None,
+                        active: false,
+                    });
+                } else if let Some(Hit::CompactGroup(unit)) = state.toolbar.pressed {
+                    state.toolbar.profile = Profile::Compact;
+                    state.toolbar.selected = None;
+                    state.toolbar.selected_group = Some(unit);
+                    state.toolbar.drag = Some(Drag {
+                        source: Source::Unit(unit),
                         start: *position,
                         target: None,
                         active: false,

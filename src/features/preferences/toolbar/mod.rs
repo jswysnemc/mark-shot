@@ -1,6 +1,7 @@
 //! 【工具栏设置】【页面状态】只保存页面交互状态，业务配置通过统一设置事务写入
 
 pub(super) mod animation;
+pub(super) mod compact;
 pub(super) mod drag;
 pub(super) mod draw;
 pub(super) mod input;
@@ -19,6 +20,7 @@ pub(super) struct Editor {
     pub profile: Profile,
     pub config: ToolbarLayout,
     pub selected: Option<usize>,
+    pub selected_group: Option<usize>,
     pub drag: Option<drag::Drag>,
     pub animation: animation::Animation,
     pub recording: Option<&'static str>,
@@ -47,6 +49,7 @@ impl Editor {
         if self.profile != profile {
             self.profile = profile;
             self.selected = None;
+            self.selected_group = None;
             self.drag = None;
             self.keyboard = None;
             self.pressed = None;
