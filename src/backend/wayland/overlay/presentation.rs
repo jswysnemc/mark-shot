@@ -234,6 +234,7 @@ impl WaylandOverlay {
                 self.capture_sizes
                     .get(i)
                     .copied()
+                    .or_else(|| rt.state.outputs.get(targets[i])?.info.native_size())
                     .unwrap_or_else(|| crate::types::px_size((w.max(1), h.max(1)), scale))
             });
             let fullscreen_output =

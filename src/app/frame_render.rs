@@ -114,6 +114,8 @@ pub(super) fn render_dirty_monitors(
 
     let mut rendered_any = false;
     for i in 0..editor_state.captures.len() {
+        // 1. 【截图绘制】【延迟帧】合成器未接收上帧时，条带不包含更早的变化，须使用累计的损坏范围
+        let deferred = pacing.owes_to(i);
         if is_dirty(dirty_mask, i) {
             rebuild_layer(editor_state, i, &frame);
             // 1. 【截图绘制】【首次完整场景】首帧尚未恢复背景，面板局部通知不能缩小其范围；等待原生可写时也保留完整损坏
@@ -140,13 +142,14 @@ pub(super) fn render_dirty_monitors(
         }
         pacing.owed[i] = None;
         let trace_draw_start = trace.then(std::time::Instant::now);
-        let fast = if owed.area().is_some()
+        let fast = if !deferred
+            && owed.area().is_some()
             && editor_state
                 .navigation
                 .frames
                 .get(i)
                 .and_then(|key| *key)
-                .is_some()
+                .is_some_and(|key| key.view.is_identity() && !key.baked_background)
         {
             render_fast_monitor(editor_state, i, &frame, &mut pacing.dimmed_for[i])
         } else {

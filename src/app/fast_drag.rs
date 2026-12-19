@@ -29,7 +29,7 @@ fn fast_path_eligible(editor_state: &EditorState) -> bool {
     {
         return false;
     }
-    if ui.selection.zone.is_none() {
+    if ui.selection.zone.is_none() || ui.fullscreen_scope {
         return false;
     }
     let dragging_selection = ui.input.mouse_down && ui.tool_active;
@@ -264,25 +264,30 @@ pub(super) fn render_fast_monitor(
         {
             use crate::ui::panel::UiPanel;
             let toolbar = &mut editor_state.toolbar;
-            if toolbar
-                .rect()
-                .is_some_and(|panel| panel.intersect(&rect).is_some())
+            if toolbar.monitor_idx() == i
+                && toolbar.is_visible()
+                && toolbar
+                    .rect()
+                    .is_some_and(|panel| panel.intersect(&rect).is_some())
             {
                 painter.clipped_panel(toolbar.rect(), Some(rect), |painter| {
                     crate::ui::toolbar::draw_toolbar(painter, toolbar)
                 });
             }
             let action_toolbar = &mut editor_state.action_toolbar;
-            if action_toolbar
-                .rect()
-                .is_some_and(|panel| panel.intersect(&rect).is_some())
+            if action_toolbar.monitor_idx() == i
+                && action_toolbar.is_visible()
+                && action_toolbar
+                    .rect()
+                    .is_some_and(|panel| panel.intersect(&rect).is_some())
             {
                 painter.clipped_panel(action_toolbar.rect(), Some(rect), |painter| {
                     crate::ui::toolbar::draw_toolbar(painter, action_toolbar)
                 });
             }
             let settings_panel = &mut editor_state.settings_panel;
-            if settings_panel.visible
+            if settings_panel.monitor_idx() == i
+                && settings_panel.visible
                 && settings_panel
                     .rect()
                     .is_some_and(|panel| panel.intersect(&rect).is_some())

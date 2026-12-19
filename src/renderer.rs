@@ -94,6 +94,23 @@ pub(crate) fn draw_selection_chrome_rect(
     handles: bool,
 ) {
     let Some(edges) = edges else { return };
+    // 1. 【快速拖动】【像素对齐】分数像素边缘沿用固定栅格，避免裁切原点改变抗锯齿结果
+    if scale.fract() != 0.0
+        || [
+            selection.left(),
+            selection.top(),
+            selection.right(),
+            selection.bottom(),
+        ]
+        .iter()
+        .any(|coordinate| (coordinate * scale).fract() != 0.0)
+    {
+        selection_border_damage::draw(canvas, scale, Some(dirty), selection, Some(edges), radius);
+        if handles {
+            selection_handles::draw(canvas, scale, Some(dirty), selection, Some(edges));
+        }
+        return;
+    }
     let mut painter = Painter::new(canvas).with_scale(scale);
     painter.clipped_transparent(Some(dirty), |painter| {
         dimming::draw_selection_border_fast(painter, selection, Some(edges), radius);

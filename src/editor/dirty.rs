@@ -357,7 +357,7 @@ impl EditorState {
             return Vec::new();
         }
         let border_width = crate::config::get().selection.border_width.max(1.0);
-        let outside = border_width + 2.0;
+        let outside = (border_width + 2.0).max(4.5);
         let inside = 4.5;
         let dim_pad = 2.0;
         let mut out = Vec::new();
@@ -394,7 +394,10 @@ impl EditorState {
     pub(crate) fn fast_dirty_rects(&self, monitor_idx: usize) -> Vec<Rect> {
         let placement = &self.placements[monitor_idx];
         let offset = placement.offset();
-        let (mw, mh) = (placement.size.0 as f32, placement.size.1 as f32);
+        let Some(bounds) = placement.rect() else {
+            return Vec::new();
+        };
+        let (mw, mh) = (bounds.width(), bounds.height());
         let clamp = |rect: Rect| -> Option<Rect> {
             let left = rect.left().max(0.0);
             let top = rect.top().max(0.0);
