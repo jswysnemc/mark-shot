@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Merge a matugen-rendered mark-shot TOML snippet into config.toml.
-
-Only keys present in the snippet are updated. Other sections, keys, comments
-and blank lines in the destination file are preserved. The result is validated
-with tomllib and replaced atomically.
-"""
+"""Merge a matugen-rendered TOML snippet into Mark Shot's config atomically."""
 
 from __future__ import annotations
 
@@ -17,158 +12,212 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-SECTION_RE = re.compile(r"^\s*\[([^\[\]]+)\]\s*(?:#.*)?$")
-KEY_RE = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*=")
-
 
 def default_paths() -> tuple[Path, Path]:
+    """【主题合并】【默认路径】读取环境变量并返回片段和目标文件路径"""
     config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
     cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
-    target = Path(
-        os.environ.get("MARK_SHOT_CONFIG_FILE") or (config_home / "mark-shot" / "config.toml")
-    )
-    snippet = Path(os.environ.get("MARK_SHOT_MATUGEN_SNIPPET") or (cache_home / "matugen" / "mark-shot.toml"))
+    target = Path(os.environ.get("MARK_SHOT_CONFIG_FILE") or config_home / "mark-shot/config.toml")
+    snippet = Path(os.environ.get("MARK_SHOT_MATUGEN_SNIPPET") or cache_home / "matugen/mark-shot.toml")
     return snippet, target
 
 
 def format_value(value: object) -> str:
+    """【主题合并】【值编码】将片段中的标量和数组编码为 TOML，拒绝不支持的值"""
     if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False)
+        return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
         return repr(value)
     if isinstance(value, list):
         return "[" + ", ".join(format_value(item) for item in value) + "]"
-    raise TypeError(f"unsupported TOML value in snippet: {value!r}")
+    raise ValueError(f"unsupported TOML value in snippet: {value!r}")
 
 
-def section_span(lines: list[str], section: str) -> tuple[int, int] | None:
-    start = None
-    for index, line in enumerate(lines):
-        match = SECTION_RE.match(line)
-        if not match:
-            continue
-        if start is not None:
-            return start, index
-        if match.group(1).strip() == section:
-            start = index
-    if start is None:
-        return None
-    return start, len(lines)
+def key_text(path: tuple[str, ...]) -> str:
+    """【主题合并】【键名编码】按路径逐段转义，区分含点号的字符串键与嵌套键"""
+    return ".".join(k if re.fullmatch(r"[\w-]+", k, re.ASCII) else format_value(k) for k in path)
 
 
-def flatten_tables(table: dict[str, object], prefix: str = ""):
-    scalars: dict[str, object] = {}
-    children: list[tuple[str, dict[str, object]]] = []
+def leaves(table: dict, prefix=()):
+    """【主题合并】【键路径】遍历 table 下的叶子值，返回完整路径和值"""
     for key, value in table.items():
+        path = (*prefix, key)
         if isinstance(value, dict):
-            children.append((key, value))
+            yield from leaves(value, path)
         else:
-            scalars[key] = value
-    if scalars and prefix:
-        yield prefix, scalars
-    for key, value in children:
-        yield from flatten_tables(value, f"{prefix}.{key}" if prefix else key)
+            yield path, value
 
 
-def merge_text(destination: str, snippet: dict[str, object]) -> str:
-    lines = destination.splitlines()
-    for section, values in flatten_tables(snippet):
-        span = section_span(lines, section)
-        if span is None:
-            if lines and lines[-1].strip():
-                lines.append("")
-            lines.append(f"[{section}]")
-            for key, value in values.items():
-                lines.append(f"{key} = {format_value(value)}")
+def statements(lines: list[str]):
+    """【主题合并】【语句边界】在已校验的 lines 中按完整 TOML 语句返回行范围与正文，跳过注释和空行"""
+    start = 0
+    for end, line in enumerate(lines, 1):
+        if start == end - 1 and (not line.strip() or line.lstrip().startswith("#")):
+            start = end
             continue
-        start, end = span
-        body = lines[start + 1 : end]
-        for key, value in values.items():
-            formatted = f"{key} = {format_value(value)}"
-            found = False
-            rewritten: list[str] = []
-            for line in body:
-                match = KEY_RE.match(line)
-                if match and match.group(1) == key:
-                    if not found:
-                        rewritten.append(formatted)
-                        found = True
-                    continue
-                rewritten.append(line)
-            if not found:
-                # Keep a trailing blank line before the next section.
-                insert_at = len(rewritten)
-                while insert_at > 0 and not rewritten[insert_at - 1].strip():
-                    insert_at -= 1
-                rewritten.insert(insert_at, formatted)
-            body = rewritten
-        lines[start + 1 : end] = body
-    return "\n".join(lines) + "\n"
+        text = "".join(lines[start:end])
+        try:
+            tomllib.loads(text)
+        except tomllib.TOMLDecodeError:
+            # 1. 【主题合并】【跨行读取】多行字符串和数组内部的键或节标题属于当前值
+            continue
+        yield start, end, text
+        start = end
+    if start != len(lines):
+        raise ValueError("cannot locate TOML statement boundary")
+
+
+def assignment(text: str) -> tuple[tuple[str, ...], str, str]:
+    """【主题合并】【字段定位】按完整赋值语句返回解析后的键路径及原值两侧的格式和注释"""
+    for match in re.finditer(r"=[ \t]*", text):
+        prefix = text[:match.end()]
+        try:
+            marker = tomllib.loads(prefix + "0")
+        except tomllib.TOMLDecodeError:
+            continue
+        path, _ = next(leaves(marker))
+        # 1. 【主题合并】【注释边界】仅在井号之前的值能够完整解析时保留后续注释
+        for comment in re.compile("#").finditer(text, match.end()):
+            try:
+                tomllib.loads(text[:comment.start()])
+            except tomllib.TOMLDecodeError:
+                continue
+            return path, prefix, text[len(text[:comment.start()].rstrip()):]
+        return path, prefix, text[len(text.rstrip()):]
+    raise ValueError("cannot locate TOML assignment")
+
+
+def merge_text(destination: str, snippet: dict) -> str:
+    """【主题合并】【配置更新】按 snippet 替换 destination 中的目标值，验证完整语义后返回原格式文本"""
+    expected = tomllib.loads(destination)
+    pending = dict(leaves(snippet))
+    if not pending:
+        raise ValueError("empty snippet")
+    for path, value in pending.items():
+        table = expected
+        for name in path[:-1]:
+            table = table.setdefault(name, {})
+            if not isinstance(table, dict):
+                raise ValueError(f"not a table: {key_text(path[:-1])}")
+        if isinstance(table.get(path[-1]), dict):
+            raise ValueError(f"cannot replace a table: {key_text(path)}")
+        table[path[-1]] = value
+
+    # 1. 【主题合并】【原位更新】按解析路径匹配，远离表数组中的同名字段
+    newline = "\r\n" if "\r\n" in destination else "\n"
+    lines = destination.splitlines(keepends=True)
+    section = ()
+    first_header = len(lines)
+    insertions = {(): len(lines)}
+    for start, end, text in statements(lines):
+        if text.lstrip().startswith("["):
+            first_header = min(first_header, start)
+            node = tomllib.loads(text)
+            section = ()
+            while isinstance(node, dict) and node:
+                name, node = next(iter(node.items()))
+                section += (name,)
+            if isinstance(node, list):
+                section = None
+            else:
+                insertions.setdefault(section, end)
+        elif section is not None:
+            insertions[section] = end
+            path, before, after = assignment(text)
+            full = section + path
+            if full in pending:
+                lines[start] = before + format_value(pending.pop(full)) + after
+                for index in range(start + 1, end):
+                    lines[index] = ""
+    insertions[()] = first_header
+
+    # 2. 【主题合并】【新增字段】已有表直接插入，缺失表按完整路径追加为显式表
+    additions: dict[int, list[str]] = {}
+    new_sections: dict[tuple[str, ...], list[tuple[tuple[str, ...], object]]] = {}
+    for path, value in pending.items():
+        parent = path[:-1]
+        if parent in insertions and parent:
+            key = key_text((path[-1],))
+            additions.setdefault(insertions[parent], []).append(
+                f"{key} = {format_value(value)}{newline}"
+            )
+        elif not parent:
+            additions.setdefault(insertions[()], []).append(
+                f"{key_text(path)} = {format_value(value)}{newline}"
+            )
+        else:
+            new_sections.setdefault(parent, []).append((path, value))
+
+    for index, fields in sorted(additions.items(), reverse=True):
+        if index and lines[index - 1].strip() and not lines[index - 1].endswith("\n"):
+            fields.insert(0, newline)
+        lines[index:index] = fields
+
+    if new_sections:
+        blocks: list[str] = []
+        for section, fields in new_sections.items():
+            if blocks or (lines and lines[-1].strip()):
+                blocks.append(newline)
+            blocks.append(f"[{key_text(section)}]{newline}")
+            blocks.extend(
+                f"{key_text(path[len(section):])} = {format_value(value)}{newline}"
+                for path, value in fields
+            )
+        lines.extend(blocks)
+    merged = "".join(lines)
+    if tomllib.loads(merged) != expected:
+        raise ValueError("unexpected changes outside the snippet")
+    return merged
+
+
+def backup_legacy(target: Path) -> None:
+    """【主题合并】【旧版备份】在 target 旁创建私有备份，不覆盖已有备份，失败时中止迁移"""
+    legacy = target.with_name("config.json")
+    backup = legacy.with_name("config.json.bak-before-mark-shot-toml")
+    if not legacy.exists() or backup.is_file():
+        return
+    with tempfile.NamedTemporaryFile(dir=target.parent) as handle:
+        handle.write(legacy.read_bytes())
+        handle.flush()
+        os.link(handle.name, backup)
+    print(f"mark-shot-matugen-merge: backed up {legacy} to {backup}", file=sys.stderr)
+
+
+def write_config(target: Path, merged: str, mode: int) -> None:
+    """【主题合并】【原子写入】按原权限 mode 写入 merged，完成后替换 target 并清理临时文件"""
+    with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".config-", delete=False) as handle:
+        try:
+            handle.write(merged.encode("utf-8"))
+            handle.flush()
+            os.fchmod(handle.fileno(), mode)
+            os.replace(handle.name, target)
+        finally:
+            Path(handle.name).unlink(missing_ok=True)
 
 
 def main() -> int:
+    """【主题合并】【命令行】解析片段与目标路径，校验和写入成功返回零，失败返回一"""
     snippet_default, target_default = default_paths()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snippet", nargs="?", type=Path, default=snippet_default)
     parser.add_argument("target", nargs="?", type=Path, default=target_default)
     args = parser.parse_args()
-
-    try:
-        snippet = tomllib.loads(args.snippet.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as error:
-        print(f"mark-shot-matugen-merge: cannot read snippet {args.snippet}: {error}", file=sys.stderr)
-        return 1
-
-    if not snippet:
-        print(f"mark-shot-matugen-merge: empty snippet {args.snippet}", file=sys.stderr)
-        return 1
-
     target = args.target.expanduser()
     try:
-        destination = target.read_text(encoding="utf-8") if target.exists() else ""
-    except OSError as error:
-        print(f"mark-shot-matugen-merge: cannot read {target}: {error}", file=sys.stderr)
-        return 1
-
-    merged = merge_text(destination, snippet)
-    try:
-        tomllib.loads(merged)
-    except tomllib.TOMLDecodeError as error:
-        print(f"mark-shot-matugen-merge: merged TOML is invalid ({error}); {target} unchanged", file=sys.stderr)
-        return 1
-
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if not target.exists():
-        legacy = target.with_name("config.json")
-        if legacy.exists():
-            backup = legacy.with_name("config.json.bak-before-mark-shot-toml")
-            try:
-                if not backup.exists():
-                    backup.write_bytes(legacy.read_bytes())
-                print(
-                    f"mark-shot-matugen-merge: legacy {legacy.name} kept; backed up to {backup.name}",
-                    file=sys.stderr,
-                )
-            except OSError as error:
-                print(
-                    f"mark-shot-matugen-merge: cannot back up {legacy}: {error}",
-                    file=sys.stderr,
-                )
-    mode = target.stat().st_mode & 0o777 if target.exists() else 0o644
-    fd, temporary = tempfile.mkstemp(prefix=".config-", suffix=".toml", dir=target.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(merged)
-        os.chmod(temporary, mode)
-        os.replace(temporary, target)
-    except OSError as error:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        print(f"mark-shot-matugen-merge: cannot write {target}: {error}", file=sys.stderr)
+        snippet = tomllib.loads(args.snippet.expanduser().read_text(encoding="utf-8"))
+        exists = target.exists()
+        destination = target.read_bytes().decode("utf-8") if exists else ""
+        merged = merge_text(destination, snippet)
+        if merged == destination:
+            return 0
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not exists:
+            backup_legacy(target)
+        write_config(target, merged, target.stat().st_mode & 0o777 if exists else 0o600)
+    except (OSError, ValueError) as error:
+        print(f"mark-shot-matugen-merge: {error} ({target} unchanged)", file=sys.stderr)
         return 1
     return 0
 

@@ -67,6 +67,8 @@ pub trait ClipboardProvider {
 
 #[cfg(target_os = "linux")]
 pub(crate) mod composited_pixels;
+#[cfg(target_os = "linux")]
+pub(crate) mod dmabuf_readback;
 #[cfg(any(target_os = "windows", test))]
 pub(crate) mod native_backdrop;
 pub(crate) mod software_scene;

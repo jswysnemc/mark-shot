@@ -159,6 +159,7 @@ pub(super) fn run(
                             return;
                         }
                         let dimensions = (data.format.size().width, data.format.size().height);
+                        let data_type = raw.type_();
                         Some(match raw.data() {
                             Some(bytes) => pixels::read(
                                 bytes,
@@ -168,6 +169,20 @@ pub(super) fn run(
                                 dimensions,
                                 data.format.format(),
                             ),
+                            None if data_type == spa::buffer::DataType::DmaBuf => {
+                                crate::backend::dmabuf_readback::read(raw, &data.format).and_then(
+                                    |frame| {
+                                        pixels::read(
+                                            &frame.bytes,
+                                            0,
+                                            frame.bytes.len(),
+                                            frame.stride,
+                                            dimensions,
+                                            data.format.format(),
+                                        )
+                                    },
+                                )
+                            }
                             None => {
                                 Err("PipeWire buffer cannot be mapped into shared memory".into())
                             }

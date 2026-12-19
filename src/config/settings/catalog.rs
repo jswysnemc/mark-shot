@@ -82,6 +82,11 @@ impl Entry {
                 "新贴图自动识别文字，识别完成后可直接拖动选字；需要已安装的识别资源",
                 "Recognize new pins automatically, then drag to select text; requires installed OCR resources",
             ),
+            #[cfg(target_os = "linux")]
+            ("pinned", "mark_shot_pin") => (
+                "GNOME Wayland 置顶贴图需要 Mark Shot Pin 扩展；点击右侧打开安装命令和窗口菜单说明",
+                "GNOME Wayland needs the Mark Shot Pin extension for pinned windows; open the setup command and window-menu guide",
+            ),
             ("recording", "directory") => (
                 "留空保存到视频目录中的 Mark Shot 文件夹；也可指定完整路径",
                 "Empty uses Videos/Mark Shot; otherwise enter a full path",

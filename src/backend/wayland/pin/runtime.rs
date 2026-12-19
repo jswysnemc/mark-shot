@@ -309,13 +309,7 @@ pub(super) fn run_at_seed(
         log::info!(
             "【Wayland贴图】【置顶能力】wlr-layer-shell unavailable; GNOME/mutter requires the Mark Shot Pin Shell extension or the window menu's Always on Top action"
         );
-        crate::backend::notify::send_blocking(crate::backend::notify::Notice::Failed(
-            if crate::ui::language::Language::current() == crate::ui::language::Language::Chinese {
-                "当前合成器不支持客户端置顶。GNOME 可安装 Mark Shot Pin 扩展，或在窗口菜单中选择“总在最前”".into()
-            } else {
-                "This compositor cannot keep pin windows above others. On GNOME, install Mark Shot Pin or choose Always on Top in the window menu.".into()
-            },
-        ));
+        crate::backend::notify::send_blocking(crate::backend::notify::Notice::PinTopUnsupported);
     }
     image.always_on_top = layers.is_some() && crate::config::get().pinned.always_on_top;
     let shell = create_shell(

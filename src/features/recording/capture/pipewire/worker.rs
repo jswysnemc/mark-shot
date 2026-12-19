@@ -8,9 +8,12 @@ struct Format {
     video: spa::param::video::VideoInfoRaw,
 }
 
-/// 【录制流】【像素读取】按 data 和协商 format 复制可见帧到 shared，失败保留错误，不读取 DMA-BUF 为线性内存
-fn video(
-    data: &mut pw::spa::buffer::Data,
+/// 【录制流】【像素复制】按原始映射和协商 format 复制可见帧到 shared，校验所有行边界
+fn copy_video(
+    bytes: &[u8],
+    offset: i64,
+    chunk_size: u32,
+    stride: i32,
     format: &spa::param::video::VideoInfoRaw,
     shared: &Shared,
 ) -> Result<(), String> {
@@ -24,16 +27,14 @@ fn video(
         VideoFormat::RGBx | VideoFormat::RGBA => false,
         _ => return Err("Unsupported PipeWire video format".into()),
     };
-    let offset = data.chunk().offset() as i64;
-    let stride = i64::from(data.chunk().stride());
+    let stride = i64::from(stride);
     if stride.unsigned_abs() < u64::from(width) * 4 {
         return Err("Invalid PipeWire stride".into());
     }
     let span = u64::from(height - 1) * stride.unsigned_abs() + u64::from(width) * 4;
-    if span > u64::from(data.chunk().size()) {
+    if span > u64::from(chunk_size) {
         return Err("PipeWire video chunk is shorter than visible rows".into());
     }
-    let bytes = data.data().ok_or("PipeWire shared buffer is unavailable")?;
     let mut target = shared.0.lock().unwrap();
     if target.size != (0, 0) && target.size != (width, height) {
         return Err("PipeWire source dimensions changed".into());
@@ -60,6 +61,33 @@ fn video(
     target.ready = true;
     shared.1.notify_one();
     Ok(())
+}
+
+/// 【录制流】【像素读取】优先读取共享内存，DMA-BUF 通过 GBM 导入后再复用同一行复制逻辑
+fn video(
+    data: &mut pw::spa::buffer::Data,
+    format: &spa::param::video::VideoInfoRaw,
+    shared: &Shared,
+) -> Result<(), String> {
+    let chunk = data.chunk();
+    let offset = i64::from(chunk.offset());
+    let size = chunk.size();
+    let stride = chunk.stride();
+    if let Some(bytes) = data.data() {
+        return copy_video(bytes, offset, size, stride, format, shared);
+    }
+    if data.type_() != spa::buffer::DataType::DmaBuf {
+        return Err("PipeWire shared buffer is unavailable".into());
+    }
+    let frame = crate::backend::dmabuf_readback::read(data, format)?;
+    copy_video(
+        &frame.bytes,
+        0,
+        frame.bytes.len() as u32,
+        frame.stride,
+        format,
+        shared,
+    )
 }
 
 /// 【录制流】【音频格式】无参数，返回固定 48kHz 双声道浮点格式的序列化协商数据

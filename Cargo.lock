@@ -1932,6 +1932,7 @@ dependencies = [
  "image",
  "ksni",
  "kurbo",
+ "libloading 0.9.0",
  "log",
  "md-5",
  "memmap2",
