@@ -39,7 +39,7 @@ fn partial_copy_preserves_active_source_and_rebuilds_reclaimed_spare() {
     assert!(source.write(pool, |_| Ok(())).is_err());
     // 1. 【共享缓冲测试】【真实差异】来源仍活动时只复制窄区域，目的范围之外保留原值
     target
-        .copy_region(pool, &source, Some((31, 17, 79, 53)))
+        .copy_region(pool, &source, Some(&[(31, 17, 79, 53)]))
         .unwrap();
     let actual = pool.canvas(&target.buffer).unwrap();
     for y in 0..700 {
@@ -56,7 +56,7 @@ fn partial_copy_preserves_active_source_and_rebuilds_reclaimed_spare() {
     target.reclaim(pool);
     assert!(target.reclaimed());
     target
-        .copy_region(pool, &source, Some((31, 17, 79, 53)))
+        .copy_region(pool, &source, Some(&[(31, 17, 79, 53)]))
         .unwrap();
     assert_eq!(pool.canvas(&target.buffer).unwrap(), expected);
     assert_eq!(pool.raw_data_mut(&source.buffer.slot()), expected);

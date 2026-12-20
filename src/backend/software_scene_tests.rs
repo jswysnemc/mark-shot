@@ -22,6 +22,7 @@ fn sparse_scene_matches_legacy_composition_in_both_channel_orders() {
         hovered: None,
         opaque: false,
         damage: Some((3, 1, 219, 15)),
+        damage_rects: &[],
     };
     let mut rgba = vec![97; frame.foreground.data().len()];
     let mut bgra = rgba.clone();
@@ -123,6 +124,7 @@ fn sparse_editor_keeps_selection_annotation_and_hover_pixels() {
                             .and_then(|rect| crate::renderer::scale_rect(&rect, scale)),
                         hovered: hovered.and_then(|rect| crate::renderer::scale_rect(&rect, scale)),
                         damage: None,
+                        damage_rects: &[],
                         opaque: false,
                     },
                     &mut actual,
@@ -142,6 +144,67 @@ fn sparse_editor_keeps_selection_annotation_and_hover_pixels() {
                     differences.is_empty(),
                     "scale={scale} selection={selection:?} hover={hover:?}: {differences:?}"
                 );
+            }
+        }
+    }
+}
+
+/// 【软件场景测试】【多矩形损坏】按互不重叠损坏清单合成与单个包围盒合成逐像素一致，范围外保持原值
+#[test]
+fn multiple_damage_rects_match_single_union_composition() {
+    let mut original = Pixmap::new(193, 113).unwrap();
+    original.fill(Color::from_rgba8(41, 97, 163, 255));
+    let background = ImageSource::memory(original);
+    let mut foreground = Pixmap::new(193, 113).unwrap();
+    for (index, pixel) in foreground.pixels_mut().iter_mut().enumerate() {
+        *pixel = ColorU8::from_rgba(200, (index * 7) as u8, 31, (index * 3) as u8).premultiply();
+    }
+    let selection = Rect::from_xywh(31.0, 17.0, 97.0, 61.0);
+    let rects = [(3, 2, 20, 7), (173, 4, 12, 100), (40, 101, 90, 9)];
+    let union = (3, 2, 182, 108);
+    let mut expected = vec![77; foreground.data().len()];
+    compose(
+        &Frame {
+            foreground: &mut foreground,
+            background: &background,
+            selection,
+            hovered: None,
+            opaque: false,
+            damage: Some(union),
+            damage_rects: &[],
+        },
+        &mut expected,
+        false,
+    )
+    .unwrap();
+    let mut actual = vec![77; foreground.data().len()];
+    compose(
+        &Frame {
+            foreground: &mut foreground,
+            background: &background,
+            selection,
+            hovered: None,
+            opaque: false,
+            damage: None,
+            damage_rects: &rects,
+        },
+        &mut actual,
+        false,
+    )
+    .unwrap();
+    for y in 0..113usize {
+        for x in 0..193usize {
+            let offset = (y * 193 + x) * 4;
+            let in_rect = rects.iter().any(|&(rx, ry, rw, rh)| {
+                x >= rx as usize
+                    && x < rx as usize + rw as usize
+                    && y >= ry as usize
+                    && y < ry as usize + rh as usize
+            });
+            if in_rect {
+                assert_eq!(&actual[offset..offset + 4], &expected[offset..offset + 4]);
+            } else {
+                assert_eq!(&actual[offset..offset + 4], &[77; 4]);
             }
         }
     }
@@ -185,6 +248,7 @@ fn partial_sparse_frames_keep_pixels_outside_damage() {
                 selection,
                 hovered: None,
                 damage,
+                damage_rects: &[],
                 opaque: false,
             },
             &mut actual,

@@ -49,6 +49,8 @@ pub enum Notice<'a> {
     SaveFailed(String),
     CopyFailed(String),
     PinFailed(String),
+    /// 【贴图通知】【置顶引导】当前 Wayland 合成器没有可用的置顶协议时说明安装和菜单入口
+    PinTopUnsupported,
     StdoutFailed(String),
     Failed(String),
     TextCopied(String),
@@ -129,6 +131,12 @@ impl<'a> Notice<'a> {
             Notice::SaveFailed(e) => ("Couldn't save the screenshot", e, true, None),
             Notice::CopyFailed(e) => ("Couldn't copy the screenshot", e, true, None),
             Notice::PinFailed(e) => ("Couldn't pin the screenshot", e, true, None),
+            Notice::PinTopUnsupported => {
+                let chinese = crate::ui::language::Language::current()
+                    == crate::ui::language::Language::Chinese;
+                let (title, body) = pin_top_unsupported_notice(chinese);
+                (title, body.into(), true, None)
+            }
             Notice::StdoutFailed(e) => ("Couldn't write to stdout", e, true, None),
             Notice::Failed(e) => ("Screenshot failed", e, true, None),
             Notice::TextCopied(text) => ("Text copied", preview(&text), false, None),
@@ -196,6 +204,21 @@ fn recording_controls_hidden(chinese: bool) -> (&'static str, &'static str) {
         (
             "Recording controls hidden",
             "Recording continues. Open the capture interface again or use the tray to pause, resume and stop recording.",
+        )
+    }
+}
+
+/// 【贴图通知】【置顶引导文案】按 chinese 返回扩展安装命令与窗口菜单路径，避免只提示泛化错误
+fn pin_top_unsupported_notice(chinese: bool) -> (&'static str, &'static str) {
+    if chinese {
+        (
+            "贴图无法始终置顶",
+            "GNOME Wayland 请运行 bash scripts/install-gnome-pin-extension.sh，重新登录后执行 gnome-extensions enable mark-shot-pin@jswysnemc；也可在窗口菜单中选择“总在最前”。",
+        )
+    } else {
+        (
+            "Pins cannot stay on top",
+            "On GNOME Wayland, run bash scripts/install-gnome-pin-extension.sh, log in again, then run gnome-extensions enable mark-shot-pin@jswysnemc. You can also choose Always on Top from the window menu.",
         )
     }
 }
@@ -294,6 +317,20 @@ mod tests {
         assert!(body.contains("continues") && body.contains("capture") && body.contains("tray"));
         let notice = Notice::RecordingControlsHidden.spec();
         assert!(!notice.error);
+        assert!(notice.file.is_none() && notice.png.is_none());
+    }
+
+    /// 【贴图通知测试】【置顶引导】双语提示包含扩展安装命令和窗口菜单入口
+    #[test]
+    fn pin_top_notice_explains_extension_and_window_menu() {
+        let (title, body) = pin_top_unsupported_notice(true);
+        assert!(title.contains("置顶"));
+        assert!(body.contains("install-gnome-pin-extension.sh") && body.contains("窗口菜单"));
+        let (title, body) = pin_top_unsupported_notice(false);
+        assert!(title.contains("top"));
+        assert!(body.contains("install-gnome-pin-extension.sh") && body.contains("window menu"));
+        let notice = Notice::PinTopUnsupported.spec();
+        assert!(notice.error);
         assert!(notice.file.is_none() && notice.png.is_none());
     }
 }

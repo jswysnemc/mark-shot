@@ -97,45 +97,60 @@ impl ShmBuffer {
         Ok(())
     }
 
-    /// 【共享缓冲】【差异复制】按 pool、source 和 damage 修复已释放目标；回收后的槽位完整复制，返回尺寸或占用错误
+    /// 【共享缓冲】【差异复制】按 pool、source 和 damage 矩形清单修复已释放目标；None 表示整帧复制，返回尺寸或占用错误
     pub(crate) fn copy_region(
         &mut self,
         pool: &mut SlotPool,
         source: &ShmBuffer,
-        damage: Option<crate::types::DamageRect>,
+        damage: Option<&[crate::types::DamageRect]>,
     ) -> crate::AppResult {
-        let Some((x, y, width, height)) = damage.filter(|_| !self.reclaimed) else {
+        let Some(rects) = damage.filter(|_| !self.reclaimed) else {
             return self.copy_from(pool, source);
         };
+        if rects.is_empty() {
+            return Ok(());
+        }
         if self.buffer.height() != source.buffer.height()
             || self.buffer.stride() != source.buffer.stride()
         {
             return Err("native frame buffer dimensions changed".into());
         }
         let stride = self.buffer.stride() as usize;
-        let right = (x.saturating_add(width) as usize).min(stride / 4);
-        let bottom = (y.saturating_add(height) as usize).min(self.buffer.height() as usize);
-        if x as usize >= right || y as usize >= bottom {
-            return Ok(());
-        }
+        let height = self.buffer.height() as usize;
+        let width = stride / 4;
         self.write(pool, |_| Ok(()))?;
         let slot = source.buffer.slot();
-        let bytes = (right - x as usize) * 4;
-        let mut scratch = vec![0; bytes.min(64 * 1024)];
-        // 1. 【共享缓冲】【累计损坏】备用帧保留其他有效像素，仅复制其缺少的历次损坏并集
-        for row in y as usize..bottom {
-            for offset in (0..bytes).step_by(scratch.len()) {
-                let first = row * stride + x as usize * 4 + offset;
-                let count = scratch.len().min(bytes - offset);
-                scratch[..count].copy_from_slice(&pool.raw_data_mut(&slot)[first..first + count]);
-                let destination = pool
-                    .canvas(&self.buffer)
-                    .ok_or("the destination native buffer became active")?;
-                super::shm_sparse::copy(
-                    &mut destination[first..first + count],
-                    &scratch[..count],
-                    false,
-                );
+        let mut scratch: Vec<u8> = Vec::new();
+        // 1. 【共享缓冲】【累计损坏】备用帧保留其他有效像素，按缺失清单逐矩形复制历次损坏
+        for &(x, y, w, h) in rects {
+            let left = (x as usize).min(width);
+            let top = (y as usize).min(height);
+            let right = (x.saturating_add(w) as usize).min(width);
+            let bottom = (y.saturating_add(h) as usize).min(height);
+            if left >= right || top >= bottom {
+                continue;
+            }
+            let bytes = (right - left) * 4;
+            let chunk = bytes.min(64 * 1024);
+            if scratch.len() < chunk {
+                scratch.resize(chunk, 0);
+            }
+            let scratch = &mut scratch[..chunk];
+            for row in top..bottom {
+                for offset in (0..bytes).step_by(chunk) {
+                    let first = row * stride + left * 4 + offset;
+                    let count = chunk.min(bytes - offset);
+                    scratch[..count]
+                        .copy_from_slice(&pool.raw_data_mut(&slot)[first..first + count]);
+                    let destination = pool
+                        .canvas(&self.buffer)
+                        .ok_or("the destination native buffer became active")?;
+                    super::shm_sparse::copy(
+                        &mut destination[first..first + count],
+                        &scratch[..count],
+                        false,
+                    );
+                }
             }
         }
         Ok(())

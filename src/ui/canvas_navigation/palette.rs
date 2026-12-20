@@ -10,6 +10,27 @@ pub(super) struct Colors {
 
 /// 【画布滚动条】【状态颜色】按 mode、pressed、thumb_hover 与 hover 返回控件配色，不读取原图
 pub(super) fn colors(mode: Mode, pressed: bool, thumb_hover: bool, hover: bool) -> Colors {
+    if crate::config::get().theme_custom != 0 {
+        let palette = Palette::current();
+        let theme = crate::theme::color::theme();
+        return Colors {
+            track: palette.panel_fill.with_alpha(120),
+            fill: if pressed {
+                theme.accent
+            } else if thumb_hover {
+                theme.foreground.with_alpha(235)
+            } else if hover {
+                theme.foreground.with_alpha(210)
+            } else {
+                theme.muted.with_alpha(150)
+            },
+            border: if pressed {
+                theme.accent.with_alpha(160)
+            } else {
+                palette.panel_border.with_alpha(120)
+            },
+        };
+    }
     let palette = Palette::new(mode);
     if mode == Mode::Dark {
         return Colors {

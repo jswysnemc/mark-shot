@@ -1,5 +1,5 @@
+use crate::editor::EditorState;
 use crate::editor::dirty::mark_all_dirty;
-use crate::editor::{DamageZone, EditorState};
 use crate::tools::ToolBehavior;
 use crate::types::{CursorIcon, MouseButton, Placement, SelectionEdges, SelectionHandle};
 use crate::utils::{apply_handle_drag, cursor_for_handle};
@@ -161,11 +161,11 @@ impl ToolBehavior for SelectionTool {
         if selection_changed {
             // 1. 【截图起始】【首次拖动】当前移动事件立即清除提示和模式条，不等待松开或后台轮询
             crate::app::capture_start::sync(state, dirty_mask);
-            if let Some(sel) = old_sel {
-                state.damage_rects.push(DamageZone::Global(sel));
-            }
-            if let Some(sel) = state.selection.zone {
-                state.damage_rects.push(DamageZone::Global(sel));
+            // 2. 【截图选框】【显示器标脏】只标记新旧选区覆盖的显示器，精确范围由选区差条带重新计算
+            for sel in [old_sel, state.selection.zone].into_iter().flatten() {
+                if let Some(rect) = state.canvas_transform().rect(sel) {
+                    *dirty_mask |= crate::utils::get_overlapping_monitors(&rect, &state.placements);
+                }
             }
         }
     }

@@ -540,7 +540,18 @@ impl Preferences {
                 match ENTRIES[index].kind {
                     Kind::Color => super::colors::open(self, index),
                     Kind::Link(page) => {
-                        if ENTRIES[index].key == "resources" {
+                        if ENTRIES[index].key == "mark_shot_pin" {
+                            if let Err(error) = super::about::open_pin_guide() {
+                                self.status = format!(
+                                    "{}: {error}",
+                                    if self.chinese() {
+                                        "无法打开贴图安装说明"
+                                    } else {
+                                        "Cannot open pin setup guide"
+                                    }
+                                );
+                            }
+                        } else if ENTRIES[index].key == "resources" {
                             self.dialog = Some(crate::features::ocr_model_guide::dialog());
                         } else if page == Page::Toolbar {
                             self.open_toolbar();

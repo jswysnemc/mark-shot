@@ -150,6 +150,7 @@ mod tests {
                         foreground: &mut foreground,
                         background: &captures[0].pixmap,
                         damage: None,
+                        damage_rects: &[],
                         selection: None,
                         hovered: None,
                         opaque: false,

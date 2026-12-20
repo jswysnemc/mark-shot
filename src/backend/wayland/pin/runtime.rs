@@ -102,6 +102,15 @@ pub(super) struct Pin {
     pub pointer_seat: Option<wl_seat::WlSeat>,
     pub pointer: Option<wl_pointer::WlPointer>,
     pub keyboard: Option<wl_keyboard::WlKeyboard>,
+    pub touch_seat: Option<wl_seat::WlSeat>,
+    pub touch: Option<wayland_client::protocol::wl_touch::WlTouch>,
+    pub touch_active: bool,
+    pub touch_id: i32,
+    pub touch_surface: Option<wl_surface::WlSurface>,
+    pub touch_position: (f64, f64),
+    pub touch_origin: (f64, f64),
+    pub touch_moved: bool,
+    pub touch_consumed: bool,
     pub cursor_shapes: Option<CursorShapeManager>,
     pub cursor: Option<WpCursorShapeDeviceV1>,
     pub serial: u32,
@@ -300,13 +309,7 @@ pub(super) fn run_at_seed(
         log::info!(
             "【Wayland贴图】【置顶能力】wlr-layer-shell unavailable; GNOME/mutter requires the Mark Shot Pin Shell extension or the window menu's Always on Top action"
         );
-        crate::backend::notify::send_blocking(crate::backend::notify::Notice::Failed(
-            if crate::ui::language::Language::current() == crate::ui::language::Language::Chinese {
-                "当前合成器不支持客户端置顶。GNOME 可安装 Mark Shot Pin 扩展，或在窗口菜单中选择“总在最前”".into()
-            } else {
-                "This compositor cannot keep pin windows above others. On GNOME, install Mark Shot Pin or choose Always on Top in the window menu.".into()
-            },
-        ));
+        crate::backend::notify::send_blocking(crate::backend::notify::Notice::PinTopUnsupported);
     }
     image.always_on_top = layers.is_some() && crate::config::get().pinned.always_on_top;
     let shell = create_shell(
@@ -384,6 +387,15 @@ pub(super) fn run_at_seed(
         pointer_seat: None,
         pointer: None,
         keyboard: None,
+        touch_seat: None,
+        touch: None,
+        touch_active: false,
+        touch_id: -1,
+        touch_surface: None,
+        touch_position: (0.0, 0.0),
+        touch_origin: (0.0, 0.0),
+        touch_moved: false,
+        touch_consumed: false,
         cursor_shapes: CursorShapeManager::bind(&globals, &qh).ok(),
         cursor: None,
         serial: 0,
@@ -441,7 +453,7 @@ pub(super) fn run_at_seed(
             pin.exit = true;
             break;
         }
-        let requested = visibility.requested()?;
+        let requested = visibility.requested_for_pin()?;
         if hidden != requested {
             if requested {
                 pin.popup = None;

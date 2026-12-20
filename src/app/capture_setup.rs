@@ -30,6 +30,7 @@ pub(super) async fn start_capture(
         Some(source) => source.prepare(overlay.as_mut())?,
         None => live(conn, launch, prof, overlay.as_mut()).await?,
     };
+    // 1. 【截图场景】【物理对齐】输出模式确定画布尺寸，门户降采样和历史图片仍需检查网格兼容性
     let compatible = super::frame_backdrop::compatible(&captures, &placements);
     if !compatible {
         overlay.set_composited_background(false);

@@ -153,6 +153,15 @@ pub(super) const ENTRIES: &[Entry] = &[
         "Pin file paths as text images",
         Kind::Toggle
     ),
+    #[cfg(target_os = "linux")]
+    field!(
+        Pinned,
+        "pinned",
+        "mark_shot_pin",
+        "Mark Shot Pin 安装引导",
+        "Mark Shot Pin setup guide",
+        Kind::Link(Page::Pinned)
+    ),
     field!(
         Pinned,
         "pinned",

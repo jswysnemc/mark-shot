@@ -5,11 +5,26 @@
 // We monitor for new capabilities (keyboard & mouse) to initialize input handlers
 use smithay_client_toolkit::seat::{Capability, SeatHandler};
 use wayland_client::protocol::wl_seat;
-use wayland_client::{Connection, QueueHandle};
+use wayland_client::{Connection, Proxy, QueueHandle};
 
 use crate::backend::wayland::overlay::state::OverlayState;
 
 impl OverlayState {
+    /// 【触摸屏】【设备释放】按 seat 取消当前手势并释放对应协议对象，无返回值
+    fn remove_touch(&mut self, seat: &wl_seat::WlSeat) {
+        if self.touch_seat.as_ref() != Some(seat) {
+            return;
+        }
+        self.cancel_touch();
+        self.touch_seat = None;
+        if let Some(touch) = self.touch.take()
+            && touch.version() >= 3
+        {
+            touch.release();
+            self.pending_flush = true;
+        }
+    }
+
     /// 【Wayland输入】【指针移除】释放 seat 的指针，仅在它持有焦点时重置光标，无返回值
     fn remove_pointer(&mut self, seat: &wl_seat::WlSeat) {
         if self.cursors.remove(seat).is_some() {
@@ -49,6 +64,13 @@ impl SeatHandler for OverlayState {
                 let _ = self.seat.get_keyboard(qh, &seat, None);
                 self.text_input.bind(&seat, qh);
             }
+            // 【触摸屏】【事件绑定】与指针共用 OverlayEvent；触摸事件在 state/touch.rs 中转换为指针事件
+            Capability::Touch if self.touch.is_none() => {
+                if let Ok(touch) = self.seat.get_touch(qh, &seat) {
+                    self.touch = Some(touch);
+                    self.touch_seat = Some(seat.clone());
+                }
+            }
             _ => {}
         }
         self.primary_selection.seat(&seat, qh);
@@ -71,6 +93,9 @@ impl SeatHandler for OverlayState {
         if capability == Capability::Pointer {
             self.remove_pointer(&seat);
         }
+        if capability == Capability::Touch {
+            self.remove_touch(&seat);
+        }
         if capability == Capability::Keyboard {
             if let Some(focus) = self.text_input.remove(&seat) {
                 self.events
@@ -82,6 +107,7 @@ impl SeatHandler for OverlayState {
     /// 【输入法】【设备释放】移除 seat 的输入法对象并交付失焦，其他参数来自协议，无返回值
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
         self.remove_pointer(&seat);
+        self.remove_touch(&seat);
         self.primary_selection.remove(&seat);
         if let Some(focus) = self.text_input.remove(&seat) {
             self.events

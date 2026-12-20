@@ -11,6 +11,14 @@ pub(crate) enum FramePixels<'a> {
 }
 
 impl FramePixels<'_> {
+    /// 【原生前景】【场景损坏】按当前批次返回场景显式损坏矩形清单，非场景或无清单返回空切片
+    pub(crate) fn scene_damage_rects(&self) -> &[DamageRect] {
+        match self {
+            Self::Scene(frame) => frame.damage_rects,
+            _ => &[],
+        }
+    }
+
     /// 【原生前景】【直接合成】按size和damage把前景与background一次写入native，返回校验结果；消费仅清零已交付范围，不回收下一帧仍需使用的页
     pub(crate) fn write_composited_to(
         &mut self,

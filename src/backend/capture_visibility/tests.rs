@@ -142,3 +142,32 @@ fn close_process_wakes_idle_watch_and_ignores_missing_window() {
     assert!(watch.close_requested().unwrap());
     assert!(!watch.close_requested().unwrap());
 }
+
+/// 【贴图窗口测试】【普通截图协作】全局截图租约仍完成确认，但不要求贴图窗口隐藏
+#[test]
+fn pin_watch_ignores_general_capture_lease_but_acknowledges_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut watch = Watch::in_directory(directory.path(), || {}).unwrap();
+    let lease = record(directory.path(), "lease-").unwrap();
+    assert!(watch.requested().unwrap());
+    assert!(!watch.requested_for_pin().unwrap());
+    watch.applied().unwrap();
+    drop(lease);
+    assert!(!watch.requested_for_pin().unwrap());
+}
+
+/// 【贴图窗口测试】【定向隐藏协作】当前进程租约使贴图隐藏，同时仍保留其他进程请求
+#[test]
+fn pin_watch_accepts_process_scoped_lease() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut watch = Watch::in_directory(directory.path(), || {}).unwrap();
+    let lease = record(
+        directory.path(),
+        &format!("lease-process-{}-", std::process::id()),
+    )
+    .unwrap();
+    assert!(watch.requested_for_pin().unwrap());
+    watch.applied().unwrap();
+    drop(lease);
+    assert!(!watch.requested_for_pin().unwrap());
+}

@@ -87,6 +87,16 @@ impl Watch {
         Ok(!self.requested.is_empty())
     }
 
+    /// 【贴图窗口】【定向隐藏】刷新全部租约并仅返回发给当前进程的隐藏请求，普通截图租约不隐藏贴图
+    pub fn requested_for_pin(&mut self) -> io::Result<bool> {
+        self.requested()?;
+        let target = format!("lease-process-{}-", std::process::id());
+        Ok(self.requested.iter().any(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with(&target))
+        }))
+    }
+
     /// 【贴图窗口】【关闭请求】无参数，返回是否存在针对本进程的关闭记录；发现后立即删除，避免重复触发
     pub fn close_requested(&self) -> io::Result<bool> {
         let prefix = format!("close-process-{}-", std::process::id());

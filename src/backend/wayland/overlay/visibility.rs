@@ -23,6 +23,9 @@ impl WaylandOverlay {
             }
         }
         runtime.state.pointer_surface_idx = None;
+        runtime.state.touch_active = false;
+        runtime.state.touch_id = -1;
+        runtime.state.touch_surface = None;
         runtime.event_queue.flush()?;
         runtime.event_queue.roundtrip(&mut runtime.state)?;
         // 2. 【截图覆盖层】【共享缓冲回收】表面关闭后重建空池，避免旧整屏页留到下次窗口创建

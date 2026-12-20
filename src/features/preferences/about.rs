@@ -11,6 +11,7 @@ use tiny_skia::Rect;
 const REPOSITORY_URL: &str = "https://github.com/jswysnemc/mark-shot";
 const REPOSITORY_LABEL: &str = "github.com/jswysnemc/mark-shot";
 pub(super) const INFO_HEIGHT: f32 = 226.0;
+const PIN_GUIDE_URL: &str = "https://github.com/jswysnemc/mark-shot#platform-support";
 
 /// 【应用信息】【滚动区域】按 state 返回关于页绘制坐标，链接命中与绘制共用滚动偏移
 pub(super) fn viewport(state: &super::window::Preferences) -> Rect {
@@ -82,6 +83,11 @@ pub(super) fn open_repository() -> crate::AppResult {
         }
         Ok(())
     }
+}
+
+/// 【贴图引导】【打开说明】用系统默认浏览器打开仓库的平台支持说明，返回启动结果
+pub(super) fn open_pin_guide() -> crate::AppResult {
+    crate::features::update::open_url(PIN_GUIDE_URL)
 }
 
 /// 【应用信息】【环境读取】按 keys 顺序读取非空环境变量，返回值或明确的未识别提示

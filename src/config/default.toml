@@ -166,6 +166,8 @@ line_height = 1.2
 # accent = "#99F6E44E"
 # icons and text drawn over a hover or accent fill
 # on_accent = "#1A1814"
+# error and cancel highlights
+# error = "#EF4444"
 # border = "#FFFFFF1C"
 # used instead of border when the background is light
 # border_on_light = "#10161737"
