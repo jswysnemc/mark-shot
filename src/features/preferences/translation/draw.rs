@@ -242,7 +242,7 @@ pub(in crate::features::preferences) fn draw(
         .rows
         .iter()
         .find(|row| row.field == Field::Extra)
-        .map(|_| {
+        .and_then(|_| {
             let current = match &state.translation.editing {
                 Some((Field::Extra, editor)) => editor.text(),
                 _ => values
@@ -256,8 +256,7 @@ pub(in crate::features::preferences) fn draw(
             } else {
                 Some(request_options::parse_extra(Some(&serde_json::Value::from(current))).is_ok())
             }
-        })
-        .flatten();
+        });
     let tip_buffer = hover_tip.and_then(|(field, text)| {
         let row = layout.rows.iter().find(|row| row.field == field)?;
         let (_, help) = field.caption(chinese);
