@@ -12,6 +12,7 @@ use tiny_skia::Rect;
 pub(in crate::features::preferences) enum Hit {
     Enable,
     Auto,
+    Reset,
     Field(Field),
     Apply,
     Reveal,
@@ -128,8 +129,16 @@ impl Layout {
                 group = Some(number);
             }
             let toggle = matches!(field, Field::Filter | Field::Disable);
-            let stacked = width < 520.0 && !toggle;
-            let height = if stacked { 84.0 } else { 60.0 };
+            let multiline = field.multiline();
+            let stacked = multiline || (width < 520.0 && !toggle);
+            let box_height = if multiline { 104.0 } else { 32.0 };
+            let height = if multiline {
+                160.0
+            } else if stacked {
+                84.0
+            } else {
+                60.0
+            };
             let control_width = if toggle {
                 38.0
             } else if stacked {
@@ -139,32 +148,46 @@ impl Layout {
             };
             let bounds = rect(
                 left + width - control_width - 14.0,
-                top + if stacked { 44.0 } else { 14.0 },
+                top + if stacked { 46.0 } else { 14.0 },
                 control_width,
-                32.0,
+                box_height,
             );
-            let label_width = if stacked {
+            let label_width = if multiline
+                && state
+                    .translation
+                    .editing
+                    .as_ref()
+                    .is_some_and(|(active, _)| *active == field)
+            {
+                (width - 96.0).max(80.0)
+            } else if stacked {
                 width - 28.0
             } else {
                 width - control_width - 42.0
             };
             self.rows.push(Row {
                 field,
-                label: rect(left + 14.0, top + 10.0, label_width, 22.0),
-                help: rect(left + 14.0, top + 33.0, label_width, 17.0),
+                label: rect(left + 14.0, top + 8.0, label_width, 20.0),
+                help: rect(left + 14.0, top + 27.0, label_width, 16.0),
                 bounds,
             });
-            self.field(state, field, bounds);
+            self.field(state, field, bounds, top);
             top += height;
             if let Some((panel, _)) = self.panels.last_mut() {
                 *panel = rect(panel.left(), panel.top(), width, top - panel.top());
             }
         }
+        if !state.translation.service().vendor.is_empty() {
+            top += 14.0;
+            self.controls
+                .push((Hit::Reset, rect(left, top, 164.0, 32.0)));
+            top += 40.0;
+        }
         (top - origin).ceil() as usize
     }
 
-    /// 【翻译设置】【字段控件】按 state、field 和 bounds 添加真实编辑动作，返回空值
-    fn field(&mut self, state: &Preferences, field: Field, bounds: Rect) {
+    /// 【翻译设置】【字段控件】按 state、field、bounds 和 row_top 添加真实编辑动作，返回空值
+    fn field(&mut self, state: &Preferences, field: Field, bounds: Rect, row_top: f32) {
         if field == Field::Models {
             let width = (bounds.width() - 8.0) / 2.0;
             self.controls
@@ -179,25 +202,33 @@ impl Layout {
             .as_ref()
             .is_some_and(|(active, _)| *active == field)
         {
-            self.controls.push((
-                Hit::Apply,
-                rect(bounds.right() - 48.0, bounds.top(), 48.0, 32.0),
-            ));
-            if field.secret() {
+            if field.multiline() {
                 self.controls.push((
-                    Hit::Reveal,
-                    rect(bounds.right() - 102.0, bounds.top(), 48.0, 32.0),
+                    Hit::Apply,
+                    rect(bounds.right() - 56.0, row_top + 12.0, 56.0, 26.0),
+                ));
+                self.controls.push((Hit::Field(field), bounds));
+            } else {
+                self.controls.push((
+                    Hit::Apply,
+                    rect(bounds.right() - 48.0, bounds.top(), 48.0, 32.0),
+                ));
+                if field.secret() {
+                    self.controls.push((
+                        Hit::Reveal,
+                        rect(bounds.right() - 102.0, bounds.top(), 48.0, 32.0),
+                    ));
+                }
+                self.controls.push((
+                    Hit::Field(field),
+                    rect(
+                        bounds.left(),
+                        bounds.top(),
+                        bounds.width() - if field.secret() { 108.0 } else { 54.0 },
+                        32.0,
+                    ),
                 ));
             }
-            self.controls.push((
-                Hit::Field(field),
-                rect(
-                    bounds.left(),
-                    bounds.top(),
-                    bounds.width() - if field.secret() { 108.0 } else { 54.0 },
-                    32.0,
-                ),
-            ));
         } else {
             self.controls.push((Hit::Field(field), bounds));
         }

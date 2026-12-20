@@ -173,3 +173,67 @@ fn service_cards_and_scrolled_fields_persist_through_window_events() {
             .is_none()
     );
 }
+
+/// 【翻译设置测试】【高级参数与重置】验证提示词与扩展体保存、清空删除及恢复默认保留连接凭据
+#[test]
+fn prompt_extra_clear_and_reset_defaults_preserve_credentials() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("config.toml");
+    std::fs::write(
+        &path,
+        "[translation]\nprovider = 'plugin:openai-compatible'\n[translation.openai]\napiBase = 'https://example.com/v1'\napiKey = 'keep-key'\nmodel = 'keep-model'\ntemperature = 0\n",
+    )
+    .unwrap();
+    let values = crate::config::preferences::read(&path).unwrap();
+    let mut state = State::new(&values);
+    assert!(!state.fields().is_empty());
+    state
+        .save(&path, Field::SystemPrompt, "Translate to {{to}}.")
+        .unwrap();
+    state
+        .save(&path, Field::UserPrompt, "Translate:\n{{segments}}")
+        .unwrap();
+    state
+        .save(&path, Field::Extra, r#"{"reasoning_effort":"off"}"#)
+        .unwrap();
+    let saved = crate::config::preferences::read(&path).unwrap();
+    assert_eq!(
+        saved["translation"]["openai"]["system_prompt"],
+        "Translate to {{to}}."
+    );
+    assert_eq!(
+        saved["translation"]["openai"]["user_prompt"],
+        "Translate:\n{{segments}}"
+    );
+    state.save(&path, Field::Extra, "   ").unwrap();
+    let cleared = crate::config::preferences::read(&path).unwrap();
+    assert!(cleared["translation"]["openai"].get("extra_body").is_none());
+    state.reset_defaults(&path).unwrap();
+    let reset = crate::config::preferences::read(&path).unwrap();
+    assert_eq!(
+        reset["translation"]["openai"]["apiBase"],
+        "https://example.com/v1"
+    );
+    assert_eq!(reset["translation"]["openai"]["apiKey"], "keep-key");
+    assert_eq!(reset["translation"]["openai"]["model"], "keep-model");
+    assert!(reset["translation"]["openai"].get("temperature").is_none());
+    assert!(
+        reset["translation"]["openai"]
+            .get("system_prompt")
+            .is_none()
+    );
+    assert!(reset["translation"]["openai"].get("user_prompt").is_none());
+    let crate::translation::resolve::Service::Llm(resolved) = crate::translation::resolve::service(
+        &reset["translation"],
+        "plugin:openai-compatible",
+        &|_| None,
+    )
+    .unwrap() else {
+        panic!()
+    };
+    assert_eq!(resolved.endpoint, "https://example.com/v1");
+    assert_eq!(resolved.model, "keep-model");
+    assert_eq!(resolved.system_prompt, crate::translation::resolve::PROMPT);
+    assert!(resolved.user_prompt.is_empty());
+    assert!(resolved.extra_body.is_empty());
+}

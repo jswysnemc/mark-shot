@@ -9,7 +9,7 @@ use super::super::{
 };
 use serde_json::{Value, json};
 
-/// 【模型翻译】【目标地址】按 config 返回原版版本路径，用户指定的完整 OpenAI 或 Anthropic 路径不重复追加
+/// 【模型翻译】【目标地址】按 config 返回原版版本路径，用户指定的完整端点不重复追加
 pub(crate) fn endpoint(config: &Llm) -> String {
     let mut base = config.endpoint.trim_end_matches('/').to_owned();
     match config.provider {
@@ -24,13 +24,23 @@ pub(crate) fn endpoint(config: &Llm) -> String {
             }
         }
         Provider::Gemini => {
+            if base.ends_with(":generateContent") {
+                return base;
+            }
             if !base.contains("/v1") {
                 base.push_str("/v1beta");
             }
-            base.push_str(&format!(
-                "/models/{}:generateContent",
-                config.model.trim().trim_start_matches("models/")
-            ));
+            if let Some((_, name)) = base.rsplit_once("/models/")
+                && !name.is_empty()
+                && !name.contains('/')
+            {
+                base.push_str(":generateContent");
+            } else {
+                base.push_str(&format!(
+                    "/models/{}:generateContent",
+                    config.model.trim().trim_start_matches("models/")
+                ));
+            }
         }
         _ => {
             if !base.ends_with("/messages") {
@@ -46,7 +56,12 @@ pub(crate) fn endpoint(config: &Llm) -> String {
 
 /// 【模型翻译】【服务正文】按 config、segments 和 target 构造 JSON，必需字段覆盖 OpenAI extraBody，不给其他服务添加默认温度
 pub(crate) fn payload(config: &Llm, segments: &[Segment], target: &str) -> Value {
-    let prompt = response::prompt(segments, target).to_string();
+    let system_prompt = request_options::render_system_prompt(&config.system_prompt, target);
+    let prompt = if config.user_prompt.trim().is_empty() {
+        response::prompt(segments, target).to_string()
+    } else {
+        request_options::render_user_prompt(&config.user_prompt, segments, target)
+    };
     let mut body = match config.provider {
         Provider::OpenAi | Provider::Bilibili => {
             let mut body = serde_json::Map::new();
@@ -55,17 +70,39 @@ pub(crate) fn payload(config: &Llm, segments: &[Segment], target: &str) -> Value
                 "temperature".into(),
                 json!(config.temperature.unwrap_or(0.2)),
             );
-            body.insert("messages".into(), json!([
-                {"role":"system","content":config.system_prompt}, {"role":"user","content":prompt}]));
+            let mut messages = Vec::new();
+            if !system_prompt.is_empty() {
+                messages.push(json!({"role":"system","content":system_prompt}));
+            }
+            messages.push(json!({"role":"user","content":prompt}));
+            body.insert("messages".into(), Value::Array(messages));
             Value::Object(body)
         }
-        Provider::Responses => json!({"model":config.model,"instructions":config.system_prompt,
-            "input":[{"role":"user","content":prompt}], "store":false}),
+        Provider::Responses => {
+            let mut body = json!({
+                "model": config.model,
+                "input": [{"role":"user","content":prompt}],
+                "store": false
+            });
+            if !system_prompt.is_empty() {
+                body["instructions"] = json!(system_prompt);
+            }
+            if let Some(temperature) = config.temperature {
+                body["temperature"] = json!(temperature);
+            }
+            body
+        }
         Provider::Gemini => {
-            let mut body = json!({"contents":[{"role":"user","parts":[{"text":prompt}]}],
-                "generationConfig":{"responseMimeType":"application/json"}});
-            if !config.system_prompt.is_empty() {
-                body["systemInstruction"] = json!({"parts":[{"text":config.system_prompt}]});
+            let mut generation_config = json!({});
+            if config.user_prompt.trim().is_empty() {
+                generation_config["responseMimeType"] = json!("application/json");
+            }
+            let mut body = json!({
+                "contents": [{"role":"user","parts":[{"text":prompt}]}],
+                "generationConfig": generation_config
+            });
+            if !system_prompt.is_empty() {
+                body["systemInstruction"] = json!({"parts":[{"text":system_prompt}]});
             }
             if let Some(temperature) = config.temperature {
                 body["generationConfig"]["temperature"] = json!(temperature);
@@ -78,8 +115,8 @@ pub(crate) fn payload(config: &Llm, segments: &[Segment], target: &str) -> Value
         }
         _ => {
             let mut body = json!({"model":config.model,"max_tokens":config.max_tokens,"messages":[{"role":"user","content":prompt}]});
-            if !config.system_prompt.is_empty() {
-                body["system"] = json!(config.system_prompt);
+            if !system_prompt.is_empty() {
+                body["system"] = json!(system_prompt);
             }
             if let Some(temperature) = config.temperature {
                 body["temperature"] = json!(temperature);
@@ -141,9 +178,11 @@ pub(super) async fn translate(
     } else {
         http.send(request).await?
     };
-    response::mapped(
-        config.provider,
-        segments,
-        &super::model_response::parse_options(config.provider, &body, config.filter_thinking)?,
-    )
+    let text = super::model_response::extract_text(config.provider, &body, config.filter_thinking)?;
+    let parsed = if config.user_prompt.trim().is_empty() {
+        response::content_for(config.provider, &text)?
+    } else {
+        response::content_or_plain(config.provider, &text, segments)?
+    };
+    response::mapped(config.provider, segments, &parsed)
 }

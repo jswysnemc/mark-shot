@@ -7,11 +7,12 @@ use super::super::{
 use super::{
     fields::{Field, SERVICES},
     layout::{Hit, Layout},
+    state::FieldEditor,
 };
 use crate::{
     backend::window::{LEFT_BUTTON, WindowAction, WindowEvent},
     keys::Key,
-    ui::scrollbar,
+    ui::{scrollbar, text_editor::EditEvent},
 };
 
 /// 【翻译设置】【提交反馈】按 result 更新 state 提示，返回是否成功；同步父页配置且不记录密钥
@@ -228,14 +229,28 @@ fn edit_pointer(
     if !drag && !contains(*bounds, position) {
         return false;
     }
-    editor.pointer(
-        &mut state.fonts,
-        (
-            position.0 - f64::from(bounds.left() + 8.0),
-            position.1 - f64::from(bounds.top() + 3.0),
+    match editor {
+        FieldEditor::Single(single) => single.pointer(
+            &mut state.fonts,
+            (
+                position.0 - f64::from(bounds.left() + 8.0),
+                position.1 - f64::from(bounds.top() + 3.0),
+            ),
+            drag,
         ),
-        drag,
-    );
+        FieldEditor::Multi(multi) => {
+            multi.pointer(
+                &mut state.fonts,
+                (
+                    position.0 - f64::from(bounds.left() + 8.0),
+                    position.1 - f64::from(bounds.top() + 6.0),
+                ),
+                drag,
+                1,
+            );
+            state.translation.multi_dragging = drag;
+        }
+    }
     true
 }
 
@@ -291,6 +306,19 @@ fn activate(state: &mut Preferences, hit: Hit) {
             if apply(state) {
                 let result = state.translation.enable(&state.path, hit == Hit::Auto);
                 feedback(state, result);
+            }
+        }
+        Hit::Reset => {
+            state.translation.editing = None;
+            state.translation.reveal = false;
+            let result = state.translation.reset_defaults(&state.path);
+            if feedback(state, result) {
+                state.status = if state.chinese() {
+                    "已恢复默认参数（保留地址、密钥与模型）"
+                } else {
+                    "Defaults restored (endpoint, key, and model kept)"
+                }
+                .into();
             }
         }
         Hit::Apply => {
@@ -419,12 +447,19 @@ pub(in crate::features::preferences) fn event(
         WindowEvent::Focused(false) => {
             state.translation.drag = None;
             state.translation.pressed = None;
+            state.translation.multi_dragging = false;
             state.translation.reveal = false;
             state.translation.preview.drag = None;
             return None;
         }
         WindowEvent::PointerMove { position } => {
-            let changed = layout.hit(state.pointer) != layout.hit(*position);
+            let chinese = state.chinese();
+            let prev_info =
+                super::draw::hovered_info(&layout, state.pointer, chinese, &mut state.fonts);
+            let next_info =
+                super::draw::hovered_info(&layout, *position, chinese, &mut state.fonts);
+            let changed =
+                layout.hit(state.pointer) != layout.hit(*position) || prev_info != next_info;
             state.pointer = *position;
             if let Some(drag) = state.translation.preview.drag
                 && let Some(bar) = layout.preview.scrollbar(&state.translation.preview)
@@ -457,6 +492,10 @@ pub(in crate::features::preferences) fn event(
                 return Some(WindowAction::Redraw);
             }
             if !pressed && state.translation.drag.take().is_some() {
+                return Some(WindowAction::Redraw);
+            }
+            if !pressed && state.translation.multi_dragging {
+                state.translation.multi_dragging = false;
                 return Some(WindowAction::Redraw);
             }
             if !contains(layout.viewport, *position) {
@@ -498,7 +537,13 @@ pub(in crate::features::preferences) fn event(
                     }
                 } else {
                     state.translation.pressed = layout.hit(*position);
-                    edit_pointer(state, &layout, *position, false);
+                    let handled = edit_pointer(state, &layout, *position, false);
+                    if !handled
+                        && matches!(state.translation.editing, Some((_, FieldEditor::Multi(_))))
+                        && state.translation.pressed.is_none()
+                    {
+                        apply(state);
+                    }
                 }
             } else if let Some(hit) = state
                 .translation
@@ -510,6 +555,16 @@ pub(in crate::features::preferences) fn event(
             }
         }
         WindowEvent::Scroll { position, delta } if contains(layout.viewport, *position) => {
+            if let Some((field, FieldEditor::Multi(editor))) = &mut state.translation.editing
+                && let Some((_, bounds)) = layout
+                    .controls
+                    .iter()
+                    .find(|(hit, _)| *hit == Hit::Field(*field))
+                && contains(*bounds, *position)
+            {
+                editor.scroll(&mut state.fonts, delta.1 as f32 * 36.0);
+                return Some(WindowAction::Redraw);
+            }
             if contains(layout.preview.result, *position)
                 && let Some(bar) = layout.preview.scrollbar(&state.translation.preview)
             {
@@ -588,15 +643,18 @@ pub(in crate::features::preferences) fn event(
                 return Some(WindowAction::Redraw);
             }
             if state.translation.editing.is_some() {
+                let is_multi =
+                    matches!(state.translation.editing, Some((_, FieldEditor::Multi(_))));
                 match input.key {
                     Some(Key::Escape) => {
                         state.translation.editing = None;
+                        state.translation.multi_dragging = false;
                         state.translation.reveal = false;
                     }
-                    Some(Key::Enter) => {
+                    Some(Key::Enter) if !is_multi || input.mods.ctrl => {
                         apply(state);
                     }
-                    Some(Key::Tab) => {
+                    Some(Key::Tab) if !is_multi => {
                         let field = state.translation.editing.as_ref().unwrap().0;
                         if apply(state) {
                             let fields = state.translation.fields();
@@ -618,15 +676,26 @@ pub(in crate::features::preferences) fn event(
                             );
                         }
                     }
-                    _ => {
-                        state
-                            .translation
-                            .editing
-                            .as_mut()
-                            .unwrap()
-                            .1
-                            .key(&mut state.fonts, input);
-                    }
+                    _ => match &mut state.translation.editing.as_mut().unwrap().1 {
+                        FieldEditor::Single(single) => {
+                            single.key(&mut state.fonts, input);
+                        }
+                        FieldEditor::Multi(multi) => match multi.key(&mut state.fonts, input) {
+                            EditEvent::Copy(text) | EditEvent::Cut(text) => {
+                                if crate::utils::copy_to_clipboard(&text).is_ok()
+                                    && input.key == Some(Key::Char('x'))
+                                {
+                                    multi.delete_selection(&mut state.fonts);
+                                }
+                            }
+                            EditEvent::Paste => {
+                                if let Some(text) = crate::utils::paste_from_clipboard() {
+                                    multi.insert(&mut state.fonts, &text);
+                                }
+                            }
+                            _ => {}
+                        },
+                    },
                 }
             } else {
                 let next = match input.key {
@@ -650,7 +719,14 @@ pub(in crate::features::preferences) fn event(
             if field.secret() && !state.translation.reveal {
                 return Some(WindowAction::None);
             }
-            editor.input_method(&mut state.fonts, edit.clone());
+            match editor {
+                FieldEditor::Single(single) => {
+                    single.input_method(&mut state.fonts, edit.clone());
+                }
+                FieldEditor::Multi(multi) => {
+                    multi.input_method(&mut state.fonts, edit.clone());
+                }
+            }
         }
         _ => return None,
     }

@@ -3,6 +3,9 @@
 mod baidu;
 mod bilibili;
 pub(crate) mod llm;
+#[cfg(test)]
+pub(crate) mod model_response;
+#[cfg(not(test))]
 mod model_response;
 mod tc3;
 mod tencent;

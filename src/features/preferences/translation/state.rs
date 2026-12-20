@@ -5,16 +5,87 @@ use crate::{
     backend::window::WindowWake,
     config,
     translation::{models, request_options},
-    ui::{fonts::UiFonts, single_line::SingleLine},
+    ui::{
+        fonts::UiFonts,
+        single_line::SingleLine,
+        text_editor::{EditorStyle, TextEditor},
+    },
 };
 use serde_json::{Map, Value};
 use std::path::Path;
+
+pub(in crate::features::preferences) enum FieldEditor {
+    Single(SingleLine),
+    Multi(TextEditor),
+}
+
+impl FieldEditor {
+    /// 【翻译设置】【编辑文本】无参数，返回编辑器当前完整文本
+    pub(super) fn text(&self) -> String {
+        match self {
+            Self::Single(editor) => editor.text(),
+            Self::Multi(editor) => editor.text(),
+        }
+    }
+
+    /// 【翻译设置】【遮蔽显示】无参数，返回单行敏感字段遮蔽文字
+    pub(super) fn masked_text(&self) -> String {
+        match self {
+            Self::Single(editor) => editor.masked_text(),
+            Self::Multi(_) => String::new(),
+        }
+    }
+
+    /// 【翻译设置】【输入身份】无参数，返回活动编辑器的稳定输入法身份
+    pub(in crate::features::preferences) fn input_identity(&self) -> u64 {
+        match self {
+            Self::Single(editor) => editor.input_identity(),
+            Self::Multi(editor) => editor.input_identity(),
+        }
+    }
+
+    /// 【翻译设置】【候选清理】无参数，取消未确认输入法候选，返回是否有界面更新
+    pub(in crate::features::preferences) fn cancel_preedit(&mut self) -> bool {
+        match self {
+            Self::Single(editor) => editor.cancel_preedit(),
+            Self::Multi(editor) => editor.cancel_preedit(),
+        }
+    }
+
+    /// 【翻译设置】【输入快照】按 area 和 focus 生成单行或多行输入法快照
+    pub(in crate::features::preferences) fn input_snapshot(
+        &mut self,
+        fonts: &mut UiFonts,
+        area: tiny_skia::Rect,
+        focus: crate::types::text_input::Focus,
+        target_id: u64,
+        previous: Option<&crate::types::text_input::Snapshot>,
+        cause: crate::types::text_input::ChangeCause,
+    ) -> Option<crate::types::text_input::Snapshot> {
+        match self {
+            Self::Single(editor) => {
+                editor.input_snapshot(fonts, area, focus, target_id, previous, cause)
+            }
+            Self::Multi(editor) => editor.input_snapshot(
+                fonts,
+                crate::ui::text_editor::InputArea {
+                    rect: area,
+                    offset: 0.0,
+                },
+                focus,
+                target_id,
+                previous,
+                cause,
+            ),
+        }
+    }
+}
 
 pub(in crate::features::preferences) struct State {
     pub(super) root: Value,
     pub(super) selected: usize,
     pub(super) scroll: usize,
-    pub(in crate::features::preferences) editing: Option<(Field, SingleLine)>,
+    pub(in crate::features::preferences) editing: Option<(Field, FieldEditor)>,
     pub(in crate::features::preferences) reveal: bool,
     pub(super) focus: Option<super::layout::Hit>,
     pub(super) models: Vec<String>,
@@ -22,6 +93,7 @@ pub(in crate::features::preferences) struct State {
     pub(in crate::features::preferences) preview: super::preview::Preview,
     pub(super) pressed: Option<super::layout::Hit>,
     pub(super) drag: Option<crate::ui::scrollbar::Drag>,
+    pub(super) multi_dragging: bool,
     pub(in crate::features::preferences) wake: Option<WindowWake>,
 }
 
@@ -78,6 +150,7 @@ impl State {
             preview: Default::default(),
             pressed: None,
             drag: None,
+            multi_dragging: false,
             wake: None,
         }
     }
@@ -110,6 +183,8 @@ impl State {
                 (Field::Address, Service::Tencent(value)) => Some(value.endpoint.into()),
                 (Field::Address, Service::Form(value)) => Some(value.endpoint.into()),
                 (Field::Model, Service::Llm(value)) => Some(value.model.into()),
+                (Field::SystemPrompt, Service::Llm(value)) => Some(value.system_prompt.into()),
+                (Field::UserPrompt, Service::Llm(value)) => Some(value.user_prompt.into()),
                 (Field::Filter, Service::Llm(value)) => Some(value.filter_thinking.into()),
                 (Field::Disable, Service::Llm(value)) => Some(value.disable_thinking.into()),
                 (Field::Timeout, Service::Llm(value)) => {
@@ -146,15 +221,22 @@ impl State {
             }
         }
         if !value.is_null() {
+            if field == Field::Extra && value.is_object() {
+                return serde_json::to_string_pretty(value)
+                    .map(Value::from)
+                    .unwrap_or_else(|_| value.clone());
+            }
             return value.clone();
         }
         match field {
             Field::Target => "Simplified Chinese".into(),
             Field::Address => "".into(),
             Field::Model => "".into(),
+            Field::SystemPrompt => "".into(),
+            Field::UserPrompt => "".into(),
             Field::Filter => true.into(),
             Field::Disable => (service.vendor == "bilibili").into(),
-            Field::Extra => "{}".into(),
+            Field::Extra => "".into(),
             Field::Timeout => 60000.into(),
             Field::Region => "ap-guangzhou".into(),
             Field::Project => 0.into(),
@@ -162,20 +244,30 @@ impl State {
         }
     }
 
-    /// 【翻译设置】【编辑开始】按 field 与 fonts 创建字段编辑器，返回空值，默认选中全文并遮蔽敏感字段
+    /// 【翻译设置】【编辑开始】按 field 与 fonts 创建单行或多行字段编辑器，返回空值，默认遮蔽敏感字段
     pub(super) fn edit(&mut self, field: Field, fonts: &mut UiFonts) {
         let value = self.value(field);
         let text = value
             .as_str()
             .map(str::to_owned)
             .unwrap_or_else(|| value.to_string());
-        let mut editor = SingleLine::new(
-            &text,
-            fonts,
-            if field == Field::Extra { 65536 } else { 8192 },
-        );
-        editor.select_all(fonts);
+        let editor = if field.multiline() {
+            FieldEditor::Multi(TextEditor::new_with_style(
+                &text,
+                fonts,
+                EditorStyle {
+                    size: 12.0,
+                    line_height: 18.0,
+                    colors: None,
+                },
+            ))
+        } else {
+            let mut single = SingleLine::new(&text, fonts, 8192);
+            single.select_all(fonts);
+            FieldEditor::Single(single)
+        };
         self.editing = Some((field, editor));
+        self.multi_dragging = false;
         self.reveal = false;
     }
 
@@ -192,13 +284,25 @@ impl State {
         Ok(())
     }
 
-    /// 【翻译设置】【字段保存】按 path、field 和 text 校验并保存单字段，返回结果，非法 JSON 保留编辑状态
+    /// 【翻译设置】【字段保存】按 path、field 和 text 校验并保存单字段，返回结果，非法值保留编辑状态
     pub(super) fn save(&mut self, path: &Path, field: Field, text: &str) -> Result<(), String> {
         let value = match field {
             Field::Extra => {
-                request_options::parse_extra(Some(&Value::from(text)))
-                    .map_err(|error| error.to_string())?;
-                Value::from(text)
+                if text.trim().is_empty() {
+                    Value::Null
+                } else {
+                    request_options::parse_extra(Some(&Value::from(text)))
+                        .map_err(|error| error.to_string())?;
+                    Value::from(text)
+                }
+            }
+            Field::SystemPrompt | Field::UserPrompt => {
+                let trimmed = text.trim();
+                if trimmed.is_empty() {
+                    Value::Null
+                } else {
+                    Value::from(text)
+                }
             }
             Field::Timeout | Field::Project => {
                 let number: u64 = text
@@ -248,11 +352,42 @@ impl State {
         self.persist(path, patch)?;
         self.preview.reset();
         self.editing = None;
+        self.multi_dragging = false;
         self.reveal = false;
         if matches!(field, Field::Address | Field::Key) {
             self.task = None;
             self.models.clear();
         }
+        Ok(())
+    }
+
+    /// 【翻译设置】【恢复默认】清除当前服务的提示词、温度、扩展请求体和超时等覆盖，保留地址、密钥与模型
+    pub(super) fn reset_defaults(&mut self, path: &Path) -> Result<(), String> {
+        let vendor_name = self.service().vendor;
+        if vendor_name.is_empty() {
+            return Ok(());
+        }
+        let mut vendor = Map::new();
+        for key in [
+            "temperature",
+            "maxTokens",
+            "thinkingLevel",
+            "filterThinking",
+            "disableThinking",
+            "systemPrompt",
+            "userPrompt",
+            "extraBody",
+            "timeoutMs",
+        ] {
+            vendor.insert(key.into(), Value::Null);
+        }
+        let mut patch = Map::new();
+        patch.insert(vendor_name.into(), vendor.into());
+        self.persist(path, patch)?;
+        self.preview.reset();
+        self.editing = None;
+        self.multi_dragging = false;
+        self.reveal = false;
         Ok(())
     }
 
@@ -304,5 +439,6 @@ impl State {
         self.reveal = false;
         self.pressed = None;
         self.drag = None;
+        self.multi_dragging = false;
     }
 }
