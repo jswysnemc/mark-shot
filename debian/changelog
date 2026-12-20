@@ -1,3 +1,12 @@
+mark-shot (0.2.10-1) unstable; urgency=medium
+
+  * Add native macOS 15+ support with ScreenCaptureKit capture and recording, AppKit windows, menu bar and global shortcuts, mixed system and microphone audio, login item management, and DMG packaging (#247).
+  * Upgrade Windows support with Windows Graphics Capture and GDI fallback, per-monitor DPI, WinRT toast notifications, opt-in reserved screenshot shortcut takeover, duplicate-capture forwarding, safe cmd.exe argument quoting, and self-installable updates with progress (#249-#256).
+  * Add native Wayland touch input for overlays, native windows and pinned images, optimize drag rendering with localized damage, improve PipeWire DMA-BUF capture fallback, redesign the scrolling preview panel, refine toolbar hierarchy and arrow style tiles, and localize and redesign the history window.
+  * Refine the dark palette, apply configured theme colors to toolbar and dialog palettes, add the Matugen theme template and merge helper, add an optional global pin-clipboard shortcut, and add lossless JPEG XL screenshots plus AV1 recording export with configurable FFmpeg options (#227, #257, #258, #260-#263).
+
+ -- Mark Shot maintainers <snemc@qq.com>  Mon, 21 Dec 2026 08:30:00 +0900
+
 mark-shot (0.2.9-1) unstable; urgency=medium
 
   * Add optional compact single-bar toolbar layout with grouped tool menus, dedicated pick and scroll buttons, and a unified filter switcher.

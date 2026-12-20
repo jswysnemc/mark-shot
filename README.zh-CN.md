@@ -98,7 +98,7 @@ yay -S mark-shot
 例如在 Ubuntu 24.04（amd64）下执行：
 
 ```sh
-sudo apt install ./mark-shot_0.2.9-1_amd64.ubuntu24.04.deb
+sudo apt install ./mark-shot_0.2.10-1_amd64.ubuntu24.04.deb
 ```
 
 请按实际使用的系统版本与架构替换文件名。
@@ -109,7 +109,7 @@ sudo apt install ./mark-shot_0.2.9-1_amd64.ubuntu24.04.deb
 [Releases](https://github.com/jswysnemc/mark-shot/releases) 页面下载对应架构的 `.rpm` 文件后执行：
 
 ```sh
-sudo dnf install ./mark-shot-0.2.9-1.fc43.x86_64.rpm
+sudo dnf install ./mark-shot-0.2.10-1.fc43.x86_64.rpm
 ```
 
 #### Linux 一键安装脚本
@@ -215,11 +215,11 @@ mark-shot --settings         # 打开设置
 
 感谢所有为 Mark Shot 提交 Pull Request 的[贡献者](https://github.com/jswysnemc/mark-shot/graphs/contributors)：
 
-- **0.2.9：** [@brucexiaok](https://github.com/brucexiaok)（#246）
-- **0.2.9 之后的主分支：** [@AJcubes](https://github.com/AJcubes)（#249–#256）、
+- **0.2.10：** [@AJcubes](https://github.com/AJcubes)（#249–#256）、
   [@KIDult2226](https://github.com/KIDult2226)（#260–#263）、
   [@eacheat53](https://github.com/eacheat53)（#258）、
   [@mengdehong](https://github.com/mengdehong)（#247）
+- **0.2.9：** [@brucexiaok](https://github.com/brucexiaok)（#246）
 - **历史版本：** [@Crescentm](https://github.com/Crescentm)、
   [@Asanilo](https://github.com/Asanilo)、
   [@hup2c](https://github.com/hup2c)、

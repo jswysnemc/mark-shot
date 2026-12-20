@@ -102,7 +102,7 @@ Download the `.deb` package matching your distribution and architecture from
 are built for amd64 and arm64. For example, on Ubuntu 24.04 (amd64):
 
 ```sh
-sudo apt install ./mark-shot_0.2.9-1_amd64.ubuntu24.04.deb
+sudo apt install ./mark-shot_0.2.10-1_amd64.ubuntu24.04.deb
 ```
 
 Replace the filename with the package matching your distribution version and architecture.
@@ -113,7 +113,7 @@ RPM packages are built for Fedora 43 on x86_64 and aarch64. Download the matchin
 [Releases](https://github.com/jswysnemc/mark-shot/releases), then install:
 
 ```sh
-sudo dnf install ./mark-shot-0.2.9-1.fc43.x86_64.rpm
+sudo dnf install ./mark-shot-0.2.10-1.fc43.x86_64.rpm
 ```
 
 #### One-line Linux installer
@@ -226,11 +226,11 @@ the display protocol and the output of `mark-shot --version` in bug reports.
 Thanks to all [contributors](https://github.com/jswysnemc/mark-shot/graphs/contributors) who have
 submitted pull requests to Mark Shot:
 
-- **0.2.9:** [@brucexiaok](https://github.com/brucexiaok) (#246)
-- **main after 0.2.9:** [@AJcubes](https://github.com/AJcubes) (#249–#256),
+- **0.2.10:** [@AJcubes](https://github.com/AJcubes) (#249–#256),
   [@KIDult2226](https://github.com/KIDult2226) (#260–#263),
   [@eacheat53](https://github.com/eacheat53) (#258),
   [@mengdehong](https://github.com/mengdehong) (#247)
+- **0.2.9:** [@brucexiaok](https://github.com/brucexiaok) (#246)
 - **Previous releases:** [@Crescentm](https://github.com/Crescentm),
   [@Asanilo](https://github.com/Asanilo),
   [@hup2c](https://github.com/hup2c),
