@@ -2,7 +2,7 @@
 
 **English** | [简体中文](zh-CN/README.md)
 
-These pages describe the native Rust version of Mark Shot (0.2.0).
+These pages describe the native Rust version of Mark Shot (0.2.x).
 
 ## For users
 

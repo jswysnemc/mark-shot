@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/hicolor/scalable/apps/mark-shot.svg" alt="Mark Shot logo" width="112" />
   <h1>Mark Shot</h1>
-  <p>Native screenshot, annotation and screen recording for Linux, Windows and macOS.</p>
+  <p>Native screenshot, annotation, screen recording and pinning for Linux, Windows and macOS.</p>
   <p><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
   <p>
     <a href="https://mark-shot.github.io/">
@@ -24,45 +24,48 @@ Mark Shot freezes the screen, lets you select a region, annotate it, and then co
 recognize, translate or upload the result. It is written in Rust and draws its own interface in
 software, so it does not depend on Qt, GTK or a web view.
 
-> **Status.** `main` contains the native Rust rewrite.
-> The earlier 0.1.x Qt implementation is preserved on the
-> [`qt-old`](https://github.com/jswysnemc/mark-shot/tree/qt-old) branch.
-> Linux on Wayland and X11 is the primary target. The Windows build runs, but
-> has not been fully verified on real Windows machines yet.
+> **Status.** `main` contains the native Rust implementation. The earlier 0.1.x Qt implementation
+> is preserved on the [`qt-old`](https://github.com/jswysnemc/mark-shot/tree/qt-old) branch.
+> Linux on Wayland and X11 is the primary target. Windows uses Windows Graphics Capture with a GDI
+> fallback, per-monitor DPI and native WinRT notifications; it is verified on Windows 11 at 100% and
+> 150% display scaling, while mixed-DPI multi-monitor layouts and third-party input methods remain
+> experimental. macOS 15 or later is supported through ScreenCaptureKit and AppKit, with packages
+> built from source.
 
 ## Features
 
 | Area | What you get |
 | --- | --- |
-| Capture | Region, multi-region, window, monitor and full-desktop capture, delayed capture, scrolling screenshots, headless capture with a JSON report |
-| Annotation | Pen, highlighter, line, arrow, rectangle, ellipse, shape markers, numbering, text, mosaic and blur, magnifier, ruler, laser pointer |
-| Editing | Move, resize and rotate annotations, multi-selection, undo and redo, canvas zoom and pan, export frame with padding and shadow |
-| Pinning | Pin a capture, an image file or the clipboard as an always-on-top window, preserving clipboard HTML/RTF formatting: readable local images are rendered, network/unreadable images become labelled placeholders, image paragraphs become aligned rows, and `align`/centre layouts are kept (embedded RTF images and Office vector objects are not included), with OCR text selection and translation |
-| OCR | Built-in MNN local PP-OCRv5 and DeepSeek OCR API, editable result window, formula view with LaTeX copy, multi-row table selection and export to TSV, CSV, Markdown, HTML and LaTeX |
+| Capture | Region, multi-region, active-window, monitor/display and full-desktop capture; delayed capture; scrolling screenshots with a detail and overview preview; scripted headless capture with a JSON report |
+| Annotation | Pen, highlighter, straight and curved lines, configurable arrows, rectangles with a draggable corner-radius handle, ellipses, 24 shape markers, numbering, text, redact filters, magnifier, ruler, laser pointer and eyedropper |
+| Editing | Move, resize and rotate annotations, multi-selection, undo and redo, canvas zoom and pan, export frame with padding and shadow, classic two-bar or compact single-bar toolbar, Wayland touch input |
+| Pinning | Pin captures, image files or clipboard content (image, formatted HTML/RTF or text) above other windows; keep the device pixel ratio, edit in place, re-select over the original full-screen snapshot, open in an external viewer, bind an optional global pin-clipboard shortcut, drag by touch on Wayland |
+| OCR | Built-in MNN local PP-OCRv5 and DeepSeek OCR API; editable result window; formula view with LaTeX copy; multi-cell table selection exported to TSV, CSV, Markdown, HTML and LaTeX |
 | Translation | Bilibili Index-Translate, OpenAI, Anthropic, Gemini, Tencent, Baidu, Youdao, or a custom command |
-| Recording | MP4, MKV and GIF with pause and resume, system audio or microphone, [both together on macOS](docs/recording.md#settings), hardware encoding where available |
-| Extras | QR code and barcode scanning, capture history, image upload, tray icon, global shortcut, built-in update check and updater, light and dark themes |
+| Recording | MP4, MKV and GIF; H.264 by default with optional AV1 export; pause and resume; system audio, microphone, or both together on macOS; hardware encoding where available; click-through border around the recorded region |
+| History | Capture history window with thumbnails and preview; copy, pin, save as, edit, re-select over the stored full-screen original, delete and clear |
+| Extras | QR code and barcode scanning, image upload, tray icon and background service, global shortcuts (including optional Windows reserved-key takeover), launch at login, built-in update check and updater, light/dark/system themes with custom colors and an optional Matugen template, PNG or lossless JPEG XL for saved screenshots |
 
 ## Platform support
 
 | Platform | Capture | Notes |
 | --- | --- | --- |
-| Wayland: niri, Sway and other wlroots compositors | ext-image-copy-capture, wlr-screencopy | Window snapping on niri and Sway |
-| Wayland: KDE Plasma | KWin ScreenShot2, portal fallback | |
-| Wayland: GNOME | Desktop portal with PipeWire | The portal asks for permission on first use |
-| X11 | XGetImage with RandR | Window snapping through EWMH |
-| macOS 15 or later | ScreenCaptureKit | [Build the DMG and allow screen recording](docs/installation.md#macos) |
-| Windows | Windows Graphics Capture, GDI fallback | Experimental |
+| Wayland: niri, Sway and other wlroots compositors | ext-image-copy-capture, wlr-screencopy, portal fallback | Window snapping on niri and Sway; layer-shell overlays and touch input |
+| Wayland: KDE Plasma | KWin ScreenShot2, portal fallback | Window detection through a KWin snapshot script; layer-shell or xdg-shell |
+| Wayland: GNOME | ScreenCast portal with PipeWire | Optional pin extension; no native active-window capture or window snapping |
+| X11 | XGetImage with RandR | Window snapping through EWMH; XIM text input; CLIPBOARD and PRIMARY |
+| Windows | Windows Graphics Capture, GDI fallback | Per-monitor DPI, WinRT notifications, reserved-key shortcuts; mixed-DPI and third-party input methods experimental |
+| macOS 15 or later | ScreenCaptureKit | AppKit windows, menu bar, global shortcuts, mixed system and microphone audio; build the DMG and allow screen recording |
 
 Details and known limits are in [Platform support](docs/platform-support.md).
 
 On GNOME Wayland, install the optional extension from this checkout with
 `bash scripts/install-gnome-pin-extension.sh`, log out and back in, then run
-`gnome-extensions enable mark-shot-pin@jswysnemc`. It raises `mark-shot-pin` windows
-once when they appear and lets single-monitor capture (`--monitor`) pick the monitor under
-the pointer on multi-monitor setups. You can turn off Always on Top in GNOME's window menu
-afterward; exclusive fullscreen windows may still cover pins. Other Wayland compositors need
-`wlr-layer-shell` for client-controlled pinning.
+`gnome-extensions enable mark-shot-pin@jswysnemc`. It raises `mark-shot-pin` windows when they
+appear and lets single-monitor capture (`--monitor` or `freeze_scope = "cursor-screen"`) pick the
+monitor under the pointer on multi-monitor setups. You can turn off Always on Top in GNOME's
+window menu afterward; exclusive fullscreen windows may still cover pins. Other Wayland
+compositors need `wlr-layer-shell` for client-controlled pinning.
 
 ## Install
 
@@ -70,7 +73,8 @@ afterward; exclusive fullscreen windows may still cover pins. Other Wayland comp
 
 #### Arch Linux (AUR)
 
-Mark Shot is available in the Arch User Repository (AUR) as `mark-shot-bin` (prebuilt binary, recommended) and `mark-shot` (built from source) as mutually exclusive options:
+Mark Shot is available in the Arch User Repository (AUR) as `mark-shot-bin` (prebuilt binary,
+recommended) and `mark-shot` (built from source) as mutually exclusive options:
 
 ```sh
 # Option A (recommended): install prebuilt binary
@@ -86,11 +90,16 @@ To build locally from source instead:
 yay -S mark-shot
 ```
 
-Note: Stable releases sync `mark-shot` and `mark-shot-bin` to the AUR automatically after GitHub Releases publication. You can verify the available version with `yay -Si mark-shot-bin`, or download `mark-shot-bin-*.pkg.tar.zst` directly from GitHub Releases and install with `sudo pacman -U`.
+Stable releases sync `mark-shot` and `mark-shot-bin` to the AUR automatically after GitHub
+Releases publication. Verify the available version with `yay -Si mark-shot-bin`, or download
+`mark-shot-bin-*.pkg.tar.zst` directly from GitHub Releases and install it with
+`sudo pacman -U`.
 
 #### Debian / Ubuntu
 
-Download the `.deb` package matching your distribution version and architecture from [Releases](https://github.com/jswysnemc/mark-shot/releases). For example, on Ubuntu 24.04 (x86_64):
+Download the `.deb` package matching your distribution and architecture from
+[Releases](https://github.com/jswysnemc/mark-shot/releases). Debian 12/13 and Ubuntu 24.04/26.04
+are built for amd64 and arm64. For example, on Ubuntu 24.04 (amd64):
 
 ```sh
 sudo apt install ./mark-shot_0.2.9-1_amd64.ubuntu24.04.deb
@@ -100,17 +109,17 @@ Replace the filename with the package matching your distribution version and arc
 
 #### Fedora 43
 
-RPM packages are currently built for Fedora 43. Download the package for your architecture from [Releases](https://github.com/jswysnemc/mark-shot/releases), then install:
+RPM packages are built for Fedora 43 on x86_64 and aarch64. Download the matching package from
+[Releases](https://github.com/jswysnemc/mark-shot/releases), then install:
 
 ```sh
 sudo dnf install ./mark-shot-0.2.9-1.fc43.x86_64.rpm
 ```
 
-Replace the filename with the package matching your architecture.
-
 #### One-line Linux installer
 
-For automatic distribution/architecture detection, SHA-256 verification, installation, updates, and uninstallation on Linux:
+For automatic distribution and architecture detection, SHA-256 verification, installation,
+updates, and uninstallation on Linux:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jswysnemc/mark-shot/main/scripts/install.sh | bash
@@ -124,6 +133,8 @@ Run directly via Flakes or integrate into your configuration:
 nix run github:jswysnemc/mark-shot
 ```
 
+See [Nix](docs/nix.md) for package contents, checks, and NixOS usage.
+
 ### 2. Universal packages and portable archives
 
 - **AppImage**: Download `mark-shot-native-*-linux-x86_64.AppImage`, make it executable, and run:
@@ -131,15 +142,22 @@ nix run github:jswysnemc/mark-shot
   chmod +x mark-shot-native-*-linux-x86_64.AppImage
   ./mark-shot-native-*-linux-x86_64.AppImage
   ```
-- **Flatpak**: Download the `.flatpak` bundle and install with `flatpak install mark-shot-native-*-linux-x86_64.flatpak`.
-- **Portable archive**: Download the Linux `.tar.gz` or Windows `.zip` archive from [Releases](https://github.com/jswysnemc/mark-shot/releases), extract, and run.
-- **Windows installer**: Download `mark-shot-native-*-windows-x86_64-msvc-setup.exe` and follow the setup wizard.
+- **Flatpak**: Download the `.flatpak` bundle and install it with
+  `flatpak install mark-shot-native-*-linux-x86_64.flatpak`.
+- **Portable archive**: Download the Linux `.tar.gz` (x86_64 or aarch64) or Windows `.zip`
+  archive from [Releases](https://github.com/jswysnemc/mark-shot/releases), extract it, and run
+  the executable.
+- **Windows installer**: Download `mark-shot-native-*-windows-x86_64-msvc-setup.exe` and follow
+  the setup wizard. The portable ZIP is available as well.
+- **macOS**: Build the app and DMG from source as described in
+  [Installation](docs/installation.md#macos).
 
-The release page contains a collapsed file list with SHA-256 values. See [Installation](docs/installation.md) for download verification and detailed format specifications.
+The release page contains a collapsed file list with SHA-256 values. See
+[Installation](docs/installation.md) for download verification and detailed format specifications.
 
 ### 3. Build from source
 
-To build from source, Rust 1.95 or newer is required; `rustup` picks the pinned toolchain from
+Building from source requires Rust 1.95 or newer; `rustup` picks the pinned toolchain from
 `rust-toolchain.toml` automatically.
 
 ```sh
@@ -159,20 +177,23 @@ see [Installation](docs/installation.md) for that step and per-distribution depe
 mark-shot                    # select a region, then annotate it
 mark-shot -r -t c            # drag a region and copy it immediately
 mark-shot -m -f -t s         # save the monitor under the pointer
+mark-shot -w -t c            # capture and copy the active window
 mark-shot --scroll           # scrolling screenshot
 mark-shot --ocr              # recognize text in a region
 mark-shot --record           # open the recording controller
-mark-shot --pin-clipboard    # pin the clipboard image, rich text or text; Mark Shot copies keep their device pixel ratio, local images render, network images become placeholders
+mark-shot --history          # browse capture history
+mark-shot --pin-clipboard    # pin the clipboard image, rich text or text
 mark-shot picture.png        # annotate an existing image
 mark-shot --settings         # open preferences
 ```
 
 Bind `mark-shot` to a key in your compositor, or enable the built-in global shortcut and tray icon
-in the settings window. In the editor, `Enter` finishes, `Ctrl+C` copies, `Ctrl+S` saves, `Ctrl+P`
-pins and `Esc` cancels.
+in the settings window. In the editor, `Enter` finishes, `Ctrl+C` copies, `Ctrl+S` saves,
+`Ctrl+H` opens history, `Ctrl+P` pins and `Esc` cancels. The toolbar can use the classic two-bar
+layout or the compact single-bar layout with grouped tool menus.
 
-On macOS, open **Mark Shot** from Applications to start a capture. In the editor, use `⌘C` to copy,
-`⌘S` to save, `⌘P` to pin and `⌘,` to open [settings](docs/configuration.md).
+On macOS, open **Mark Shot** from Applications to start a capture. In the editor, use `⌘C` to
+copy, `⌘S` to save, `⌘P` to pin and `⌘,` to open [settings](docs/configuration.md).
 
 ## Documentation
 
@@ -206,6 +227,10 @@ Thanks to all [contributors](https://github.com/jswysnemc/mark-shot/graphs/contr
 submitted pull requests to Mark Shot:
 
 - **0.2.9:** [@brucexiaok](https://github.com/brucexiaok) (#246)
+- **main after 0.2.9:** [@AJcubes](https://github.com/AJcubes) (#249–#256),
+  [@KIDult2226](https://github.com/KIDult2226) (#260–#263),
+  [@eacheat53](https://github.com/eacheat53) (#258),
+  [@mengdehong](https://github.com/mengdehong) (#247)
 - **Previous releases:** [@Crescentm](https://github.com/Crescentm),
   [@Asanilo](https://github.com/Asanilo),
   [@hup2c](https://github.com/hup2c),

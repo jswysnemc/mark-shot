@@ -2,7 +2,7 @@
 
 [English](../README.md) | **简体中文**
 
-本目录的文档说明 Mark Shot 的原生 Rust 版本（0.2.0）。
+本目录的文档说明 Mark Shot 的原生 Rust 版本（0.2.x）。
 
 ## 使用文档
 
