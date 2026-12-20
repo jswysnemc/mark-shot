@@ -66,7 +66,14 @@ impl HistoryWindow {
                             Ok(Some(path)) => path,
                             Ok(None) => return WindowAction::Redraw,
                             Err(error) => {
-                                self.status = Some(error.to_string());
+                                self.status = Some(format!(
+                                    "{}: {error}",
+                                    super::text::failed_message(
+                                        "Save",
+                                        crate::ui::language::Language::current()
+                                    )
+                                ));
+                                self.status_is_error = true;
                                 return WindowAction::Redraw;
                             }
                         }

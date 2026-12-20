@@ -1,55 +1,28 @@
-//! 【截图历史】【窗口框架】统一明暗配色、紧凑矢量操作栏、记录复选框和按需状态文字
+//! 【截图历史】【窗口框架】绘制标题计数徽标、统一操作按钮、页脚开关/清空/状态与分隔条
 
 use super::{
-    layout::{Control, rect},
+    layout::Control,
+    layout::rect,
+    text,
+    theme::HistoryStyle,
+    widgets::{self, ButtonKind, ButtonState},
     window::{Focus, HistoryWindow},
 };
 use crate::{
     renderer::{Icons, Painter, text::TextStyle},
-    theme::Rgba,
-    ui::{
-        controls::{self, ButtonStyle},
-        icons,
-    },
+    ui::{controls, icons},
 };
-use cosmic_text::{Attrs, Buffer, FontSystem, Metrics, Shaping, Weight};
-use tiny_skia::Pixmap;
+use cosmic_text::Weight;
+use tiny_skia::Rect;
 
-/// 【截图历史】【主题角色】返回当前主题的窗口底色，无参数
-pub(super) fn background() -> Rgba {
-    crate::theme::window::Palette::current().window
-}
-/// 【截图历史】【主题角色】返回当前主题的主要文字颜色，无参数
-pub(super) fn foreground() -> Rgba {
-    crate::theme::window::Palette::current().text
-}
-/// 【截图历史】【主题角色】返回当前主题的次要文字颜色，无参数
-pub(super) fn muted() -> Rgba {
-    crate::theme::window::Palette::current().muted
-}
-/// 【截图历史】【主题角色】返回当前主题的边框颜色，无参数
-pub(super) fn border() -> Rgba {
-    crate::theme::window::Palette::current().border
-}
-/// 【截图历史】【主题角色】返回当前主题的按钮底色，无参数
-pub(super) fn hover() -> Rgba {
-    crate::theme::window::Palette::current().alternate
-}
-/// 【截图历史】【主题角色】返回当前主题的选中底色，无参数
-pub(super) fn selected() -> Rgba {
-    crate::theme::window::Palette::current().pressed
-}
-/// 【截图历史】【主题角色】返回当前主题的强调颜色，无参数
-pub(super) fn accent() -> Rgba {
-    crate::theme::window::Palette::current().accent
-}
 const CLEAR: &str = include_str!("../../../assets/icons/mark-shot/clear.svg");
 
-/// 【截图历史】【图标缓存】只解析历史窗口使用的原版图标，返回矢量缓存，不加载全部标注工具
+/// 【截图历史】【图标缓存】只解析历史窗口使用的矢量图标，返回缓存且不加载全部标注工具
 pub(super) fn icons() -> Icons {
     [
         icons::COPY,
         icons::PEN,
+        icons::RETRY,
         icons::PIN,
         icons::SAVE,
         icons::CLOSE,
@@ -67,26 +40,13 @@ pub(super) fn icons() -> Icons {
     .collect()
 }
 
-/// 【截图历史】【状态排版】按 fonts、text 和 width 返回可换行状态缓冲，空文字不占据布局，不读取磁盘
-pub(super) fn status_buffer(
-    fonts: &mut FontSystem,
-    text: Option<&str>,
-    width: f32,
-) -> Option<Buffer> {
-    let text = text.filter(|text| !text.is_empty())?;
-    let mut buffer = Buffer::new(fonts, Metrics::new(40.0 / 3.0, 19.0));
-    buffer.set_size(Some(width.max(1.0)), None);
-    buffer.set_text(text, &Attrs::new(), Shaping::Advanced, None);
-    buffer.shape_until_scroll(fonts, false);
-    Some(buffer)
-}
-
-/// 【截图历史】【按钮图标】返回 control 的原版矢量资源，复选框及确认按钮不使用图像操作图标
+/// 【截图历史】【按钮图标】按 control 返回矢量资源，复选框不使用图像操作图标
 fn icon(control: Control) -> Option<&'static str> {
     match control {
         Control::Close => Some(icons::CLOSE),
         Control::Copy => Some(icons::COPY),
         Control::Edit => Some(icons::PEN),
+        Control::Reselect => Some(icons::RETRY),
         Control::Pin => Some(icons::PIN),
         Control::Save => Some(icons::SAVE),
         Control::Delete | Control::Clear => Some(CLEAR),
@@ -94,120 +54,147 @@ fn icon(control: Control) -> Option<&'static str> {
     }
 }
 
-/// 【截图历史】【按钮样式】用 state 和 control 生成紧凑按钮前景、背景及边框，不改变业务状态
-fn button_style(state: &HistoryWindow, control: Control) -> ButtonStyle {
-    let enabled = state.enabled(control);
-    let hovered =
-        state.hovered == Some(control) || (state.focused && state.focus == Focus::Control(control));
-    let quiet = matches!(control, Control::Close | Control::Clear);
-    let primary = control == Control::Copy;
-    let fill = if !enabled {
-        hover()
-    } else if primary {
-        accent()
-    } else if quiet && !hovered {
-        Rgba(0, 0, 0, 0)
-    } else {
-        hover()
-    };
-    let ink = if !enabled {
-        muted()
-    } else if primary {
-        background()
-    } else {
-        foreground()
-    };
-    let border = if !enabled || (quiet && hovered) {
-        border()
-    } else if primary && hovered {
-        foreground()
-    } else if primary || hovered {
-        accent()
-    } else if quiet {
-        Rgba(0, 0, 0, 0)
-    } else {
-        border()
-    };
-    ButtonStyle {
-        fill,
-        foreground: ink,
-        border,
-        font_size: 12.0,
-        weight: Weight(if primary { 600 } else { 500 }),
-    }
-}
-
-/// 【截图历史】【框架绘制】把 state 的摘要、操作栏与记录开关绘制到 canvas，scale 为物理比例，无磁盘读取
-pub(super) fn draw(state: &mut HistoryWindow, canvas: &mut Pixmap, scale: f32) {
-    let styles: Vec<_> = state
+/// 【截图历史】【操作栏绘制】按 state 绘制标题计数、按钮状态、分隔条与页脚状态，不读取磁盘
+pub(super) fn draw(state: &mut HistoryWindow, canvas: &mut tiny_skia::Pixmap, scale: f32) {
+    let style = HistoryStyle::current();
+    let language = crate::ui::language::Language::current();
+    let enabled: Vec<_> = state
         .layout
         .buttons
         .iter()
-        .map(|(control, _)| button_style(state, *control))
+        .map(|(control, _)| state.enabled(*control))
         .collect();
+    let title = text::window_title(language);
+    let mut ensure = String::from(title);
+    for control in [
+        Control::Copy,
+        Control::Edit,
+        Control::Reselect,
+        Control::Pin,
+        Control::Save,
+        Control::Delete,
+        Control::Enabled,
+        Control::Clear,
+    ] {
+        ensure.push_str(text::control_label(control, language));
+    }
+    if let Some(status) = state.status.as_deref() {
+        ensure.push_str(status);
+    }
     let mut painter = Painter::new(canvas)
         .with_scale(scale)
         .with_icons(&state.icons)
         .with_text(&mut state.fonts, &mut state.cache);
-    painter.text(
-        state.layout.summary,
-        &format!("Screenshot History · {}", state.model.entries.len()),
-        TextStyle::new(13.0, foreground()).weight(Weight(600)),
-    );
-    for ((control, bounds), style) in state.layout.buttons.iter().copied().zip(styles) {
+
+    // 1. 标题旁绘制数量徽标，并按需准备当前语言字形
+    painter.ensure_ui_text(&ensure);
+    let title_style = TextStyle::new(15.0, style.text).weight(Weight::SEMIBOLD);
+    let title_width = painter
+        .measure_styled(title, title_style)
+        .min(state.layout.summary.width());
+    painter.text(state.layout.summary, title, title_style);
+    let count = state.model.entries.len().to_string();
+    let badge_style = TextStyle::new(11.0, style.accent).weight(Weight::SEMIBOLD);
+    let badge_text_width = painter.measure_styled(&count, badge_style);
+    let badge_width = (badge_text_width + 14.0).max(26.0);
+    let badge_x = state.layout.summary.x() + title_width + 8.0;
+    if badge_x + badge_width <= state.layout.summary.right() + 1.0
+        && let Some(badge) = Rect::from_xywh(
+            badge_x,
+            state.layout.summary.y() + (state.layout.summary.height() - 18.0) * 0.5,
+            badge_width,
+            18.0,
+        )
+    {
+        widgets::surface(
+            &mut painter,
+            badge,
+            9.0,
+            style.badge_fill,
+            style.badge_border,
+        );
+        painter.text(badge, &count, badge_style.center());
+    }
+
+    // 2. 操作按钮采用主色复制、轻量幽灵按钮与右侧危险操作的层级
+    for (index, (control, bounds)) in state.layout.buttons.iter().copied().enumerate() {
+        let enabled = enabled.get(index).copied().unwrap_or(false);
+        let hovered = state.hovered == Some(control);
+        let focused =
+            state.keyboard_focus && state.focused && state.focus == Focus::Control(control);
         if control == Control::Enabled {
-            let checked = state.settings.enabled;
-            controls::checkbox(
+            widgets::draw_checkbox(
                 &mut painter,
                 bounds,
                 control.label(),
-                checked,
-                ButtonStyle {
-                    fill: if checked { accent() } else { background() },
-                    foreground: style.foreground,
-                    border: if checked || state.hovered == Some(control) {
-                        accent()
-                    } else {
-                        border()
-                    },
-                    font_size: 12.0,
-                    weight: Weight::NORMAL,
-                },
-                background(),
+                state.settings.enabled,
+                hovered,
+                focused,
+                &style,
             );
-        } else {
-            controls::icon_button(
-                &mut painter,
-                bounds,
-                if control == Control::Close {
-                    ""
-                } else {
-                    control.label()
-                },
-                icon(control),
-                style,
-            );
+            continue;
+        }
+        let pressed = state.pressed == Some(control) && enabled;
+        let (kind, label, muted_rest) = match control {
+            Control::Close => (ButtonKind::Close, "", false),
+            Control::Copy => (ButtonKind::Primary, control.label(), false),
+            Control::Edit | Control::Reselect | Control::Pin | Control::Save => {
+                (ButtonKind::Neutral, control.label(), false)
+            }
+            Control::Delete => (ButtonKind::DangerQuiet, control.label(), false),
+            Control::Clear => (ButtonKind::DangerQuiet, control.label(), true),
+            Control::Enabled => continue,
+        };
+        widgets::draw_button(
+            &mut painter,
+            bounds,
+            label,
+            icon(control),
+            kind,
+            ButtonState {
+                enabled,
+                hovered,
+                pressed,
+                focused,
+                muted_rest,
+            },
+            12.0,
+            &style,
+        );
+    }
+
+    // 3. 分隔条仅在悬停或拖动时显示居中色条，保持常态界面安静
+    if state.splitter_hovered || state.splitter_drag.is_some() {
+        let splitter = state.layout.splitter;
+        if let Some(bar) = Rect::from_xywh(
+            splitter.x() + (splitter.width() - 2.0) * 0.5,
+            splitter.y() + (splitter.height() - 40.0) * 0.5,
+            2.0,
+            40.0,
+        ) {
+            painter.fill_rounded(bar, 1.0, style.splitter);
         }
     }
-    if state.splitter_hovered || state.splitter_drag.is_some() {
-        painter.fill_rounded(state.layout.splitter, 3.0, border());
-    }
-    if let Some(bounds) = state.layout.status
-        && let Some(buffer) =
-            status_buffer(&mut state.fonts, state.status.as_deref(), bounds.width())
+
+    // 4. 状态提示固定在页脚中部，错误使用危险色，普通操作使用次要文字色
+    if let Some(area) = state.layout.status
+        && let Some(status) = state.status.as_deref().filter(|status| !status.is_empty())
     {
-        let mut painter = Painter::new(canvas)
-            .with_scale(scale)
-            .with_text(&mut state.fonts, &mut state.cache);
-        painter.text_buffer(&buffer, (bounds.x(), bounds.y()), muted().color());
+        let color = if state.status_is_error {
+            style.danger
+        } else {
+            style.muted
+        };
+        let fitted = controls::fit_label(&mut painter, status, 11.5, area.width());
+        painter.text(area, &fitted, TextStyle::new(11.5, color).center());
     }
 }
 
-/// 【截图历史】【行区域】返回 viewport 的 row 记录框；item_width 为扣除滚动条后的可见宽度
-pub(super) fn row_rect(row: usize, item_width: f32) -> tiny_skia::Rect {
+/// 【截图历史】【行区域】返回列表内容区中的圆角行矩形；item_width 为扣除滚动条后的可见宽度
+pub(super) fn row_rect(row: usize, item_width: f32) -> Rect {
     rect(
         2.0,
-        2.0 + row as f32 * super::layout::ROW,
+        row as f32 * super::layout::ROW + 2.0,
         (item_width - 4.0).max(1.0),
         super::layout::ROW - 4.0,
     )

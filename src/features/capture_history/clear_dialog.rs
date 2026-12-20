@@ -7,12 +7,10 @@ use crate::{
         WindowEvent, WindowSpec,
     },
     keys::{Key, Mods},
-    ui::fonts::UiFonts,
+    ui::{fonts::UiFonts, language::Language},
 };
 use cosmic_text::SwashCache;
 use tiny_skia::Pixmap;
-
-pub(super) const MESSAGE: &str = "Delete all screenshot history? Saved files will be kept.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Button {
@@ -21,12 +19,9 @@ pub(super) enum Button {
 }
 
 impl Button {
-    /// 【截图历史】【确认文本】返回本按钮的原版标签，不使用图标或额外说明，无参数
+    /// 【截图历史】【确认文本】按当前界面语言返回本按钮标签，不使用图标或额外说明
     pub fn label(self) -> &'static str {
-        match self {
-            Self::Cancel => "Cancel",
-            Self::Clear => "Clear History",
-        }
+        super::text::dialog_button(self, Language::current())
     }
 }
 
@@ -204,7 +199,7 @@ pub(super) fn request(id: u64) -> WindowDialog {
     WindowDialog {
         id,
         spec: WindowSpec {
-            title: "Clear History".into(),
+            title: super::text::dialog_title(Language::current()).into(),
             app_id: "mark-shot-history-clear".into(),
             size: (315, 96),
             minimum: (223, 77),

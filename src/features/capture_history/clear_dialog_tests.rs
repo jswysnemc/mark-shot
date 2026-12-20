@@ -69,11 +69,17 @@ fn qt_clear_dialog_geometry_and_default_focus_match() {
     assert_eq!(fixture["layout"]["size"], serde_json::json!([315, 96]));
     let label = state.layout.label;
     same_rect(label, &fixture["layout"]["labels"][0]["rect"]);
-    assert_eq!(fixture["layout"]["labels"][0]["text"], MESSAGE);
+    assert_eq!(
+        fixture["layout"]["labels"][0]["text"],
+        super::super::text::dialog_message(crate::ui::language::Language::English)
+    );
     assert_eq!(fixture["layout"]["modality"], 1);
     for (index, (button, rect)) in state.layout.buttons.iter().enumerate() {
         same_rect(*rect, &fixture["layout"]["buttons"][index]["rect"]);
-        assert_eq!(fixture["layout"]["buttons"][index]["text"], button.label());
+        assert_eq!(
+            fixture["layout"]["buttons"][index]["text"],
+            super::super::text::dialog_button(*button, crate::ui::language::Language::English)
+        );
     }
     assert_eq!(state.focus, Button::Cancel);
     assert!(!state.dialog_accepted());

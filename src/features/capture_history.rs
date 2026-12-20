@@ -6,6 +6,7 @@ mod clear_dialog;
 mod clear_dialog_draw;
 mod draw;
 pub mod identity;
+mod image;
 mod input;
 mod jobs;
 mod layout;
@@ -17,7 +18,10 @@ mod preview;
 pub(crate) mod region;
 use crate::ui::scrollbar;
 mod splitter;
+mod text;
+mod theme;
 pub mod transport;
+mod widgets;
 mod window;
 
 pub use window::run;

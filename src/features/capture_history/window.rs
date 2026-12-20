@@ -6,6 +6,7 @@ use super::{
     layout::{Control, Layout, contains},
     model::Model,
     splitter::Drag,
+    text,
 };
 use crate::{
     AppResult,
@@ -14,6 +15,7 @@ use crate::{
         WindowWake,
     },
     config::history::History,
+    ui::language::Language,
 };
 use cosmic_text::SwashCache;
 use std::io;
@@ -39,6 +41,7 @@ pub(super) struct HistoryWindow {
     pub focused: bool,
     pub hovered: Option<Control>,
     pub status: Option<String>,
+    pub status_is_error: bool,
     pub clear_dialog: Option<u64>,
     pub clear_dialog_pending: bool,
     pub left_width: f32,
@@ -48,6 +51,7 @@ pub(super) struct HistoryWindow {
     pub hovered_row: Option<usize>,
     pub pressed: Option<Control>,
     pub keyboard_pressed: bool,
+    pub keyboard_focus: bool,
     pub last_click: Option<(std::time::Instant, String, (f64, f64))>,
     ready: bool,
 }
@@ -76,29 +80,25 @@ impl HistoryWindow {
             focused: true,
             hovered: None,
             status: None,
+            status_is_error: false,
             clear_dialog: None,
             clear_dialog_pending: false,
-            left_width: 190.0,
+            left_width: super::layout::DEFAULT_LEFT_WIDTH,
             splitter_drag: None,
             scrollbar_drag: None,
             splitter_hovered: false,
             hovered_row: None,
             pressed: None,
             keyboard_pressed: false,
+            keyboard_focus: false,
             last_click: None,
             ready,
         })
     }
 
-    /// 【截图历史】【水平重排】按 size、当前左栏与状态文字重建布局，保留实际分隔宽度，无返回值
+    /// 【截图历史】【水平重排】按 size 与当前左栏宽度重建响应式布局，并夹紧列表滚动位置，无返回值
     pub fn relayout(&mut self, size: (u32, u32)) {
-        let height = super::chrome::status_buffer(
-            &mut self.fonts,
-            self.status.as_deref(),
-            size.0 as f32 - 24.0,
-        )
-        .map_or(0.0, |buffer| buffer.layout_runs().count() as f32 * 19.0);
-        self.layout = Layout::with_options(size, self.left_width, height);
+        self.layout = Layout::with_options(size, self.left_width);
         self.model.scroll = self
             .model
             .scroll
@@ -108,7 +108,7 @@ impl HistoryWindow {
     /// 【截图历史】【滚动查询】返回当前列表的滚动条几何，绘制和输入共用同一范围，无参数
     pub fn scrollbar(&self) -> Option<super::scrollbar::Geometry> {
         super::scrollbar::geometry(
-            self.layout.list,
+            self.layout.list_view(),
             self.model.visible.len(),
             self.layout.rows(),
             self.model.scroll,
@@ -132,7 +132,7 @@ impl HistoryWindow {
                 self.store = Store::new(path, settings.byte_limit());
             }
             Err(error) => {
-                self.status = Some(error.to_string());
+                self.error(text::error_read(Language::current()), error);
                 return;
             }
         }
@@ -154,7 +154,7 @@ impl HistoryWindow {
                 .visible
                 .iter()
                 .skip(self.model.scroll)
-                .take((self.layout.list.height() / super::layout::ROW).ceil() as usize)
+                .take(self.layout.rows())
                 .map(|index| (self.model.entries[*index].name.clone(), false)),
         );
         for (name, full) in names {
@@ -176,6 +176,7 @@ impl HistoryWindow {
     pub fn error(&mut self, message: &str, error: impl std::fmt::Display) {
         log::error!("【截图历史】【窗口操作】{message}: {error}");
         self.status = Some(format!("{message}: {error}"));
+        self.status_is_error = true;
     }
 
     /// 【截图历史】【任务完成】处理后台响应并安排必要预览；空闲时无持续计时器或重复重绘
@@ -201,7 +202,7 @@ impl HistoryWindow {
                 }
                 Response::Listed {
                     result: Err(error), ..
-                } => self.error("Cannot read history", error),
+                } => self.error(text::error_read(Language::current()), error),
                 Response::Preview {
                     name,
                     result: Ok(image),
@@ -213,7 +214,7 @@ impl HistoryWindow {
                     if error.kind() != io::ErrorKind::Interrupted {
                         self.model.failed.insert(name.clone());
                         if self.model.selected.as_deref() == Some(&name) {
-                            self.error("Cannot preview screenshot", error);
+                            self.error(text::error_preview(Language::current()), error);
                         }
                     }
                 }
@@ -224,13 +225,9 @@ impl HistoryWindow {
                         self.request(Task::Prune(self.settings.limit));
                     }
                     self.status = Some(
-                        if self.settings.enabled {
-                            "Recording enabled"
-                        } else {
-                            "Recording disabled"
-                        }
-                        .into(),
+                        text::recording_status(self.settings.enabled, Language::current()).into(),
                     );
+                    self.status_is_error = false;
                     log::info!(
                         "【截图历史】【策略更新】启用: {}, 数量: {}",
                         self.settings.enabled,
@@ -238,7 +235,7 @@ impl HistoryWindow {
                     );
                 }
                 Response::Updated(Err(error)) => {
-                    self.error("Cannot update history settings", error);
+                    self.error(text::error_settings(Language::current()), error);
                 }
                 Response::Cancelled => {}
                 Response::Done {
@@ -246,7 +243,8 @@ impl HistoryWindow {
                     result: Ok(()),
                 } => {
                     log::info!("【截图历史】【窗口操作】已完成: {label}");
-                    self.status = Some(format!("{label} completed"));
+                    self.status = Some(text::completed_status(label, Language::current()));
+                    self.status_is_error = false;
                     if matches!(label, "Clear" | "Delete" | "Prune" | "Save") {
                         self.refresh();
                     }
@@ -255,7 +253,7 @@ impl HistoryWindow {
                     label,
                     result: Err(error),
                 } => {
-                    self.error(&format!("{label} failed"), error);
+                    self.error(&text::failed_message(label, Language::current()), error);
                 }
             }
         }
@@ -306,7 +304,7 @@ impl WindowContent for HistoryWindow {
         if self.ready {
             use std::io::Write;
             if let Err(error) = std::io::stdout().write_all(b"\n") {
-                self.error("Cannot acknowledge history window", error);
+                self.error(text::error_acknowledge(Language::current()), error);
             }
         }
     }
@@ -338,6 +336,9 @@ impl WindowContent for HistoryWindow {
                 self.scrollbar_drag = None;
                 self.pressed = None;
                 self.keyboard_pressed = false;
+                if !focused {
+                    self.keyboard_focus = false;
+                }
                 if focused {
                     self.refresh();
                 }
@@ -374,7 +375,7 @@ impl WindowContent for HistoryWindow {
 pub fn run(ready: bool) -> AppResult {
     window::run(
         WindowSpec {
-            title: "Screenshot History".into(),
+            title: text::window_title(Language::current()).into(),
             app_id: "mark-shot-history".into(),
             size: (720, 480),
             minimum: (440, 320),

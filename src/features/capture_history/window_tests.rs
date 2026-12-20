@@ -149,7 +149,10 @@ fn clear_requests_a_separate_window_and_keeps_parent_input_blocked() {
     let dialog = state
         .take_dialog()
         .expect("Clear History still renders an in-window confirmation layer");
-    assert_eq!(dialog.spec.title, "Clear History");
+    assert_eq!(
+        dialog.spec.title,
+        super::super::text::dialog_title(crate::ui::language::Language::current())
+    );
     assert_eq!(dialog.spec.size, (315, 96));
     assert!(state.take_dialog().is_none());
     assert_eq!(
@@ -252,7 +255,8 @@ fn scrollbar_pointer_events_scroll_without_selecting_a_row() {
     let (mut state, _directory) = state();
     let name = records(&mut state, 30);
     let bar =
-        super::super::scrollbar::geometry(state.layout.list, 30, state.layout.rows(), 0).unwrap();
+        super::super::scrollbar::geometry(state.layout.list_view(), 30, state.layout.rows(), 0)
+            .unwrap();
     let point = ((bar.handle.x() + 2.0) as f64, (bar.handle.y() + 7.0) as f64);
     state.event(pointer(point, true));
     assert!(

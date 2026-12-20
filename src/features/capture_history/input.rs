@@ -1,7 +1,7 @@
 //! 【截图历史】【窗口输入】原版列表焦点、释放触发按钮与水平分隔拖动
 
 use super::{
-    layout::{Control, ROW, contains},
+    layout::{Control, PANE_GAP, ROW, contains},
     splitter::Drag,
     window::{Focus, HistoryWindow},
 };
@@ -43,6 +43,7 @@ impl HistoryWindow {
         self.focus = order[next];
         self.pressed = None;
         self.keyboard_pressed = false;
+        self.keyboard_focus = true;
     }
 
     /// 【截图历史】【键盘处理】处理 input，保留复制和删除快捷键；按钮 Space 等待释放，不把 Enter 当作编辑动作
@@ -92,6 +93,7 @@ impl HistoryWindow {
             .select(next.min(self.model.visible.len().saturating_sub(1)), rows)
         {
             self.status = None;
+            self.status_is_error = false;
         }
         self.previews();
         WindowAction::Redraw
@@ -110,6 +112,7 @@ impl HistoryWindow {
 
     /// 【截图历史】【鼠标按下】按 position 记录按钮或分隔事务，按钮不在按下时执行，返回窗口动作
     fn press(&mut self, position: (f64, f64)) -> WindowAction {
+        self.keyboard_focus = false;
         if let Some(control) = self.layout.control(position) {
             self.last_click = None;
             if !self.enabled(control) {
@@ -146,7 +149,8 @@ impl HistoryWindow {
             self.last_click = None;
             return WindowAction::Resize;
         }
-        if position.1 < 42.0 {
+        let header_bottom = if self.layout.single_row { 44.0 } else { 40.0 };
+        if position.1 < header_bottom {
             self.last_click = None;
             return WindowAction::Move;
         }
@@ -175,7 +179,8 @@ impl HistoryWindow {
         if !left {
             self.last_click = None;
         }
-        if !contains(self.layout.list, position) {
+        let view = self.layout.list_view();
+        if !contains(view, position) {
             self.last_click = None;
             return WindowAction::None;
         }
@@ -189,7 +194,8 @@ impl HistoryWindow {
         }
         let focus_changed = self.focus != Focus::List;
         self.focus = Focus::List;
-        let y = position.1 - self.layout.list.y() as f64;
+        self.keyboard_focus = false;
+        let y = position.1 - view.y() as f64;
         let within = y % ROW as f64;
         if !(2.0..f64::from(ROW - 2.0)).contains(&within) {
             self.last_click = None;
@@ -224,6 +230,7 @@ impl HistoryWindow {
         }
         if self.model.select(index, self.layout.rows()) {
             self.status = None;
+            self.status_is_error = false;
         }
         self.previews();
         if double {
@@ -240,11 +247,13 @@ impl HistoryWindow {
         let scrollbar = self
             .scrollbar()
             .is_some_and(|bar| contains(bar.track, position));
-        let row = if !splitter && !scrollbar && contains(self.layout.list, position) {
-            Some(
-                self.model.scroll
-                    + ((position.1 - self.layout.list.y() as f64) / ROW as f64) as usize,
-            )
+        let view = self.layout.list_view();
+        let row = if !splitter && !scrollbar && contains(view, position) {
+            let y = position.1 - view.y() as f64;
+            let within = y % ROW as f64;
+            (2.0..f64::from(ROW - 2.0))
+                .contains(&within)
+                .then_some(self.model.scroll + (y / ROW as f64) as usize)
         } else {
             None
         };
@@ -254,10 +263,8 @@ impl HistoryWindow {
         self.splitter_hovered = splitter;
         self.hovered_row = row;
         if let Some(drag) = self.splitter_drag {
-            let width = drag.width(
-                position,
-                self.layout.list.width() + self.layout.preview.width() - 1.0,
-            );
+            let body_width = self.layout.list.width() + PANE_GAP + self.layout.preview.width();
+            let width = drag.width(position, body_width);
             if width != self.layout.list.width() {
                 self.left_width = width;
                 self.relayout((self.layout.size.0 as u32, self.layout.size.1 as u32));
@@ -321,7 +328,7 @@ pub(super) fn event(state: &mut HistoryWindow, event: WindowEvent) -> WindowActi
                 WindowAction::None
             }
         }
-        WindowEvent::Scroll { position, delta } if contains(state.layout.list, position) => {
+        WindowEvent::Scroll { position, delta } if contains(state.layout.list_view(), position) => {
             let step = (delta.1 / ROW as f64).round() as isize;
             let step = if step == 0 && delta.1 != 0.0 {
                 delta.1.signum() as isize
