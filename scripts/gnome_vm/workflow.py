@@ -13,7 +13,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--host", required=True)
-    parser.add_argument("--case", choices=("capture", "windows", "recording", "scrolling", "desktop", "clipboard", "settings", "ocr"), default="capture")
+    parser.add_argument("--case", choices=("capture", "windows", "recording", "scrolling", "desktop", "clipboard", "settings", "ocr", "pins"), default="capture")
     parser.add_argument("--binary", default="/tmp/mark-shot-gnome-current")
     parser.add_argument("--override", action="append", default=[])
     options = parser.parse_args()

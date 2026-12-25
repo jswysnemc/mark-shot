@@ -116,14 +116,20 @@ impl Pin {
                 }
                 PinAction::AlwaysOnTop => {
                     let enabled = !self.image.always_on_top;
+                    if self.gnome.can_configure() && !self.gnome.configure(None, enabled) {
+                        return Err("GNOME could not update the pin's Always on Top state".into());
+                    }
                     crate::config::pinned_preferences::save(
                         crate::config::pinned_preferences::Preference::AlwaysOnTop,
                         enabled,
                     )?;
                     self.image.always_on_top = enabled;
                     self.feedback.topmost(enabled);
-                    self.recreate(qh);
-                    self.resize(false, qh);
+                    if !self.gnome.can_configure() {
+                        self.recreate(qh);
+                        self.resize(false, qh);
+                    }
+                    self.dirty = true;
                 }
                 PinAction::Edit => actions::edit(
                     &self.image.png()?,

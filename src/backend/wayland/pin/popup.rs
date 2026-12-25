@@ -137,7 +137,7 @@ impl Pin {
     pub fn menu_enabled(&self, action: PinAction) -> bool {
         menu::enabled(
             action,
-            self.layers.is_some(),
+            self.layers.is_some() || self.gnome.can_configure(),
             self.text.has_selection() && self.text_selection,
             self.text.is_active(),
             self.translation_task.is_some(),

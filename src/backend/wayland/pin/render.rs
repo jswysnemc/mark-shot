@@ -168,7 +168,14 @@ impl Pin {
         self.shell.surface().commit();
         self.frame_pending = true;
         self.dirty = false;
-        // 2. 【贴图】【画面交还】主表面完成提交后才删除预览，避免释放鼠标时出现空白
+        // 2. 【GNOME贴图】【首次定位】提交缓冲并让合成器识别窗口后设置初始位置，仅执行一次
+        if std::mem::take(&mut self.gnome_position_pending) {
+            self.connection.flush()?;
+            let requested = self.gnome_initial_position.take();
+            log::info!("【GNOME贴图】【首次定位】选区坐标={requested:?}");
+            self.gnome.configure(requested, self.image.always_on_top);
+        }
+        // 3. 【贴图】【画面交还】主表面完成提交后才删除预览，避免释放鼠标时出现空白
         if self.drag.is_none() {
             self.preview = None;
         }

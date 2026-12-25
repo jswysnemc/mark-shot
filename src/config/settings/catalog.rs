@@ -84,8 +84,8 @@ impl Entry {
             ),
             #[cfg(target_os = "linux")]
             ("pinned", "mark_shot_pin") => (
-                "GNOME Wayland 置顶贴图需要 Mark Shot Pin 扩展；点击右侧打开安装命令和窗口菜单说明",
-                "GNOME Wayland needs the Mark Shot Pin extension for pinned windows; open the setup command and window-menu guide",
+                "在 GNOME Wayland 安装或启用 Mark Shot Pin 扩展，可保留选区位置并切换置顶",
+                "Install or enable Mark Shot Pin on GNOME Wayland to position pins and toggle Always on Top",
             ),
             ("recording", "directory") => (
                 "留空保存到视频目录中的 Mark Shot 文件夹；也可指定完整路径",

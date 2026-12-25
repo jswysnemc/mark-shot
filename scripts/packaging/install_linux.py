@@ -78,9 +78,9 @@ def install(root, binary, media, destination, prefix, arch, commit, licenses=Non
             installed / "share/gnome-shell/extensions/mark-shot-pin@jswysnemc"
         )
         extension_dir.mkdir(parents=True, exist_ok=True)
-        for name in ("metadata.json", "extension.js"):
-            target = extension_dir / name
-            shutil.copy2(gnome_extension / name, target)
+        for source in (gnome_extension / "metadata.json", *sorted(gnome_extension.glob("*.js"))):
+            target = extension_dir / source.name
+            shutil.copy2(source, target)
             target.chmod(0o644)
     notices = installed / "share/licenses/mark-shot"
     notices.mkdir(parents=True, exist_ok=True)

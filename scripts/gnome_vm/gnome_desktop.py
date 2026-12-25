@@ -92,7 +92,7 @@ def verify(session, binary, overrides):
         before = {w["id"] for w in session.windows()}
         session.key("f8")
         time.sleep(0.5)
-        assert not any(w["id"] not in before and w["app"] == "mark-shot" for w in session.windows()), "后台退出后全局快捷键仍触发截图"
+        assert not any(w["id"] not in before for w in session.windows("mark-shot")), "后台退出后全局快捷键仍触发截图"
         return {"binding": registered["shortcuts"]["detail"], "global_key_triggered": True, "capture_focused": True,
                 "capture_cancelled": True, "tray_without_extension": "unavailable",
                 "tray_disable_preserves_shortcut": True, "portal_session_released": True}

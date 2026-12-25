@@ -1,7 +1,8 @@
 {
   "uuid": "mark-shot-pin@jswysnemc",
   "name": "Mark Shot Pin",
-  "description": "Keep Mark Shot pinned windows above other windows and report cursor monitor on Wayland.",
-  "shell-version": ["45", "46", "47", "48", "49", "50", "51", "52"],
-  "version": 2
+  "description": "Position Mark Shot pins and keep them above other windows on Wayland.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 3,
+  "url": "https://github.com/jswysnemc/mark-shot"
 }

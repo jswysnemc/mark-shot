@@ -4,6 +4,7 @@ mod actions;
 mod clipboard;
 mod geometry;
 mod gesture;
+mod gnome;
 mod image_surface;
 mod input;
 mod language_menu;

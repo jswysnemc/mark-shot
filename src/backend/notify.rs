@@ -213,12 +213,12 @@ fn pin_top_unsupported_notice(chinese: bool) -> (&'static str, &'static str) {
     if chinese {
         (
             "贴图无法始终置顶",
-            "GNOME Wayland 请运行 bash scripts/install-gnome-pin-extension.sh，重新登录后执行 gnome-extensions enable mark-shot-pin@jswysnemc；也可在窗口菜单中选择“总在最前”。",
+            "已安装扩展时，重新登录后运行 gnome-extensions enable mark-shot-pin@jswysnemc。未安装时请打开「设置 → 贴图 → Mark Shot Pin 安装引导」。也可从窗口菜单选择「总在最前」。",
         )
     } else {
         (
             "Pins cannot stay on top",
-            "On GNOME Wayland, run bash scripts/install-gnome-pin-extension.sh, log in again, then run gnome-extensions enable mark-shot-pin@jswysnemc. You can also choose Always on Top from the window menu.",
+            "If the extension is installed, log in again and run gnome-extensions enable mark-shot-pin@jswysnemc. Otherwise, open Settings → Pinned images → Mark Shot Pin setup guide. You can also choose Always on Top from the window menu.",
         )
     }
 }
@@ -325,10 +325,18 @@ mod tests {
     fn pin_top_notice_explains_extension_and_window_menu() {
         let (title, body) = pin_top_unsupported_notice(true);
         assert!(title.contains("置顶"));
-        assert!(body.contains("install-gnome-pin-extension.sh") && body.contains("窗口菜单"));
+        assert!(
+            body.contains("gnome-extensions enable")
+                && body.contains("安装引导")
+                && body.contains("窗口菜单")
+        );
         let (title, body) = pin_top_unsupported_notice(false);
         assert!(title.contains("top"));
-        assert!(body.contains("install-gnome-pin-extension.sh") && body.contains("window menu"));
+        assert!(
+            body.contains("gnome-extensions enable")
+                && body.contains("setup guide")
+                && body.contains("window menu")
+        );
         let notice = Notice::PinTopUnsupported.spec();
         assert!(notice.error);
         assert!(notice.file.is_none() && notice.png.is_none());

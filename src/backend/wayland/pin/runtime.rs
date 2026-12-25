@@ -1,7 +1,7 @@
 //! 【贴图】【窗口运行时】共享内存缓冲与事件驱动循环，置顶使用 layer-shell，普通窗口使用 xdg
 
 use super::popup::PinPopup;
-use super::{gesture::Gesture, preview::Preview};
+use super::{gesture::Gesture, gnome, preview::Preview};
 use crate::{
     AppResult,
     backend::wayland::utils::shm_pool::{Buffer, SlotPool},
@@ -78,6 +78,9 @@ pub(super) struct Pin {
     pub xdg: XdgShell,
     pub layers: Option<LayerShell>,
     pub shell: Shell,
+    pub gnome: gnome::Extension,
+    pub gnome_position_pending: bool,
+    pub gnome_initial_position: Option<(i32, i32)>,
     pub viewporter: Option<wp_viewporter::WpViewporter>,
     pub viewport: Option<wp_viewport::WpViewport>,
     pub fractional_manager: Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
@@ -161,6 +164,7 @@ impl Pin {
             &self.compositor,
             &self.xdg,
             self.layers.as_ref(),
+            &self.gnome,
             self.image.always_on_top,
             self.output.as_ref(),
             (self.placement.visible.width, self.placement.visible.height),
@@ -203,6 +207,7 @@ pub(super) fn create_shell(
     compositor: &CompositorState,
     xdg: &XdgShell,
     layers: Option<&LayerShell>,
+    gnome: &gnome::Extension,
     top: bool,
     output: Option<&wl_output::WlOutput>,
     size: (u32, u32),
@@ -221,10 +226,13 @@ pub(super) fn create_shell(
         Shell::Layer(layer)
     } else {
         let window = xdg.create_window(surface, WindowDecorations::ClientOnly, qh);
-        window.set_title("Pinned Mark Shot");
-        window.set_app_id(crate::backend::wayland::app_identity::current(
-            "mark-shot-pin",
-        ));
+        window.set_title(gnome::TITLE);
+        let app_id = if top && matches!(gnome, gnome::Extension::Legacy) {
+            "mark-shot-pin".into()
+        } else {
+            crate::backend::wayland::app_identity::current("mark-shot-pin")
+        };
+        window.set_app_id(app_id);
         window.set_min_size(Some((size.0.min(24), size.1.min(24))));
         Shell::Window(window)
     }
@@ -305,17 +313,31 @@ pub(super) fn run_at_seed(
     let compositor = CompositorState::bind(&globals, &qh)?;
     let xdg = XdgShell::bind(&globals, &qh)?;
     let layers = LayerShell::bind(&globals, &qh).ok();
-    if layers.is_none() && crate::config::get().pinned.always_on_top {
-        log::info!(
-            "【Wayland贴图】【置顶能力】wlr-layer-shell unavailable; GNOME/mutter requires the Mark Shot Pin Shell extension or the window menu's Always on Top action"
-        );
-        crate::backend::notify::send_blocking(crate::backend::notify::Notice::PinTopUnsupported);
+    let gnome_desktop = super::super::app_identity::is_gnome(
+        &std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+    );
+    let gnome = if gnome_desktop && layers.is_none() {
+        gnome::Extension::detect()
+    } else {
+        gnome::Extension::Unavailable
+    };
+    let requested_top = crate::config::get().pinned.always_on_top;
+    if layers.is_none() && requested_top && matches!(gnome, gnome::Extension::Unavailable) {
+        log::info!("【Wayland贴图】【置顶能力】当前合成器没有可用的贴图置顶接口");
+        if gnome_desktop && gnome::should_notify() {
+            crate::backend::notify::send_blocking(
+                crate::backend::notify::Notice::PinTopUnsupported,
+            );
+        }
     }
-    image.always_on_top = layers.is_some() && crate::config::get().pinned.always_on_top;
+    image.always_on_top =
+        (layers.is_some() || !matches!(gnome, gnome::Extension::Unavailable)) && requested_top;
+    let gnome_position_pending = gnome.can_configure();
     let shell = create_shell(
         &compositor,
         &xdg,
         layers.as_ref(),
+        &gnome,
         image.always_on_top,
         output.as_ref(),
         size,
@@ -358,6 +380,9 @@ pub(super) fn run_at_seed(
         xdg,
         layers,
         shell,
+        gnome,
+        gnome_position_pending,
+        gnome_initial_position: initial_position,
         viewporter,
         viewport,
         fractional_manager,
@@ -448,6 +473,7 @@ pub(super) fn run_at_seed(
     let mut visibility =
         crate::backend::capture_visibility::Watch::new(move || visibility_wake.ping())?;
     let mut hidden = false;
+    let mut hidden_by_gnome = false;
     while !pin.exit {
         if visibility.close_requested()? {
             pin.exit = true;
@@ -458,10 +484,16 @@ pub(super) fn run_at_seed(
             if requested {
                 pin.popup = None;
                 pin.preview = None;
-                pin.shell.surface().attach(None, 0, 0);
-                pin.shell.surface().commit();
-                pin.configured = false;
-                pin.frame_pending = false;
+                hidden_by_gnome = pin.gnome.hidden(true);
+                if !hidden_by_gnome {
+                    pin.shell.surface().attach(None, 0, 0);
+                    pin.shell.surface().commit();
+                    pin.configured = false;
+                    pin.frame_pending = false;
+                }
+            } else if hidden_by_gnome {
+                pin.gnome.hidden(false);
+                hidden_by_gnome = false;
             } else {
                 pin.recreate(&qh);
                 pin.resize(false, &qh);

@@ -28,12 +28,7 @@ const TARGETS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// 【GNOME多屏】【桌面识别】按 desktop 的冒号分隔项判断是否运行在 GNOME 会话，返回识别结果
-pub(super) fn is_gnome(desktop: &str) -> bool {
-    desktop
-        .split(':')
-        .any(|part| part.eq_ignore_ascii_case("GNOME"))
-}
+use super::super::app_identity::is_gnome;
 
 /// 【GNOME多屏】【输出匹配】按全局逻辑坐标 pointer 在 outputs 中查找包含该坐标的输出索引，未命中返回空
 pub(super) fn match_output(outputs: &[Output], pointer: (i32, i32)) -> Option<usize> {

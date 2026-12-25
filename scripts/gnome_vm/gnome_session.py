@@ -6,7 +6,14 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "kde_vm"))
-from session import Session as BaseSession
+from session import DESKTOP_APP_ID, Session as BaseSession, is_mark_shot
+
+WINDOW_TITLES = {
+    "mark-shot": {"mark-shot"},
+    "mark-shot-pin": {"Pinned Mark Shot"},
+    "mark-shot-settings": {"Mark Shot — Settings"},
+    "mark-shot-ocr-model-guide": {"Mark Shot / OCR"},
+}
 
 
 class GnomeSession(BaseSession):
@@ -32,7 +39,10 @@ print(result if result else 'null')
 
     def observe(self):
         """【GNOME虚拟机】【观察准备】无参数，通过本次虚拟机键盘打开 Looking Glass 观察状态，返回原观察权限标志"""
-        self.guest("subprocess.run(['sudo','-n','loginctl','unlock-session','1'],check=True)")
+        self.guest("""
+active = subprocess.check_output(['loginctl','show-seat','seat0','-p','ActiveSession','--value'],text=True).strip()
+subprocess.run(['sudo','-n','loginctl','unlock-session',active],check=True)
+""")
         self.key("esc")
         try:
             self.evaluate("1+1")
@@ -64,12 +74,13 @@ print(result if result else 'null')
 
     def windows(self, app=None):
         """【GNOME虚拟机】【窗口清单】按 app 返回实际 Meta 窗口几何和状态，空值返回全部，不改变窗口"""
-        values = self.evaluate("global.get_window_actors().map(a=>{const w=a.meta_window,r=w.get_frame_rect();return {id:w.get_stable_sequence().toString(),app:w.get_wm_class(),caption:w.get_title(),pid:w.get_pid(),x:r.x,y:r.y,width:r.width,height:r.height,minimized:w.minimized,focused:w.has_focus()}})")
-        return [value for value in values if app is None or value["app"] == app]
+        values = self.evaluate("global.get_window_actors().map(a=>{const w=a.meta_window,r=w.get_frame_rect();return {id:w.get_stable_sequence().toString(),app:w.get_wm_class(),caption:w.get_title(),pid:w.get_pid(),x:r.x,y:r.y,width:r.width,height:r.height,minimized:w.minimized,focused:w.has_focus(),above:w.is_above(),mapped:a.mapped,fullscreen:w.is_fullscreen()}})")
+        return [value for value in values if app is None or value["app"] == app
+                or (value["app"] == DESKTOP_APP_ID and value["caption"] in WINDOW_TITLES.get(app, ()))]
 
     def restore(self, identifier):
         """【GNOME虚拟机】【测试窗口恢复】按 identifier 恢复本次 mark-shot 窗口并聚焦，返回空值，拒绝其他程序"""
-        assert any(w["id"] == identifier and (w["app"] or "").startswith("mark-shot") for w in self.windows())
+        assert any(w["id"] == identifier and w["app"] and is_mark_shot(w) for w in self.windows())
         self.evaluate("(()=>{const w=global.get_window_actors().map(a=>a.meta_window).find(w=>w.get_stable_sequence().toString()===" + json.dumps(identifier) + ");w.unminimize();w.activate(global.get_current_time());return true})()")
 
     def authorize(self):

@@ -39,7 +39,7 @@ path.write_text(json.dumps([{'name':f'Controlled {i:02d}','command':'true','clos
         pin = session.wait(lambda: next((w for w in session.windows() if w["id"] not in before and w["width"] == 600), None), "贴图没有打开")
         session.screenshot("pin")
         open_editor(session, pin)
-        session.wait(lambda: not any(w["id"] == pin["id"] for w in session.windows()), "来源贴图没有隐藏")
+        session.wait(lambda: not any(w["id"] == pin["id"] and not w["minimized"] for w in session.windows()), "来源贴图没有隐藏")
         session.screenshot("editor-from-pin")
         shown = editor(session)
         session.click(shown["x"] + shown["width"] - 55, shown["y"] + 21)
