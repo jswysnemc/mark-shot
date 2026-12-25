@@ -145,7 +145,7 @@ pub(super) fn shade_region(
     size: (f32, f32),
     clip: Option<IntRect>,
 ) {
-    let color = crate::config::get().selection.dim;
+    let color = crate::theme::color::selection_dim();
     if let Some(selection) = selection {
         for (left, top, right, bottom) in [
             (0.0, 0.0, size.0, selection.top()),

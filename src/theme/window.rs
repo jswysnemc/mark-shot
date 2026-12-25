@@ -23,11 +23,10 @@ impl Palette {
     /// 【文字识别】【主题读取】按共享主题生成窗口配色；未自定义主题时返回原版明暗调色板
     pub fn current() -> Self {
         let mode = crate::theme::Mode::current();
-        let config = crate::config::get();
-        if config.theme_custom == 0 {
+        if !crate::theme::custom_colors() {
             return Self::new(mode == crate::theme::Mode::Light);
         }
-        Self::from_theme(crate::theme::color::theme(), mode)
+        Self::from_theme(&crate::theme::color::theme(), mode)
     }
 
     /// 【界面主题】【主题派生】从已解析的主题角色生成窗口层级配色，保留语义错误色

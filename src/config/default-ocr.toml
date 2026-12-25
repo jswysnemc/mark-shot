@@ -1,0 +1,86 @@
+[ocr]
+# 【识别引擎】【手动选择】各平台默认推荐 paddle；system 仅 Windows 支持，已有显式选择保持不变
+# engine = "paddle"
+# 【识别资源】【手动安装】模型与推理库均需在 OCR 面板明确点击下载
+# 【识别资源】【下载镜像】留空直连 GitHub，可配置镜像前缀如 https://ghfast.top/
+download_mirror = ""
+threads = 4
+# 【文字识别】【结果窗口】主 OCR 命令识别后打开可编辑窗口；关闭后保留截图内逐字选择
+result_panel = true
+# on-demand  build the engine when OCR is used, inside this process
+# at-launch  build it at every launch, inside this process
+# daemon     keep a ready engine in a background process, reused by later launches
+mode = "on-demand"
+# only the daemon uses this: auto | cpu | gpu
+device = "auto"
+# seconds the daemon may sit unused before it exits, 0 keeps it forever
+daemon_idle_secs = 900
+# how far from a line the pointer still selects it
+hit_slack = 3.0
+vertical_slack = 10.0
+# a smaller drag counts as a click, not a new region
+min_region = 16.0
+# handle visually identical Cyrillic/Greek letters in Latin words
+# not sure why would it be disabled, aside from testing of course
+lookalikes = true
+
+[ocr.deepseek]
+# 【云端识别】【接口密钥】配合 engine = "deepseek" 使用；也可设置 MARK_SHOT_DEEPSEEK_API_KEY
+api_key = ""
+# 【云端识别】【接口地址】留空使用 DeepSeek 官方 OCR 接口
+endpoint = "https://api.deepseek.com/v1/tools/ocr"
+# 【云端识别】【识别方式】rich_layout_recognition 返回文字坐标；text_recognition 只返回纯文本
+purpose = "rich_layout_recognition"
+
+[ocr.look]
+region_shade = "#10161760"
+plate = "#E5EDEF30"
+plate_pad_x = 4.0
+plate_pad_y = 2.0
+plate_radius = 5.0
+selection_radius = 2.0
+badge_size = 62.0
+badge_radius = 17.0
+badge_icon_size = 30.0
+# sweeps per second
+scan_rate = 1.15
+scan_width = 2.5
+# badge_background = "#1E2124FA" # theme.background
+# badge_icon = "#E5EDEF"        # theme.foreground
+# scan = "#4DBE9D"              # theme.accent
+
+# How recognized lines are grouped, in median line heights. The daemon reads
+# [ocr.layout], [ocr.detect] and [ocr.filter] when it starts:
+# run `mark-shot --ocr-daemon stop` to apply changes to a running one.
+[ocr.layout]
+block_gap = 0.4
+block_gap_max = 0.7
+block_overlap = 0.5
+block_align = 0.35
+row_tolerance = 0.6
+row_split_gap = 4.0
+column_gutter = 6.0
+
+[ocr.detect]
+# larger screenshots are scaled down to this before detection
+max_side = 1920
+# padding in small selections so text at the edge isn't ignored; 0 = off
+# left here mostly only for testing
+pad = 16
+score_threshold = 0.3
+box_threshold = 0.6
+unclip_ratio = 1.5
+max_candidates = 1000
+
+# Recognized text dropped as noise.
+[ocr.filter]
+min_confidence = 0.55
+single_char_confidence = 0.6
+single_char_height = 0.6
+glyph_height = 1.8
+glyph_aspect = 1.2
+speck_size = 0.5
+# table rules between cells
+rule_contrast = 32
+rule_coverage = 0.9
+rule_reach = 0.5

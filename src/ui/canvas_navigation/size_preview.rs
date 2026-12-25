@@ -112,7 +112,7 @@ pub(crate) fn draw(
     footprint(painter, point, sample);
     let palette = crate::theme::toolbar::Palette::current();
     let (fill, border, ink, muted) =
-        if Mode::current() == Mode::Dark && crate::config::get().theme_custom == 0 {
+        if Mode::current() == Mode::Dark && !crate::theme::custom_colors() {
             (
                 Rgba(17, 24, 39, 242),
                 Rgba(148, 163, 184, 90),

@@ -52,9 +52,16 @@ pub fn bounds(annotation: &crate::types::Annotation) -> Option<Rect> {
     }
 }
 
-/// 【标注选框】【操作颜色】返回原版固定橙色，无参数，不随界面主题改变
+/// 【标注选框】【操作颜色】返回 Matugen 控制点颜色，未生成时保留原版橙色
 pub fn color() -> Color {
-    Color::from_rgba8(251, 146, 60, 255)
+    crate::theme::matugen()
+        .annotations
+        .handles
+        .color
+        .map_or_else(
+            || Color::from_rgba8(251, 146, 60, 255),
+            crate::theme::Rgba::color,
+        )
 }
 
 /// 【标注选框】【矩形角点】按 rect 返回顺时针四角，无额外命中留白

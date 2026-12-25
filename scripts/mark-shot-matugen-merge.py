@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
 import sys
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 
@@ -17,7 +19,13 @@ def default_paths() -> tuple[Path, Path]:
     """【主题合并】【默认路径】读取环境变量并返回片段和目标文件路径"""
     config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
     cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
-    target = Path(os.environ.get("MARK_SHOT_CONFIG_FILE") or config_home / "mark-shot/config.toml")
+    target = config_home / "mark-shot/config.toml"
+    legacy = target.with_suffix(".json")
+    if directory := os.environ.get("MARK_SHOT_CONFIG_DIR", "").strip():
+        target = Path(directory) / "config.json"
+    elif not target.exists() and legacy.exists():
+        target = legacy
+    target = Path(os.environ.get("MARK_SHOT_CONFIG_FILE") or target)
     snippet = Path(os.environ.get("MARK_SHOT_MATUGEN_SNIPPET") or cache_home / "matugen/mark-shot.toml")
     return snippet, target
 
@@ -172,17 +180,67 @@ def merge_text(destination: str, snippet: dict) -> str:
     return merged
 
 
-def backup_legacy(target: Path) -> None:
-    """【主题合并】【旧版备份】在 target 旁创建私有备份，不覆盖已有备份，失败时中止迁移"""
-    legacy = target.with_name("config.json")
-    backup = legacy.with_name("config.json.bak-before-mark-shot-toml")
-    if not legacy.exists() or backup.is_file():
-        return
-    with tempfile.NamedTemporaryFile(dir=target.parent) as handle:
-        handle.write(legacy.read_bytes())
-        handle.flush()
-        os.link(handle.name, backup)
-    print(f"mark-shot-matugen-merge: backed up {legacy} to {backup}", file=sys.stderr)
+PALETTE_FIELDS = {
+    ("ui",): {"theme"},
+    ("theme",): {
+        "background", "foreground", "muted", "hover", "accent", "on_accent",
+        "error", "border", "border_on_light", "field", "track", "caret", "text_selection",
+    },
+    ("toolbar",): {"separator", "icon_to"},
+    ("settings_panel",): {"separator"},
+    ("selection",): {"dim", "border"},
+    ("annotations", "handles"): {"color"},
+}
+
+
+def validate_palette(palette: dict) -> None:
+    """【Matugen】【片段校验】检查 palette 仅含支持的颜色和模式，不接受普通偏好字段"""
+    fields = list(leaves(palette))
+    if not fields:
+        raise ValueError("empty palette")
+    for path, value in fields:
+        if path[-1] not in PALETTE_FIELDS.get(path[:-1], ()):
+            raise ValueError(f"unsupported palette field: {key_text(path)}")
+        if path == ("ui", "theme"):
+            valid = isinstance(value, str) and value in {"light", "dark", "system"}
+        else:
+            valid = isinstance(value, str) and re.fullmatch(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", value)
+        if not valid:
+            raise ValueError(f"invalid palette value: {key_text(path)}")
+
+
+def stage_palette(target: Path, palette: dict) -> None:
+    """【Matugen】【生成配色写入】在应用共享锁内更新 target 的 Matugen 分组，保留原配置格式与用户偏好"""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # 1. 【Matugen】【共享锁】沿用设置保存的锁路径，避免壁纸更新覆盖刚保存的开关
+    lock_path = target.with_suffix(".toml.history.lock")
+    descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(descriptor, "rb") as lock:
+        deadline = time.monotonic() + 1
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.008)
+        # 2. 【Matugen】【主题隔离】只写生成配色，壁纸变化可以在开关关闭时继续准备最新颜色
+        exists = target.exists()
+        is_json = target.suffix.lower() == ".json"
+        destination = target.read_bytes().decode("utf-8") if exists else ("{}" if is_json else "")
+        if is_json or destination.lstrip().startswith("{"):
+            root = json.loads(destination)
+            if not isinstance(root, dict) or ("matugen" in root and not isinstance(root["matugen"], dict)):
+                raise ValueError("configuration and Matugen section must be objects")
+            if root.get("matugen") == palette:
+                return
+            root["matugen"] = palette
+            merged = json.dumps(root, ensure_ascii=False, indent=2) + "\n"
+        else:
+            merged = merge_text(destination, {"matugen": palette})
+        if merged != destination:
+            write_config(target, merged, target.stat().st_mode & 0o777 if exists else 0o600)
 
 
 def write_config(target: Path, merged: str, mode: int) -> None:
@@ -207,15 +265,8 @@ def main() -> int:
     target = args.target.expanduser()
     try:
         snippet = tomllib.loads(args.snippet.expanduser().read_text(encoding="utf-8"))
-        exists = target.exists()
-        destination = target.read_bytes().decode("utf-8") if exists else ""
-        merged = merge_text(destination, snippet)
-        if merged == destination:
-            return 0
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if not exists:
-            backup_legacy(target)
-        write_config(target, merged, target.stat().st_mode & 0o777 if exists else 0o600)
+        validate_palette(snippet)
+        stage_palette(target, snippet)
     except (OSError, ValueError) as error:
         print(f"mark-shot-matugen-merge: {error} ({target} unchanged)", file=sys.stderr)
         return 1

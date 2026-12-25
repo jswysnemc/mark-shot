@@ -84,10 +84,14 @@ impl Palette {
     pub fn current() -> Self {
         let mode = Mode::current();
         let config = crate::config::get();
-        if config.theme_custom == 0 && !toolbar_has_explicit(&config.toolbar) {
+        if !super::custom_colors() && !toolbar_has_explicit(&config.toolbar) {
             return Self::new(mode);
         }
-        Self::from_theme(crate::theme::color::theme(), &config.toolbar, mode)
+        let mut palette = Self::from_theme(&super::color::theme(), &config.toolbar, mode);
+        if let Some(separator) = super::matugen().toolbar.separator {
+            palette.separator = separator;
+        }
+        palette
     }
 
     /// 【界面主题】【主题派生】从已解析主题与工具栏显式色生成完整 Palette，保留原版明暗尺寸与语义红色

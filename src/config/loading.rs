@@ -97,7 +97,7 @@ pub(super) fn warn_unknown_keys(text: &str, origin: &str) {
                 format!("{path}.{key}")
             };
             match (known.get(key), value) {
-                (None, _) if UNSET_BY_DEFAULT.contains(&full.as_str()) => {}
+                (None, _) if UNSET_BY_DEFAULT.contains(&full.as_str()) || full == "matugen" => {}
                 (None, _) => complain(format!("config: {origin}: unknown key {full}, ignoring it")),
                 // 1. 【配置】【独立校验】快捷键、翻译厂商和导出兼容字段由各自解析器处理，额外请求正文允许服务专有字段
                 (Some(_), _)

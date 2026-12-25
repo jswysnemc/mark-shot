@@ -56,3 +56,20 @@ fn reset_and_default_menu_option_keep_tool_inheritance_live() {
     assert!(state.save(common, "pen".into()));
     assert_eq!(state.value(fullscreen), "pen");
 }
+
+/// 【Matugen】【设置开关】无参数，在外观页激活控件两次并检查保存与重新读取的值
+#[cfg(target_os = "linux")]
+#[test]
+fn matugen_switch_saves_from_appearance_page() {
+    let mut state = Preferences::new(false).unwrap();
+    let index = entry("ui.apply_matugen");
+    assert_eq!(ENTRIES[index].page, super::Page::Appearance);
+    assert!(state.visible().contains(&index));
+    assert_eq!(state.value(index), "false");
+    for expected in [true, false] {
+        state.activate(Control::Row(index));
+        let saved = crate::config::preferences::load(&state.path).unwrap();
+        assert_eq!(saved.ui.apply_matugen, expected);
+        assert_eq!(state.value(index), expected.to_string());
+    }
+}

@@ -95,8 +95,8 @@ pub(super) fn wait(
     // 2. 【Wayland覆盖层】【外部主题】只处理真实配置事件，重复保存不会新增重绘，也不修改标注和导出颜色
     if theme_ready {
         match theme.unwrap().changed() {
-            Ok(Some(mode)) => {
-                crate::theme::apply_saved(mode);
+            Ok(Some(saved)) => {
+                crate::theme::apply_saved(saved);
                 runtime
                     .state
                     .events

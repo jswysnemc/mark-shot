@@ -31,6 +31,7 @@ macro_rules! section {
 
 mod component_theme;
 mod legacy_theme;
+pub(crate) mod matugen;
 mod values;
 pub use values::*;
 pub mod capture;
@@ -97,6 +98,8 @@ pub struct Config {
     pub recording: recording::Recording,
     pub desktop: desktop::Desktop,
     pub ui: Ui,
+    #[serde(default, skip_serializing_if = "matugen::Palette::is_empty")]
+    pub(crate) matugen: matugen::Palette,
     pub startup: Startup,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -144,6 +147,7 @@ impl Default for Config {
             recording: recording::Recording::default(),
             desktop: desktop::Desktop::default(),
             ui: Ui::default(),
+            matugen: matugen::Palette::default(),
             startup: Startup::default(),
             language: None,
             general: General::default(),
@@ -276,7 +280,13 @@ impl Config {
 }
 
 // ==========================================
-pub const TEMPLATE: &str = include_str!("config/default.toml");
+pub const TEMPLATE: &str = concat!(
+    include_str!("config/default.toml"),
+    "\n",
+    include_str!("config/default-ocr.toml"),
+    "\n\n",
+    include_str!("config/default-integrations.toml"),
+);
 pub const INITIAL: &str = "# 仅保存用户修改的偏好，未设置的字段继承当前版本默认值\n# 使用 mark-shot --default-config 查看完整配置参考\n";
 
 static CONFIG: OnceLock<Config> = OnceLock::new();

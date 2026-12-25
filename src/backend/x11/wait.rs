@@ -16,7 +16,7 @@ pub fn wait(display: &Display, wake: &Source, timeout: Option<Duration>) -> crat
 /// 【X11事件】【主题通知】按watch消费目录事件，返回保存主题是否改变，失败保留当前模式
 pub(crate) fn theme_changed(watch: Option<&crate::theme::config_watch::Watch>) -> bool {
     match watch.map(|watch| watch.changed()) {
-        Some(Ok(Some(mode))) => crate::theme::apply_saved(mode),
+        Some(Ok(Some(saved))) => crate::theme::apply_saved(saved),
         Some(Err(error)) => {
             log::error!("【X11主题】【配置读取】{error}");
             false

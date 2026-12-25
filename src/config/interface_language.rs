@@ -9,6 +9,8 @@ use std::{io, path::Path};
 pub struct Ui {
     pub language: String,
     pub theme: crate::theme::Mode,
+    #[serde(alias = "applyMatugen")]
+    pub apply_matugen: bool,
 }
 
 impl Ui {

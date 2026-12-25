@@ -183,20 +183,60 @@ pub(crate) fn path() -> Option<std::path::PathBuf> {
     super::loading::config_path()
 }
 
-/// 【主题配置】【通知读取】按 path 有界读取已保存主题，缺省或删除使用浅色；无效文件返回错误，不改变进程状态
-pub(crate) fn read_mode(path: &Path) -> io::Result<Mode> {
+/// 【主题配置】【通知状态】保存手动明暗模式及已启用的 Matugen 配色，供主题通知比较
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Saved {
+    pub(crate) mode: Mode,
+    pub(crate) matugen: super::matugen::Palette,
+}
+
+impl Saved {
+    /// 【主题配置】【生效状态】从 ui 和 palette 返回启用后的状态，缺少配色时沿用手动主题
+    pub(crate) fn new(ui: &super::Ui, palette: super::matugen::Palette) -> Self {
+        let matugen = if ui.apply_matugen {
+            palette
+        } else {
+            Default::default()
+        };
+        Self {
+            mode: matugen.ui.theme.unwrap_or(ui.theme),
+            matugen,
+        }
+    }
+}
+
+/// 【主题配置】【通知读取】按 path 有界读取保存的主题状态，缺失时返回默认，错误保留当前状态
+pub(crate) fn read_saved(path: &Path) -> io::Result<Saved> {
     let text = match super::persistence::read(path) {
         Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Mode::Light),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Saved::default()),
         Err(error) => return Err(error),
     };
     let root = super::document::root(path, &text)?;
-    Ok(root
-        .get("ui")
-        .and_then(|ui| ui.get("theme"))
-        .and_then(serde_json::Value::as_str)
-        .map(Mode::parse)
-        .unwrap_or_default())
+    let ui = root.get("ui");
+    let ui = super::Ui {
+        theme: ui
+            .and_then(|ui| ui.get("theme"))
+            .and_then(serde_json::Value::as_str)
+            .map(Mode::parse)
+            .unwrap_or_default(),
+        apply_matugen: ui
+            .and_then(|ui| ui.get("apply_matugen").or_else(|| ui.get("applyMatugen")))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or_default(),
+        ..super::Ui::default()
+    };
+    if !ui.apply_matugen {
+        return Ok(Saved::new(&ui, Default::default()));
+    }
+    let palette = root
+        .get("matugen")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(io::Error::other)?
+        .unwrap_or_default();
+    Ok(Saved::new(&ui, palette))
 }
 
 #[cfg(test)]

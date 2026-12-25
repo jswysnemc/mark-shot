@@ -9,8 +9,8 @@ use smithay_client_toolkit::reexports::calloop::{
 pub(super) fn source() -> Option<Watch> {
     let watch = Watch::current()?;
     match watch.changed() {
-        Ok(Some(mode)) => {
-            apply_saved(mode);
+        Ok(Some(saved)) => {
+            apply_saved(saved);
         }
         Ok(None) => {}
         Err(error) => log::error!("【Wayland主题】【首次同步】无法读取保存主题: {error}"),
@@ -29,8 +29,8 @@ pub(super) fn install<State: 'static>(
             Generic::new(watch, Interest::READ, Mode::Level),
             move |_, source, state| {
                 match source.changed() {
-                    Ok(Some(mode)) => {
-                        apply_saved(mode);
+                    Ok(Some(saved)) => {
+                        apply_saved(saved);
                         changed(state);
                     }
                     Ok(_) => {}

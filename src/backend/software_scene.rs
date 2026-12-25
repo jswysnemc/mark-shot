@@ -87,9 +87,7 @@ fn compose_area(frame: &Frame<'_>, target: &mut [u8], bgra: bool, dirty: IntRect
     }
     let hole = bounds(frame.selection, size);
     let hover = bounds(frame.hovered, size);
-    let pixel = crate::config::get()
-        .selection
-        .dim
+    let pixel = crate::theme::color::selection_dim()
         .color()
         .to_color_u8()
         .premultiply();

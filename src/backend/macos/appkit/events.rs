@@ -228,8 +228,8 @@ pub(crate) fn next(deadline: Option<Instant>, watch: Option<&Watch>) -> Event {
         let mut kind = Kind::Wake;
         if let Some(watch) = watch {
             match watch.changed() {
-                Ok(Some(mode)) => {
-                    crate::theme::apply_saved(mode);
+                Ok(Some(saved)) => {
+                    crate::theme::apply_saved(saved);
                     kind = Kind::Theme;
                 }
                 Ok(None) => (),

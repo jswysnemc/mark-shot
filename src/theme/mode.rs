@@ -1,12 +1,9 @@
 //! 【界面主题】【进程状态】按需切换主题，不创建定时器或长期工作线程
 
 use super::Rgba;
-use crate::config::Theme;
+use crate::config::{self, Theme, interface_theme::Saved, matugen::Palette};
 use serde::{Deserialize, Deserializer, Serialize};
-use std::sync::{
-    OnceLock,
-    atomic::{AtomicU8, Ordering},
-};
+use std::sync::{OnceLock, RwLock};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -42,13 +39,7 @@ impl Mode {
 
     /// 【界面主题】【当前模式】返回进程切换值或启动配置，无参数，不访问磁盘
     pub fn current() -> Self {
-        match OVERRIDE.load(Ordering::Relaxed) {
-            1 => Self::Light,
-            2 => Self::Dark,
-            3 => Self::System,
-            _ => crate::config::get().ui.theme,
-        }
-        .resolved()
+        saved().mode.resolved()
     }
 
     /// 【界面主题】【系统解析】无参数，返回明确的明暗模式，系统模式使用平台偏好
@@ -86,44 +77,69 @@ impl<'de> Deserialize<'de> for Mode {
     }
 }
 
-static OVERRIDE: AtomicU8 = AtomicU8::new(0);
+static SAVED: RwLock<Option<Saved>> = RwLock::new(None);
 static LIGHT: OnceLock<Theme> = OnceLock::new();
 static DARK: OnceLock<Theme> = OnceLock::new();
 
-/// 【界面主题】【当前令牌】返回当前主题，首次切换只准备一套替代颜色并保留原版尺寸，无参数
-pub(super) fn theme() -> &'static Theme {
-    let config = crate::config::get();
-    let mode = Mode::current();
+/// 【界面主题】【生效状态】返回已发布的配色状态；启动后的首次读取使用启动配置
+pub(crate) fn saved() -> Saved {
+    SAVED
+        .read()
+        .unwrap_or_else(|error| error.into_inner())
+        .unwrap_or_else(|| {
+            let config = config::get();
+            Saved::new(&config.ui, config.matugen)
+        })
+}
+
+/// 【界面主题】【生成配色】返回当前启用的 Matugen 配色，关闭时返回空配色
+pub(crate) fn matugen() -> Palette {
+    saved().matugen
+}
+
+/// 【界面主题】【自定义配色】返回生成配色或手动角色颜色是否生效
+pub(crate) fn custom_colors() -> bool {
+    config::get().theme_custom != 0 || !matugen().is_empty()
+}
+
+/// 【界面主题】【当前令牌】返回当前角色颜色和启动时的界面尺寸，不访问配置文件
+pub(super) fn theme() -> Theme {
+    let saved = saved();
+    let mode = saved.mode.resolved();
     let cache = if mode == Mode::Dark { &DARK } else { &LIGHT };
-    cache.get_or_init(|| crate::config::interface_theme::with_mode(config, mode))
+    let mut theme = cache
+        .get_or_init(|| config::interface_theme::with_mode(config::get(), mode))
+        .clone();
+    saved.matugen.apply(&mut theme);
+    theme
 }
 
-/// 【界面主题】【继承切换】返回启动后是否执行过切换，无参数；配置测试仍使用各自解析得到的继承值
+/// 【界面主题】【继承切换】返回是否应使用当前运行时角色；独立解析的配置仍可使用自己的继承色
 pub(super) fn overridden() -> bool {
-    OVERRIDE.load(Ordering::Relaxed) != 0
+    SAVED
+        .read()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_some()
+        || !matugen().is_empty()
 }
 
-/// 【界面主题】【切换保存】先保存另一个主题再更新进程状态，返回新模式；保存失败保持当前颜色
+/// 【界面主题】【切换保存】保存相反的手动主题并关闭 Matugen，成功返回新模式
 pub fn toggle() -> std::io::Result<Mode> {
     let mode = Mode::current().opposite();
-    crate::config::interface_theme::save(mode)?;
-    apply_saved(mode);
+    config::interface_theme::save(mode)?;
+    apply_saved(Saved {
+        mode,
+        ..Saved::default()
+    });
     log::info!("【界面主题】【切换保存】当前主题: {}", mode.name());
     Ok(mode)
 }
 
-/// 【界面主题】【外部更新】将 mode 用于本进程，返回是否改变可见主题，不重新保存文件或初始化后台线程
-pub(crate) fn apply_saved(mode: Mode) -> bool {
-    let changed = Mode::current() != mode.resolved();
-    OVERRIDE.store(
-        match mode {
-            Mode::Light => 1,
-            Mode::Dark => 2,
-            Mode::System => 3,
-        },
-        Ordering::Relaxed,
-    );
-    changed
+/// 【界面主题】【外部更新】应用已保存的配色状态，返回可见外观是否变化，不写配置文件
+pub(crate) fn apply_saved(next: Saved) -> bool {
+    let previous = saved();
+    *SAVED.write().unwrap_or_else(|error| error.into_inner()) = Some(next);
+    previous.mode.resolved() != next.mode.resolved() || previous.matugen != next.matugen
 }
 
 /// 【界面主题】【快捷键识别】按 chord 使用统一动作配置识别切换快捷键，返回是否匹配

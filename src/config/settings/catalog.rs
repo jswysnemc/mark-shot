@@ -173,9 +173,19 @@ impl Entry {
                 "界面语言；环境变量覆盖时以环境为准",
                 "Interface language; environment override takes priority",
             ),
+            #[cfg(target_os = "linux")]
+            ("ui", "theme") => (
+                "选择手动界面主题，同时关闭 Matugen 配色",
+                "Choose an interface theme and turn off Matugen colors",
+            ),
+            #[cfg(not(target_os = "linux"))]
             ("ui", "theme") => (
                 "立即切换截图与原生窗口配色",
                 "Immediately changes editor and window colors",
+            ),
+            ("ui", "apply_matugen") => (
+                "使用 Matugen 为 Mark Shot 生成的配色。尚未生成时沿用当前主题",
+                "Use the Matugen palette generated for Mark Shot. Keeps the current theme until a palette is available",
             ),
             ("notifications", "enabled") => (
                 "复制或保存完成时发送桌面通知",
@@ -355,6 +365,15 @@ pub(super) const BASE: &[Entry] = &[
         "界面主题",
         "Theme",
         Kind::Segments(&["light", "dark", "system"])
+    ),
+    #[cfg(target_os = "linux")]
+    entry!(
+        Appearance,
+        "ui",
+        "apply_matugen",
+        "应用 Matugen 配色",
+        "Apply Matugen colors",
+        Kind::Toggle
     ),
     entry!(
         Appearance,

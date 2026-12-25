@@ -1,6 +1,6 @@
 # DMS/Dux matugen → mark-shot theme snippet
 # Rendered by matugen to ~/.cache/matugen/mark-shot.toml, then merged into
-# ~/.config/mark-shot/config.toml by scripts/mark-shot-matugen-merge.py.
+# the Matugen section of the Mark Shot config by scripts/mark-shot-matugen-merge.py.
 [ui]
 theme = "{{mode}}"
 

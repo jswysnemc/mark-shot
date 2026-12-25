@@ -10,7 +10,7 @@ pub(super) struct Colors {
 
 /// 【画布滚动条】【状态颜色】按 mode、pressed、thumb_hover 与 hover 返回控件配色，不读取原图
 pub(super) fn colors(mode: Mode, pressed: bool, thumb_hover: bool, hover: bool) -> Colors {
-    if crate::config::get().theme_custom != 0 {
+    if crate::theme::custom_colors() {
         let palette = Palette::current();
         let theme = crate::theme::color::theme();
         return Colors {

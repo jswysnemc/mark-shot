@@ -61,7 +61,7 @@ pub(in crate::app) fn draw(
             if let Some(path) = shade.finish() {
                 painter.fill_path_rule(
                     &path,
-                    crate::config::get().selection.dim,
+                    crate::theme::color::selection_dim(),
                     FillRule::EvenOdd,
                 );
             }

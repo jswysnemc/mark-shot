@@ -37,11 +37,10 @@ impl MenuStyle {
     /// 【下拉与菜单】【当前主题】未自定义主题时保留原版明暗令牌，否则按当前配置主题生成菜单配色
     pub fn current() -> Self {
         let mode = Mode::current();
-        let config = crate::config::get();
-        if config.theme_custom == 0 {
+        if !crate::theme::custom_colors() {
             return Self::new(mode);
         }
-        Self::from_theme(crate::theme::color::theme(), mode)
+        Self::from_theme(&crate::theme::color::theme(), mode)
     }
 
     /// 【下拉与菜单】【主题派生】从已解析主题生成菜单配色，保持选中、悬停与危险状态层次

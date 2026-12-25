@@ -13,7 +13,7 @@ pub(super) fn hole_radius(radius: f32) -> f32 {
 }
 
 pub(super) fn dim_pixel() -> [u8; 4] {
-    let crate::theme::Rgba(r, g, b, a) = crate::config::get().selection.dim;
+    let crate::theme::Rgba(r, g, b, a) = crate::theme::color::selection_dim();
     let px = tiny_skia::ColorU8::from_rgba(r, g, b, a).premultiply();
     [px.red(), px.green(), px.blue(), px.alpha()]
 }
@@ -62,7 +62,7 @@ pub(super) fn draw_selection_border_fast(
     }
     // 1. 【快速拖动】【直角边框】零圆角时四边即完整框线，只填充与损坏范围相交的边，避免反复栅格化整圈描边
     if radius <= 0.0 && edges.top && edges.bottom && edges.left && edges.right {
-        let color = cfg.border.get().color();
+        let color = crate::theme::color::selection_border().color();
         let strips = [
             Rect::from_ltrb(
                 sel.left() - width,
@@ -108,7 +108,7 @@ pub(super) fn draw_selection_border_fast(
         edges.bottom && edges.left,
     ) && let Some(outline) = path.stroke(&stroke, p.scale())
     {
-        p.fill_path(&outline, cfg.border.get().color());
+        p.fill_path(&outline, crate::theme::color::selection_border().color());
     }
 }
 
@@ -159,7 +159,7 @@ pub(super) fn draw_selection_border(
                 super::fixed_path::fill_border(
                     p,
                     &outline,
-                    cfg.border.get().color(),
+                    crate::theme::color::selection_border().color(),
                     sel.inset(inset, inset),
                 );
             }
@@ -203,7 +203,7 @@ pub(super) fn draw_hole_corners(
         return;
     }
 
-    let dim = crate::config::get().selection.dim;
+    let dim = crate::theme::color::selection_dim();
 
     // corner point, then the direction the rectangle's interior lies in
     let corners = [

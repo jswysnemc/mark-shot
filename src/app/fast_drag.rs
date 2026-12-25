@@ -329,6 +329,7 @@ pub(super) fn render_fast_monitor(
     *dimmed_for = selection_zone;
     let key = crate::editor::canvas_navigation::state::FrameKey {
         baked_background: false,
+        dim: crate::theme::color::selection_dim(),
         view: editor_state.canvas_transform(),
         selection: local_sel,
         offset,

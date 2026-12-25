@@ -165,7 +165,14 @@ fn draw_settings_content(
                 let sep_x = (cell.left() + cell.width() * 0.5).floor();
                 let sep_y = cell.top() + (cell.height() - sep_h) * 0.5;
                 if let Some(sep_rect) = Rect::from_xywh(sep_x, sep_y, 1.0, sep_h) {
-                    p.fill_rounded(sep_rect, 0.5, palette.separator);
+                    p.fill_rounded(
+                        sep_rect,
+                        0.5,
+                        crate::theme::matugen()
+                            .settings_panel
+                            .separator
+                            .unwrap_or(palette.separator),
+                    );
                 }
             }
         }

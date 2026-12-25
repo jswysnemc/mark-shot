@@ -11,7 +11,7 @@ pub(crate) use system_watch::{SystemWatch, watch as watch_system};
 pub mod toolbar;
 pub mod window;
 pub use mode::Mode;
-pub(crate) use mode::apply_saved;
+pub(crate) use mode::{apply_saved, custom_colors, matugen};
 pub use mode::{is_toggle, toggle};
 pub use roles::Role;
 
@@ -85,7 +85,7 @@ pub mod color {
     use super::Rgba;
 
     /// 【界面主题】【共享令牌】返回当前进程共享主题，无参数，不访问磁盘
-    pub fn theme() -> &'static crate::config::Theme {
+    pub fn theme() -> crate::config::Theme {
         super::mode::theme()
     }
 
@@ -93,6 +93,22 @@ pub mod color {
     pub fn panel() -> Rgba {
         theme().background
     }
+    /// 【Matugen】【选区遮罩】返回生成的遮罩色，缺失或关闭时使用用户配置
+    pub(crate) fn selection_dim() -> Rgba {
+        super::matugen()
+            .selection
+            .dim
+            .unwrap_or_else(|| crate::config::get().selection.dim)
+    }
+
+    /// 【Matugen】【选区描边】返回生成的描边色，缺失或关闭时使用当前用户主题
+    pub(crate) fn selection_border() -> Rgba {
+        super::matugen()
+            .selection
+            .border
+            .unwrap_or_else(|| crate::config::get().selection.border.get())
+    }
+
     /// main color of elements on the panel, like text, seperators and etc
     pub fn foreground() -> Rgba {
         theme().foreground

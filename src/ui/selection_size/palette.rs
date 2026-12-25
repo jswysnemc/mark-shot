@@ -21,8 +21,7 @@ impl Colors {
     /// 【选区尺寸】【当前配色】按当前主题返回共用字段与弹层颜色，无参数，不改变输入状态
     pub fn current() -> Self {
         let mode = Mode::current();
-        let config = crate::config::get();
-        if config.theme_custom == 0 {
+        if !crate::theme::custom_colors() {
             return Self::new(mode);
         }
         let theme = crate::theme::color::theme();

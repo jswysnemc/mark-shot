@@ -372,8 +372,8 @@ pub fn run(spec: WindowSpec, content: impl WindowContent + 'static) -> crate::Ap
         }
         if let Some(watch) = &theme {
             match watch.changed() {
-                Ok(Some(mode)) => {
-                    crate::theme::apply_saved(mode);
+                Ok(Some(saved)) => {
+                    crate::theme::apply_saved(saved);
                     main.dirty = true;
                     if let Some((_, child)) = &mut dialog {
                         child.dirty = true;

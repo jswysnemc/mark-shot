@@ -326,6 +326,15 @@ pub fn write(path: &Path, changes: &[(String, Value)]) -> io::Result<()> {
             toml::from_str::<super::Config>(text).map_err(io::Error::other)?;
         }
         let mut changes = changes.to_vec();
+        // 1. 【界面主题】【手动选择】手动选择明暗时退出 Matugen，主题与开关一次保存
+        if changes.iter().any(|(path, _)| path == "ui.theme")
+            && ["apply_matugen", "applyMatugen"]
+                .into_iter()
+                .any(|key| root["ui"][key].as_bool() == Some(true))
+            && !changes.iter().any(|(path, _)| path == "ui.apply_matugen")
+        {
+            changes.push(("ui.apply_matugen".into(), false.into()));
+        }
         let resets: Vec<_> = changes
             .iter()
             .flat_map(|(path, _)| {

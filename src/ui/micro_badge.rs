@@ -80,7 +80,7 @@ fn colors(opacity: f32) -> (Rgba, Rgba, Rgba, Rgba) {
     let palette = Palette::current();
     let clamp = opacity.clamp(0.0, 1.0);
     let scale_alpha = |c: Rgba| c.with_alpha((f32::from(c.alpha()) * clamp).round() as u8);
-    if crate::config::get().theme_custom != 0 {
+    if crate::theme::custom_colors() {
         return (
             scale_alpha(palette.panel_fill),
             scale_alpha(palette.panel_border),

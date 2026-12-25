@@ -23,6 +23,7 @@ pub(crate) struct SliderDrag {
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct FrameKey {
     pub baked_background: bool,
+    pub dim: crate::theme::Rgba,
     pub view: ViewTransform,
     pub selection: Option<Rect>,
     pub offset: (f32, f32),

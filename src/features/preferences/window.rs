@@ -317,11 +317,6 @@ impl Preferences {
             Ok(values) => {
                 self.values = values;
                 self.source = crate::config::settings_store::source(&self.path).unwrap_or_default();
-                if !cfg!(test) {
-                    crate::theme::apply_saved(crate::theme::Mode::parse(
-                        self.values["ui"]["theme"].as_str().unwrap_or("light"),
-                    ));
-                }
                 self.status = ENTRIES
                     .iter()
                     .find(|entry| entry.section == section && entry.key == key)

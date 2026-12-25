@@ -149,8 +149,11 @@ pub(super) fn render_dirty_monitors(
                 .frames
                 .get(i)
                 .and_then(|key| *key)
-                .is_some_and(|key| key.view.is_identity() && !key.baked_background)
-        {
+                .is_some_and(|key| {
+                    key.view.is_identity()
+                        && !key.baked_background
+                        && key.dim == crate::theme::color::selection_dim()
+                }) {
             render_fast_monitor(editor_state, i, &frame, &mut pacing.dimmed_for[i])
         } else {
             None
@@ -347,6 +350,7 @@ pub(super) fn render_monitor(
     };
     let key = crate::editor::canvas_navigation::state::FrameKey {
         baked_background: editor_state.region_rendering.baked_background,
+        dim: crate::theme::color::selection_dim(),
         view,
         selection: local_sel,
         offset,
@@ -359,11 +363,16 @@ pub(super) fn render_monitor(
         .frames
         .resize(editor_state.placements.len(), None);
     let previous_key = editor_state.navigation.frames[i];
-    if previous_key.is_some_and(|previous| previous.baked_background != key.baked_background) {
+    // 1. 【截图主题】【遮罩失效】更换遮罩后刷新整帧，避免局部绘制复用上一套配色
+    let dim_changed = previous_key.is_some_and(|previous| previous.dim != key.dim);
+    if dim_changed
+        || previous_key.is_some_and(|previous| previous.baked_background != key.baked_background)
+    {
         dirty_rect = None;
     }
-    let background_changed = previous_key != Some(key)
-        && (!view.is_identity() || previous_key.is_some_and(|key| !key.view.is_identity()));
+    let background_changed = dim_changed
+        || previous_key != Some(key)
+            && (!view.is_identity() || previous_key.is_some_and(|key| !key.view.is_identity()));
     editor_state.navigation.frames[i] = Some(key);
     let text_caret_visible = super::text_caret::visible(editor_state);
 

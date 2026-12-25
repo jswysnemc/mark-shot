@@ -278,8 +278,8 @@ impl Overlay {
             }
             if let Some(watch) = &self.theme {
                 match watch.changed() {
-                    Ok(Some(mode)) => {
-                        crate::theme::apply_saved(mode);
+                    Ok(Some(saved)) => {
+                        crate::theme::apply_saved(saved);
                         return Ok(OverlayEvent::ThemeChanged);
                     }
                     Ok(None) => {}

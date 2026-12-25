@@ -21,6 +21,10 @@ pub fn current() -> Arc<super::Config> {
 /// 【应用设置】【保存发布】从 path 读取已保存配置并发布给输出与识别流程，返回错误；界面几何仍沿用启动配置
 pub fn reload(path: &Path) -> io::Result<()> {
     let mut config = load(path)?;
+    crate::theme::apply_saved(super::interface_theme::Saved::new(
+        &config.ui,
+        config.matugen,
+    ));
     super::runtime_overrides::apply(&mut config);
     crate::keys::reload(&config.keys.0);
     *CURRENT

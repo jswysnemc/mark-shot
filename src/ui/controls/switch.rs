@@ -49,7 +49,7 @@ pub fn switch(painter: &mut Painter<'_>, bounds: Rect, checked: bool, hovered: b
             if checked {
                 palette.on_accent
             } else if crate::theme::Mode::current() == crate::theme::Mode::Dark {
-                if crate::config::get().theme_custom == 0 {
+                if !crate::theme::custom_colors() {
                     crate::theme::Rgba(212, 212, 218, 255)
                 } else {
                     palette.text

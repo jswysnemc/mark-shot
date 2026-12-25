@@ -131,7 +131,11 @@ fn content(p: &mut Painter<'_>, toolbar: &Toolbar) {
                 )
             };
             if let Some(separator) = separator {
-                p.fill_rounded(separator, 0.5, menu.separator);
+                let color = crate::theme::matugen()
+                    .toolbar
+                    .separator
+                    .unwrap_or(menu.separator);
+                p.fill_rounded(separator, 0.5, color);
             }
             continue;
         };

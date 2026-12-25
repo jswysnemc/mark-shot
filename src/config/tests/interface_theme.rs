@@ -159,3 +159,35 @@ fn custom_theme_colors_drive_toolbar_menu_and_window_palettes() {
     assert_eq!(window.on_accent, on_accent);
     assert_eq!(window.error, error);
 }
+
+/// 【Matugen】【手动主题恢复】无参数，验证切换开关和手动主题均保留两套配色及界面尺寸
+#[test]
+fn matugen_toggle_preserves_the_manual_theme_and_generated_palette() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("config.toml");
+    std::fs::write(&path, "[ui]\ntheme='light'\n[theme]\nbackground='#112233'\nfont_size=14.0\n[matugen.ui]\ntheme='dark'\n[matugen.theme]\nbackground='#663355'\n").unwrap();
+    for (enabled, mode, background) in [
+        (false, Mode::Light, "#112233"),
+        (true, Mode::Dark, "#663355"),
+        (false, Mode::Light, "#112233"),
+    ] {
+        super::super::preferences::write(&path, "ui", "apply_matugen", enabled.into()).unwrap();
+        let config = super::super::preferences::load(&path).unwrap();
+        let saved = read_saved(&path).unwrap();
+        assert_eq!(saved, Saved::new(&config.ui, config.matugen));
+        assert_eq!(saved.mode, mode);
+        let mut theme = with_mode(&config, saved.mode);
+        saved.matugen.apply(&mut theme);
+        assert_eq!(
+            theme.background,
+            crate::theme::Rgba::parse_hex(background).unwrap()
+        );
+        assert_eq!(theme.font_size, 14.0);
+    }
+    super::super::preferences::write(&path, "ui", "apply_matugen", true.into()).unwrap();
+    save_at(&path, Mode::System).unwrap();
+    let config = super::super::preferences::load(&path).unwrap();
+    assert_eq!(config.ui.theme, Mode::System);
+    assert!(!config.ui.apply_matugen);
+    assert!(!config.matugen.is_empty());
+}
