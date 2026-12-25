@@ -9,6 +9,7 @@ use std::{
 pub(super) struct Payload {
     bytes: Arc<[u8]>,
     image: bool,
+    image_types: &'static [&'static str],
     bitmap: OnceLock<Result<Arc<[u8]>, String>>,
 }
 
@@ -22,6 +23,7 @@ impl Payload {
         Self {
             bytes,
             image,
+            image_types: image_formats::current_types(),
             bitmap: OnceLock::new(),
         }
     }
@@ -29,12 +31,7 @@ impl Payload {
     /// 【Wayland剪贴板】【类型列表】无参数，返回图片或 UTF-8 文字支持的类型列表
     pub fn mimes(&self) -> &[&str] {
         if self.image {
-            &[
-                image_formats::PNG,
-                image_formats::BMP,
-                image_formats::X_BMP,
-                "x-kde-force-image-copy",
-            ]
+            self.image_types
         } else {
             &["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"]
         }
@@ -44,9 +41,6 @@ impl Payload {
     pub fn bytes(&self, mime: &str) -> crate::AppResult<Option<Arc<[u8]>>> {
         if !self.mimes().contains(&mime) {
             return Ok(None);
-        }
-        if mime == "x-kde-force-image-copy" {
-            return Ok(Some(Arc::from([])));
         }
         if self.image && matches!(mime, image_formats::BMP | image_formats::X_BMP) {
             let bitmap = self.bitmap.get_or_init(|| {

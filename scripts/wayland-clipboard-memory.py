@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""【图片剪贴板回归】【真实协议】在私有输出验证 ext/wlr、重复粘贴、KDE MIME 和接管释放"""
+"""【图片剪贴板回归】【真实协议】在私有输出验证 ext/wlr、重复粘贴、图片格式 和接管释放"""
 
 import argparse
 from contextlib import contextmanager
@@ -63,13 +63,12 @@ def check(options, protocol, primary=False):
                 sampler.mark("serving")
                 selection = ["--primary"] if primary else []
                 types = subprocess.check_output(["wl-paste", *selection, "--list-types"], timeout=5).decode().splitlines()
-                assert "image/png" in types and "x-kde-force-image-copy" in types
+                assert {"image/png", "image/bmp", "image/x-bmp"} <= set(types), types
                 for index in range(2):
                     target = root / f"paste-{index}.png"
                     with target.open("wb") as stream:
                         subprocess.run(["wl-paste", *selection, "--type", "image/png"], stdout=stream, check=True, timeout=30)
                     assert digest(target) == digest(options.png), "clipboard changed the original PNG bytes"
-                assert subprocess.check_output(["wl-paste", *selection, "--type", "x-kde-force-image-copy"], timeout=5) == b""
                 sampler.mark("takeover")
                 subprocess.run(["wl-copy", *selection, "--clear"], check=True)
                 assert process.wait(timeout=5) == 0, "clipboard helper did not exit cleanly"

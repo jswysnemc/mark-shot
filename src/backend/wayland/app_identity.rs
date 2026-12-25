@@ -4,14 +4,14 @@ pub(crate) const APP_ID: &str = "io.github.jswysnemc.MarkShot";
 
 /// 【Wayland窗口】【桌面匹配】按 requested 与 desktop 返回协议应用标识，KDE 匹配桌面图标，其他桌面保持现有身份
 fn for_desktop<'a>(requested: &'a str, desktop: &str) -> &'a str {
-    if desktop
+    if is_kde(desktop) { APP_ID } else { requested }
+}
+
+/// 【Wayland桌面】【KDE识别】按 desktop 的会话名称判断是否使用 Plasma，返回匹配结果
+pub(super) fn is_kde(desktop: &str) -> bool {
+    desktop
         .split(':')
         .any(|name| name.eq_ignore_ascii_case("KDE") || name.eq_ignore_ascii_case("PLASMA"))
-    {
-        APP_ID
-    } else {
-        requested
-    }
 }
 
 /// 【Wayland窗口】【当前身份】按 requested 返回当前桌面协议应用标识，不更改内部窗口编号或单实例标识

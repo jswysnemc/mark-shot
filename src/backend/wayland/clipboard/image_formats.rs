@@ -8,7 +8,19 @@ use std::{
 pub(super) const PNG: &str = "image/png";
 pub(super) const BMP: &str = "image/bmp";
 pub(super) const X_BMP: &str = "image/x-bmp";
-pub(super) const TYPES: [&str; 3] = [PNG, BMP, X_BMP];
+/// 【图片剪贴板】【格式选择】按 desktop 返回实际能交付的格式，Plasma 统一使用 PNG
+pub(super) fn types_for_desktop(desktop: &str) -> &'static [&'static str] {
+    if super::super::app_identity::is_kde(desktop) {
+        &[PNG]
+    } else {
+        &[PNG, BMP, X_BMP]
+    }
+}
+
+/// 【图片剪贴板】【当前格式】无参数，返回当前 Wayland 会话的图片格式列表
+pub(super) fn current_types() -> &'static [&'static str] {
+    types_for_desktop(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default())
+}
 
 /// 【图片剪贴板】【位图编码】从 source 的 PNG 生成匿名 BMP 文件，返回文件；图像内存有界，透明区域合成到白底
 pub(super) fn bitmap(source: &File) -> io::Result<File> {
@@ -45,6 +57,17 @@ pub(super) fn bitmap(source: &File) -> io::Result<File> {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    /// 【剪贴板格式测试】【桌面类型】验证 Plasma 仅公开 PNG，其他桌面保留位图兼容格式
+    #[test]
+    fn plasma_offers_png_and_other_desktops_keep_bitmap_formats() {
+        for desktop in ["KDE", "ubuntu:PLASMA", "kde"] {
+            assert_eq!(types_for_desktop(desktop), &[PNG]);
+        }
+        for desktop in ["GNOME", "sway", "", "not-kde"] {
+            assert_eq!(types_for_desktop(desktop), &[PNG, BMP, X_BMP]);
+        }
+    }
 
     /// 【剪贴板格式测试】【位图兼容】无参数，验证标准 BMP 保留尺寸和不透明颜色，透明区域变成白底，无返回值
     #[test]

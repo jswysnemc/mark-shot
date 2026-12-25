@@ -54,7 +54,7 @@ impl ImageSource {
     }
 
     /// 【图片剪贴板】【数据发送】按独立文件偏移把完整 PNG 写入 output，返回传输结果，多次粘贴不共享读取位置
-    pub(super) fn send(&self, mut output: impl Write) -> io::Result<()> {
+    fn send(&self, mut output: impl Write) -> io::Result<()> {
         Self::send_file(&self.file, self.bytes, &mut output)
     }
 
@@ -82,20 +82,11 @@ impl ImageSource {
         Ok(())
     }
 
-    /// 【图片剪贴板】【发送到 fd】清除 fd 的非阻塞标志后按 mime 完整发送对应图像，返回传输结果
-    pub(super) fn send_fd(&self, fd: impl Into<OwnedFd>, mime: &str) -> io::Result<()> {
-        // 1. 【图片剪贴板】【管道配置】发送线程清除接收端传入的非阻塞标志，避免写满管道时中止图片
-        let file = File::from(fd.into());
-        let flags = nix::fcntl::OFlag::from_bits_truncate(nix::fcntl::fcntl(
-            &file,
-            nix::fcntl::FcntlArg::F_GETFL,
-        )?);
-        nix::fcntl::fcntl(
-            &file,
-            nix::fcntl::FcntlArg::F_SETFL(flags & !nix::fcntl::OFlag::O_NONBLOCK),
-        )?;
+    /// 【图片剪贴板】【发送到 fd】按 mime 向 fd 写入完整图像，返回结果；管道持续阻塞时超时退出
+    pub(super) fn send_fd(&self, fd: OwnedFd, mime: &str) -> io::Result<()> {
+        let output = super::pipe_writer::PipeWriter::new(fd, std::time::Duration::from_secs(30))?;
         match mime {
-            super::image_formats::PNG => self.send(&file),
+            super::image_formats::PNG => self.send(output),
             super::image_formats::BMP | super::image_formats::X_BMP => {
                 // 2. 【图片剪贴板】【按需缓存】并发请求只编码一次，驻留服务持有匿名文件而非完整位图堆缓冲
                 let bitmap = self.bitmap.get_or_init(|| {
@@ -104,7 +95,7 @@ impl ImageSource {
                 let bitmap = bitmap
                     .as_ref()
                     .map_err(|error| io::Error::other(error.clone()))?;
-                Self::send_file(bitmap, bitmap.metadata()?.len(), &file)
+                Self::send_file(bitmap, bitmap.metadata()?.len(), output)
             }
             _ => Err(io::Error::other("unsupported clipboard image format")),
         }

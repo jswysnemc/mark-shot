@@ -107,7 +107,7 @@ def run(binary, root):
                 exported = read_output(process)
                 assert exported.startswith(b"\x89PNG\r\n\x1a\n"), "capture did not output PNG"
                 types = subprocess.check_output(["wl-paste", "--list-types"], env=environment, timeout=5).decode().splitlines()
-                assert "image/png" in types and "x-kde-force-image-copy" in types, types
+                assert {"image/png", "image/bmp", "image/x-bmp"} <= set(types), types
                 actual = subprocess.check_output(["wl-paste", "--type", "image/png"], env=environment, timeout=5)
                 assert actual == exported, "clipboard image differed from stdout"
                 assert process.poll() is None, "clipboard owner exited before takeover"

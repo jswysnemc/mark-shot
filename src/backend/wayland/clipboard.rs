@@ -7,7 +7,9 @@ pub mod ext_data_control;
 mod image_formats;
 mod image_service;
 mod image_source;
+mod image_transfers;
 mod payload;
+mod pipe_writer;
 mod transfer;
 
 use std::time::Duration;

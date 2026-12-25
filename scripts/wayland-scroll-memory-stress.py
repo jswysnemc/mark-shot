@@ -118,8 +118,6 @@ def run(options):
                             with destination.open("rb") as stream:
                                 assert struct.unpack(">II", stream.read(24)[16:]) == (3200, 1800 + options.steps * 48)
                         assert digests[0] == digests[1], "repeated clipboard reads differ"
-                        assert subprocess.check_output(["wl-paste", "--type", "x-kde-force-image-copy"],
-                                                       env=session.environment(), timeout=5) == b""
                         subprocess.run(["wl-copy", "--clear"], env=session.environment(), check=True)
                         BASELINE.SCROLL.wait(lambda: not isolated_processes(root / "app"), "clipboard helper did not exit after takeover")
                     BASELINE.stable(sampler, "exited", 0.5)

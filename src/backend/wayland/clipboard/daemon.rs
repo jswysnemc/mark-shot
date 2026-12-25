@@ -56,25 +56,11 @@ pub fn cli(args: impl Iterator<Item = String>) {
     });
 
     let len = buf.len();
-    let kind = if text { "text" } else { "image" };
     let target = if primary { "primary" } else { "clipboard" };
-    let sources = if text {
-        vec![MimeSource {
-            source: Source::Bytes(buf.into()),
-            mime_type: MimeType::Text,
-        }]
-    } else {
-        vec![
-            MimeSource {
-                source: Source::Bytes(buf.into()),
-                mime_type: MimeType::Specific("image/png".to_string()),
-            },
-            MimeSource {
-                source: Source::Bytes(Vec::new().into()),
-                mime_type: MimeType::Specific("x-kde-force-image-copy".to_string()),
-            },
-        ]
-    };
+    let sources = vec![MimeSource {
+        source: Source::Bytes(buf.into()),
+        mime_type: MimeType::Text,
+    }];
 
     // the parent reads this line: empty once the selection is ours
     let mut stdout = std::io::stdout();
@@ -82,7 +68,7 @@ pub fn cli(args: impl Iterator<Item = String>) {
         Ok(copy) => {
             let _ = writeln!(stdout);
             let _ = stdout.flush();
-            info!("serving {len} bytes of {kind} to {target}");
+            info!("serving {len} bytes of text to {target}");
             let started = Instant::now();
             match copy.serve() {
                 Ok(()) => info!("taken over after {:.1?}", started.elapsed()),
