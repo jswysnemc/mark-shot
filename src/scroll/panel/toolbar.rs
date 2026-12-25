@@ -106,7 +106,7 @@ fn draw_ghost_button(
     } else if down {
         (Some(style.ghost_pressed), palette.text)
     } else if active {
-        (Some(style.ghost_hover), palette.text)
+        (Some(palette.control_hover_fill), palette.text)
     } else {
         (None, palette.text)
     };

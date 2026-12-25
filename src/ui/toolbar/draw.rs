@@ -1,10 +1,6 @@
 //! 【截图工具栏】【面板绘制】统一绘制外框、握柄、分隔线、按钮外观与主图标及下拉箭头
 
-use super::{
-    Orientation, Toolbar, ToolbarButton, ToolbarItem, button,
-    button::{ButtonFill, CARET_SIZE},
-    icons,
-};
+use super::{Orientation, Toolbar, ToolbarButton, ToolbarItem, button, button::CARET_SIZE, icons};
 use crate::{
     renderer::{Painter, paths::rounded_rect_path},
     theme::{Rgba, toolbar::Palette},
@@ -150,12 +146,7 @@ fn content(p: &mut Painter<'_>, toolbar: &Toolbar) {
         let visual = button::visual(*button, disabled, hovered, selected, cfg.icon.get());
         let radius = button::radius(cell);
         if let Some(fill) = visual.fill {
-            match fill {
-                ButtonFill::Solid(color) => p.fill_rounded(cell, radius, color),
-                ButtonFill::Gradient(top, bottom) => {
-                    p.fill_rounded_gradient(cell, radius, top.color(), bottom.color());
-                }
-            }
+            p.fill_rounded(cell, radius, fill);
         }
         if let Some(border) = visual.border {
             stroke_button_border(p, cell, radius, border);

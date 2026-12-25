@@ -29,24 +29,42 @@ impl Palette {
         Self::from_theme(&crate::theme::color::theme(), mode)
     }
 
-    /// 【界面主题】【主题派生】从已解析的主题角色生成窗口层级配色，保留语义错误色
+    /// 【界面主题】【主题派生】按主题角色 theme 和明暗模式 mode 返回窗口配色，未覆盖角色沿用设置窗口默认值
     pub(crate) fn from_theme(theme: &crate::config::Theme, mode: crate::theme::Mode) -> Self {
-        let light = mode.resolved() == crate::theme::Mode::Light;
-        let accent = theme.accent;
+        let mode = mode.resolved();
+        let light = mode == crate::theme::Mode::Light;
+        let defaults = crate::config::Theme::for_mode(mode);
+        let base = Self::new(light);
+        let resolve = |value, inherited, fallback| {
+            if value == inherited { fallback } else { value }
+        };
+        // 1. 各窗口角色沿用设置窗口的明暗配色，主题中显式修改的角色保留用户颜色
+        let custom_accent = theme.accent != defaults.accent;
+        let accent = if custom_accent {
+            theme.accent.with_alpha(255)
+        } else {
+            base.accent
+        };
+        // 2. 强调底色单独保留半透明层级，避免把底色透明度复用到文字和图标
+        let pressed = if custom_accent {
+            theme.accent.with_alpha(if light { 60 } else { 80 })
+        } else {
+            base.pressed
+        };
         Self {
-            window: theme.background,
-            base: theme.field,
-            error: theme.error,
-            text: theme.foreground,
-            muted: theme.muted,
-            border: theme.border,
-            alternate: theme.track,
+            window: resolve(theme.background, defaults.background, base.window),
+            base: resolve(theme.field, defaults.field, base.base),
+            error: resolve(theme.error, defaults.error, base.error),
+            text: resolve(theme.foreground, defaults.foreground, base.text),
+            muted: resolve(theme.muted, defaults.muted, base.muted),
+            border: resolve(theme.border, defaults.border, base.border),
+            alternate: resolve(theme.track, defaults.track, base.alternate),
             accent,
-            on_accent: theme.on_accent,
-            pressed: accent.with_alpha(if light { 60 } else { 80 }),
-            segment: theme.field,
-            selected_segment: theme.background,
-            more_icon: theme.muted,
+            on_accent: resolve(theme.on_accent, defaults.on_accent, base.on_accent),
+            pressed,
+            segment: resolve(theme.field, defaults.field, base.segment),
+            selected_segment: resolve(theme.background, defaults.background, base.selected_segment),
+            more_icon: resolve(theme.muted, defaults.muted, base.more_icon),
         }
     }
 

@@ -144,7 +144,11 @@ impl Palette {
             danger_hover_fill: error.with_alpha(if light { 40 } else { 64 }),
             danger_hover_border: error.with_alpha(if light { 110 } else { 135 }),
             control_fill: theme.field,
-            control_hover_fill: foreground.with_alpha(if light { 18 } else { 26 }),
+            control_hover_fill: if light {
+                Rgba(15, 23, 42, 18)
+            } else {
+                Rgba(255, 255, 255, 20)
+            },
             control_border: theme.border,
             focus_border: accent.with_alpha(170),
             list_fill: theme.background,
@@ -268,7 +272,7 @@ impl Palette {
                 danger_hover_fill: Rgba(239, 68, 68, 64),
                 danger_hover_border: Rgba(252, 165, 165, 135),
                 control_fill: Rgba(255, 255, 255, 16),
-                control_hover_fill: Rgba(255, 255, 255, 26),
+                control_hover_fill: Rgba(255, 255, 255, 20),
                 control_border: Rgba(255, 255, 255, 24),
                 focus_border: Rgba(76, 139, 245, 165),
                 list_fill: Rgba(28, 28, 32, 255),
