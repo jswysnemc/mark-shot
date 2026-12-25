@@ -92,6 +92,69 @@ pub(crate) fn content_for(provider: Provider, content: &str) -> Result<BTreeMap<
     Ok(result)
 }
 
+/// 【翻译服务】【围栏剥离】去除包裹整段回复的单个 Markdown 代码围栏，其余正文保持原样
+fn strip_code_fence(text: &str) -> &str {
+    let trimmed = text.trim();
+    let Some(rest) = trimmed.strip_prefix("```") else {
+        return trimmed;
+    };
+    let Some(newline) = rest.find('\n') else {
+        return trimmed;
+    };
+    let body = &rest[newline + 1..];
+    if let Some(inner) = body.strip_suffix("```") {
+        inner.trim()
+    } else {
+        trimmed
+    }
+}
+
+/// 【翻译服务】【自由提示解析】自定义用户提示词下优先按 JSON 解析，否则回退为纯文本或按行对应分段
+pub(crate) fn content_or_plain(
+    provider: Provider,
+    content: &str,
+    segments: &[Segment],
+) -> Result<BTreeMap<i32, String>> {
+    if let Ok(mapped) = content_for(provider, content) {
+        return Ok(mapped);
+    }
+    let cleaned = strip_code_fence(content);
+    if cleaned.is_empty() {
+        return Err(Error::new(
+            ErrorKind::Protocol,
+            "翻译服务没有返回有效译文 / No usable translation was returned",
+        ));
+    }
+    let mut result = BTreeMap::new();
+    if segments.len() == 1 {
+        result.insert(segments[0].id, cleaned.to_owned());
+        return Ok(result);
+    }
+    let lines: Vec<&str> = cleaned.lines().map(str::trim).collect();
+    if lines.len() == segments.len() {
+        for (segment, line) in segments.iter().zip(lines) {
+            result.insert(segment.id, line.to_owned());
+        }
+        return Ok(result);
+    }
+    let non_empty: Vec<&str> = lines.into_iter().filter(|line| !line.is_empty()).collect();
+    if non_empty.len() == segments.len() {
+        for (segment, line) in segments.iter().zip(non_empty) {
+            result.insert(segment.id, line.to_owned());
+        }
+        return Ok(result);
+    }
+    Err(Error::new(
+        ErrorKind::Protocol,
+        format!(
+            "{} returned {} lines for {} source segments; use {{{{segments}}}} with JSON output for multi-line alignment",
+            provider.id(),
+            non_empty.len(),
+            segments.len()
+        ),
+    ))
+}
+
 /// 【翻译服务】【有序回填】按 provider、segments 和 translations 返回完整输出，重复身份按最后结果处理，空译文保留原文
 pub(crate) fn mapped(
     provider: Provider,

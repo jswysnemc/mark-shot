@@ -23,6 +23,7 @@ pub(crate) struct Llm {
     pub key: Secret,
     pub model: String,
     pub system_prompt: String,
+    pub user_prompt: String,
     pub temperature: Option<f64>,
     pub thinking_level: String,
     pub max_tokens: u64,
@@ -221,6 +222,22 @@ fn build(
     };
     let timeout =
         |default| Duration::from_millis(integer(vendor, root, "timeoutMs", default, 1000, 300000));
+    let first_string = |keys: &[&str], names: &[&str], fallback: &str| {
+        keys.iter()
+            .filter_map(|key| {
+                let value = get(key, &[], "");
+                (!value.is_empty()).then_some(value)
+            })
+            .next()
+            .unwrap_or_else(|| {
+                names
+                    .iter()
+                    .filter_map(|name| env(name))
+                    .map(|value| value.trim().to_owned())
+                    .find(|value| !value.is_empty())
+                    .unwrap_or_else(|| fallback.trim().to_owned())
+            })
+    };
     if matches!(
         provider,
         Provider::OpenAi
@@ -231,32 +248,35 @@ fn build(
     ) {
         let (endpoint, key, model) = match provider {
             Provider::Bilibili => (
-                get("baseUrl", &[], "https://index-translate.bilibili.com/v1"),
+                first_string(
+                    &["baseUrl", "apiBase", "endpoint"],
+                    &[],
+                    "https://index-translate.bilibili.com/v1",
+                ),
                 get("apiKey", &[], "empty"),
                 get("model", &[], "Index-Translate-9B"),
             ),
             Provider::Responses => (
-                get("baseUrl", &["OPENAI_BASE_URL"], "https://api.openai.com/v1"),
+                first_string(
+                    &["baseUrl", "apiBase", "endpoint"],
+                    &["OPENAI_BASE_URL"],
+                    "https://api.openai.com/v1",
+                ),
                 get("apiKey", &["OPENAI_API_KEY"], ""),
                 get("model", &["OPENAI_MODEL"], "gpt-6.1-terra"),
             ),
             Provider::OpenAi => {
                 let key_env = get("apiKeyEnv", &[], "OPENAI_API_KEY");
-                let base = get("apiBase", &[], "");
                 (
-                    if base.is_empty() {
-                        get(
-                            "baseUrl",
-                            &[
-                                "MARK_SHOT_LLM_API_BASE",
-                                "OPENAI_BASE_URL",
-                                "OPENAI_API_BASE",
-                            ],
-                            "https://api.openai.com/v1",
-                        )
-                    } else {
-                        base
-                    },
+                    first_string(
+                        &["apiBase", "baseUrl", "endpoint"],
+                        &[
+                            "MARK_SHOT_LLM_API_BASE",
+                            "OPENAI_BASE_URL",
+                            "OPENAI_API_BASE",
+                        ],
+                        "https://api.openai.com/v1",
+                    ),
                     get("apiKey", &[&key_env, "MARK_SHOT_LLM_API_KEY"], ""),
                     get(
                         "model",
@@ -266,8 +286,8 @@ fn build(
                 )
             }
             Provider::Gemini => (
-                get(
-                    "endpoint",
+                first_string(
+                    &["endpoint", "baseUrl", "apiBase"],
                     &["GEMINI_API_BASE", "MARK_SHOT_GEMINI_API_BASE"],
                     "https://generativelanguage.googleapis.com/v1beta",
                 ),
@@ -283,8 +303,8 @@ fn build(
                 ),
             ),
             _ => (
-                get(
-                    "endpoint",
+                first_string(
+                    &["endpoint", "baseUrl", "apiBase"],
                     &["ANTHROPIC_API_BASE", "MARK_SHOT_ANTHROPIC_API_BASE"],
                     "https://api.anthropic.com/v1",
                 ),
@@ -315,6 +335,8 @@ fn build(
         let temperature = field(vendor, "temperature")
             .and_then(Value::as_f64)
             .or_else(|| field(shared, "temperature").and_then(Value::as_f64))
+            .filter(|value| value.is_finite())
+            .map(|value| value.clamp(0.0, 2.0))
             .or((provider == Provider::OpenAi).then_some(0.2));
         return Ok(Service::Llm(Llm {
             provider,
@@ -322,6 +344,7 @@ fn build(
             key: Secret(key),
             model,
             system_prompt: get("systemPrompt", &[], PROMPT),
+            user_prompt: get("userPrompt", &[], ""),
             temperature,
             thinking_level: get("thinkingLevel", &[], ""),
             max_tokens: integer(vendor, shared, "maxTokens", 4096, 256, 8192),

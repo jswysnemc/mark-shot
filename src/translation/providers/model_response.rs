@@ -1,7 +1,10 @@
 //! 【模型翻译】【响应解析】区分候选、内容块和文本 JSON 的失败原因，保持各服务的原版错误格式
 
-use super::super::{Error, ErrorKind, Provider, Result, response};
+#[cfg(test)]
+use super::super::response;
+use super::super::{Error, ErrorKind, Provider, Result};
 use serde_json::Value;
+#[cfg(test)]
 use std::collections::BTreeMap;
 
 #[cfg(test)]
@@ -99,11 +102,18 @@ pub(super) fn parse(provider: Provider, body: &Value) -> Result<BTreeMap<i32, St
 }
 
 /// 【模型翻译】【正文选项】按 provider、body 和 filter 提取译文映射，思考协议块不参与译文解析
+#[cfg(test)]
 pub(super) fn parse_options(
     provider: Provider,
     body: &Value,
     filter: bool,
 ) -> Result<BTreeMap<i32, String>> {
+    let text = extract_text(provider, body, filter)?;
+    response::content_for(provider, &text)
+}
+
+/// 【模型翻译】【正文提取】按 provider、body 和 filter 提取文本内容并按需过滤思考标签，兼容 OpenAI 内容块数组
+pub(crate) fn extract_text(provider: Provider, body: &Value, filter: bool) -> Result<String> {
     if !body.is_object() && matches!(provider, Provider::Gemini | Provider::Anthropic) {
         return Err(protocol(if provider == Provider::Gemini {
             "invalid JSON response from Gemini"
@@ -151,22 +161,29 @@ pub(super) fn parse_options(
                 .and_then(Value::as_array)
                 .filter(|rows| !rows.is_empty())
                 .ok_or_else(|| protocol("llm response missing choices"))?;
-            let text = choices[0]
-                .pointer("/message/content")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
+            let message_content = choices[0].pointer("/message/content");
+            let text = match message_content {
+                Some(Value::String(text)) => text.to_owned(),
+                Some(Value::Array(parts)) => parts
+                    .iter()
+                    .filter(|part| {
+                        part.get("type")
+                            .and_then(Value::as_str)
+                            .is_none_or(|kind| kind == "text" || kind == "output_text")
+                    })
+                    .filter_map(|part| part.get("text").and_then(Value::as_str))
+                    .collect(),
+                _ => String::new(),
+            };
             if text.trim().is_empty() {
                 return Err(protocol("llm response missing message content"));
             }
-            text.to_owned()
+            text
         }
     };
-    response::content_for(
-        provider,
-        &if filter {
-            super::super::request_options::filter(&content)
-        } else {
-            content
-        },
-    )
+    Ok(if filter {
+        super::super::request_options::filter(&content)
+    } else {
+        content
+    })
 }

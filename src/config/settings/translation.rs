@@ -140,6 +140,8 @@ pub(crate) enum Field {
     Models,
     Filter,
     Disable,
+    SystemPrompt,
+    UserPrompt,
     Extra,
     Timeout,
     AppId,
@@ -162,7 +164,9 @@ impl Field {
             Self::Model | Self::Models | Self::Filter | Self::Disable => {
                 (2, "模型与生成", "Model and generation")
             }
-            Self::Extra | Self::Timeout => (3, "高级选项", "Advanced options"),
+            Self::SystemPrompt | Self::UserPrompt | Self::Extra | Self::Timeout => {
+                (3, "提示词与高级选项", "Prompts and advanced")
+            }
         };
         (number, if chinese { zh } else { en })
     }
@@ -183,10 +187,10 @@ impl Field {
                 "Default translation language",
             ),
             Self::Address => (
-                "服务地址",
-                "Base URL",
-                "支持兼容接口与自定义地址",
-                "Compatible or custom endpoint",
+                "自定义 API 接口地址",
+                "API endpoint",
+                "Base URL 或完整地址，如 .../v1 或 .../chat/completions",
+                "Base URL or full endpoint URL",
             ),
             Self::Key => (
                 "接口密钥",
@@ -215,14 +219,26 @@ impl Field {
             Self::Disable => (
                 "请求关闭思考",
                 "Disable thinking",
-                "需要模型支持对应参数",
-                "Requires model support",
+                "按协议发默认参数；不兼容时改用下方请求体扩展",
+                "Uses protocol default; override in extra body",
+            ),
+            Self::SystemPrompt => (
+                "系统提示词",
+                "System prompt",
+                "支持 {{to}}、{{from}} 与常见占位符；留空恢复默认",
+                "Supports {{to}}, {{from}}; empty resets to default",
+            ),
+            Self::UserPrompt => (
+                "用户提示词",
+                "User prompt",
+                "贴图推荐留空（内置 ID JSON）；自定义可用 {{segments}} 或 {{text}}",
+                "Leave empty for ID-mapped JSON; supports {{segments}} or {{text}}",
             ),
             Self::Extra => (
-                "自定义请求体",
-                "Custom body",
-                "JSON 对象，支持粘贴多行",
-                "JSON object; multiline paste",
+                "请求体扩展",
+                "Extra request body",
+                "JSON 对象（如 temperature/reasoning_effort/thinking）；留空清除",
+                "JSON object (temperature, reasoning_effort, etc.); empty clears",
             ),
             Self::Timeout => (
                 "请求超时",
@@ -282,6 +298,8 @@ impl Field {
             Self::Model => "model",
             Self::Filter => "filterThinking",
             Self::Disable => "disableThinking",
+            Self::SystemPrompt => "systemPrompt",
+            Self::UserPrompt => "userPrompt",
             Self::Extra => "extraBody",
             Self::Timeout => "timeoutMs",
             Self::Region => "region",
@@ -299,6 +317,24 @@ impl Field {
     /// 【翻译设置】【敏感标记】无参数，返回是否默认遮蔽字段显示
     pub fn secret(self) -> bool {
         matches!(self, Self::Key | Self::AppId)
+    }
+
+    /// 【翻译设置】【多行编辑】无参数，返回字段是否使用多行文本编辑器
+    pub fn multiline(self) -> bool {
+        matches!(self, Self::SystemPrompt | Self::UserPrompt | Self::Extra)
+    }
+
+    /// 【翻译设置】【悬浮提示】按 self 和 chinese 返回可选的详细悬浮说明
+    pub(crate) fn tooltip(self, chinese: bool) -> Option<&'static str> {
+        match (self, chinese) {
+            (Self::Disable, true) => Some(
+                "默认参数可能不生效或报错。\n若失败请关闭开关，在「请求体扩展」中按模型文档填写。",
+            ),
+            (Self::Disable, false) => Some(
+                "Default parameter may be ignored or rejected.\nIf it fails, turn off and set it in Extra request body.",
+            ),
+            _ => None,
+        }
     }
 }
 
@@ -321,7 +357,15 @@ pub(crate) fn fields(service: &Service) -> Vec<Field> {
         service.vendor,
         "bilibili" | "openai" | "responses" | "anthropic" | "gemini"
     ) {
-        fields.extend([Model, Models, Filter, Disable, Extra]);
+        fields.extend([
+            Model,
+            Models,
+            Filter,
+            Disable,
+            SystemPrompt,
+            UserPrompt,
+            Extra,
+        ]);
     } else if service.vendor == "tencent" {
         fields.extend([Region, Project]);
     }
