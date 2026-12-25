@@ -1,6 +1,7 @@
 //! 【下拉与菜单】【统一样式】统一应用内全部下拉框与弹出菜单的悬停胶囊、选中态及行间留白
 
 use crate::{
+    config::Theme,
     renderer::{Painter, paths::rounded_rect_path},
     theme::{Mode, Rgba},
 };
@@ -43,12 +44,21 @@ impl MenuStyle {
         Self::from_theme(&crate::theme::color::theme(), mode)
     }
 
-    /// 【下拉与菜单】【主题派生】从已解析主题生成菜单配色，保持选中、悬停与危险状态层次
-    pub(crate) fn from_theme(theme: &crate::config::Theme, mode: Mode) -> Self {
+    /// 【下拉与菜单】【主题派生】根据已解析的 theme 和明暗模式 mode 返回菜单配色
+    pub(crate) fn from_theme(theme: &Theme, mode: Mode) -> Self {
+        let mode = mode.resolved();
         let base = Self::new(mode);
-        let light = mode.resolved() == Mode::Light;
+        let light = mode == Mode::Light;
         let accent = theme.accent;
         let error = theme.error;
+        // 1. 内置强调色是半透明底色，图标和选中文字各自沿用对应的前景色
+        let (accent_icon, selected_text) = if accent == Theme::for_mode(mode).accent {
+            (base.accent, base.selected_text)
+        } else {
+            let ink = accent.with_alpha(255);
+            (ink, ink)
+        };
+        // 2. 选中和悬停底色继续按明暗模式设置透明度
         Self {
             popup_fill: theme.background,
             popup_border: theme.border,
@@ -56,10 +66,10 @@ impl MenuStyle {
             text: theme.foreground,
             muted_text: theme.muted,
             disabled_text: theme.muted.with_alpha(130),
-            accent,
+            accent: accent_icon,
             selected_fill: accent.with_alpha(if light { 24 } else { 34 }),
             selected_border: accent.with_alpha(if light { 76 } else { 88 }),
-            selected_text: accent,
+            selected_text,
             hover_fill: theme.hover.with_alpha(if light { 22 } else { 28 }),
             hover_border: theme.border,
             hover_text: theme.foreground,

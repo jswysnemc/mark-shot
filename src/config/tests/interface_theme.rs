@@ -160,6 +160,68 @@ fn custom_theme_colors_drive_toolbar_menu_and_window_palettes() {
     assert_eq!(window.error, error);
 }
 
+/// 【主题配置测试】【选中前景】验证局部覆盖保留内置前景色和半透明选中底色，无参数、无返回值
+#[test]
+fn partial_theme_overrides_keep_builtin_menu_foregrounds() {
+    use crate::{theme::Rgba, ui::menu_style::MenuStyle};
+
+    // 1. 只覆盖悬停色与边框色，未生成色板时开关状态不影响配色
+    for mode in [Mode::Light, Mode::Dark] {
+        for apply_matugen in [false, true] {
+            let config = super::super::loading::parse(
+                &format!(
+                    "[ui]\ntheme = '{}'\napply_matugen = {apply_matugen}\n[theme]\nhover = '#4DBE9D'\nborder = '#3B4647'\n",
+                    mode.name()
+                ),
+                "menu-foreground-test",
+            );
+            let saved = Saved::new(&config.ui, config.matugen);
+            assert!(saved.matugen.is_empty());
+            assert_ne!(config.theme_custom, 0);
+            let theme = with_mode(&config, saved.mode);
+            let menu = MenuStyle::from_theme(&theme, saved.mode);
+            let builtin = MenuStyle::new(mode);
+
+            // 2. 核对自定义颜色、选中底色及两种前景色
+            assert_eq!(
+                menu.hover_fill,
+                Rgba(77, 190, 157, if mode == Mode::Light { 22 } else { 28 })
+            );
+            assert_eq!(menu.popup_border, Rgba(59, 70, 71, 255));
+            assert_eq!(menu.selected_fill, builtin.selected_fill);
+            assert_eq!(menu.selected_hover_fill, builtin.selected_hover_fill);
+            assert_eq!(menu.accent, builtin.accent, "{mode:?} copy icon");
+            assert_eq!(
+                menu.selected_text, builtin.selected_text,
+                "{mode:?} selected foreground"
+            );
+        }
+    }
+}
+
+/// 【Matugen】【选中前景】验证生成的强调色在前景使用实色，选中底色继续半透明，无参数、无返回值
+#[test]
+fn matugen_menu_foregrounds_preserve_the_generated_hue() {
+    use crate::{theme::Rgba, ui::menu_style::MenuStyle};
+
+    // 1. 将生成的半透明强调色应用到浅色主题
+    let config = super::super::loading::parse(
+        "[ui]\ntheme = 'light'\napply_matugen = true\n[matugen.theme]\naccent = '#644F9CB3'\n",
+        "matugen-menu-foreground-test",
+    );
+    let saved = Saved::new(&config.ui, config.matugen);
+    let mut theme = with_mode(&config, saved.mode);
+    saved.matugen.apply(&mut theme);
+    let menu = MenuStyle::from_theme(&theme, saved.mode);
+
+    // 2. 前景使用不透明颜色，原始配色与底色各自保留透明度
+    assert_eq!(theme.accent, Rgba(100, 79, 156, 179));
+    assert_eq!(menu.selected_fill, Rgba(100, 79, 156, 24));
+    assert_eq!(menu.selected_hover_fill, Rgba(100, 79, 156, 42));
+    assert_eq!(menu.accent, Rgba(100, 79, 156, 255));
+    assert_eq!(menu.selected_text, menu.accent);
+}
+
 /// 【Matugen】【手动主题恢复】无参数，验证切换开关和手动主题均保留两套配色及界面尺寸
 #[test]
 fn matugen_toggle_preserves_the_manual_theme_and_generated_palette() {
