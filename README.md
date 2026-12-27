@@ -61,11 +61,13 @@ Details and known limits are in [Platform support](docs/platform-support.md).
 
 On GNOME Wayland, install the optional extension from this checkout with
 `bash scripts/install-gnome-pin-extension.sh`, log out and back in, then run
-`gnome-extensions enable mark-shot-pin@jswysnemc`. It raises `mark-shot-pin` windows when they
-appear and lets single-monitor capture (`--monitor` or `freeze_scope = "cursor-screen"`) pick the
-monitor under the pointer on multi-monitor setups. You can turn off Always on Top in GNOME's
-window menu afterward; exclusive fullscreen windows may still cover pins. Other Wayland
-compositors need `wlr-layer-shell` for client-controlled pinning.
+`gnome-extensions enable mark-shot-pin@jswysnemc`. It keeps pins at their selection position,
+applies Always on Top from the pin window menu, temporarily lowers pins while a full-screen
+capture editor is open, and lets single-monitor capture (`--monitor` or
+`freeze_scope = "cursor-screen"`) pick the monitor under the pointer on multi-monitor setups.
+Packaged Linux builds include the extension; **Settings → Pins & frames → Mark Shot Pin setup
+guide** opens these instructions. Exclusive fullscreen windows may still cover pins. Other
+Wayland compositors need `wlr-layer-shell` for client-controlled pinning.
 
 ## Install
 
@@ -102,7 +104,7 @@ Download the `.deb` package matching your distribution and architecture from
 are built for amd64 and arm64. For example, on Ubuntu 24.04 (amd64):
 
 ```sh
-sudo apt install ./mark-shot_0.2.10-1_amd64.ubuntu24.04.deb
+sudo apt install ./mark-shot_0.2.11-1_amd64.ubuntu24.04.deb
 ```
 
 Replace the filename with the package matching your distribution version and architecture.
@@ -113,7 +115,7 @@ RPM packages are built for Fedora 43 on x86_64 and aarch64. Download the matchin
 [Releases](https://github.com/jswysnemc/mark-shot/releases), then install:
 
 ```sh
-sudo dnf install ./mark-shot-0.2.10-1.fc43.x86_64.rpm
+sudo dnf install ./mark-shot-0.2.11-1.fc43.x86_64.rpm
 ```
 
 #### One-line Linux installer
@@ -230,6 +232,7 @@ submitted pull requests to Mark Shot:
   [@KIDult2226](https://github.com/KIDult2226) (#260–#263),
   [@eacheat53](https://github.com/eacheat53) (#258),
   [@mengdehong](https://github.com/mengdehong) (#247)
+- **0.2.11:** [@eacheat53](https://github.com/eacheat53) (#267)
 - **0.2.9:** [@brucexiaok](https://github.com/brucexiaok) (#246)
 - **Previous releases:** [@Crescentm](https://github.com/Crescentm),
   [@Asanilo](https://github.com/Asanilo),

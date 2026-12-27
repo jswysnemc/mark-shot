@@ -1,3 +1,13 @@
+mark-shot (0.2.11-1) unstable; urgency=medium
+
+  * Add translation prompt templates, multiline editors and extra-body thinking overrides, and support complete provider endpoints, content-block responses and plain-text prompt output (#267).
+  * Preserve complete Wayland image clipboard transfers on takeover and limit Plasma clipboard MIME offers to PNG, with a bounded pipe writer that times out stalled receivers.
+  * Keep GNOME pin positions, restore stacking after capture editors close, move pin control into a versioned Shell extension API and bundle the extension modules in packages and archives.
+  * Store Matugen palettes separately with an opt-in ui.apply_matugen switch, keep manual theme edits independent and serialize generated palette writes with settings saves.
+  * Separate accent fills from foregrounds in menus, settings windows and toolbars, and unify hover, primary and ghost button feedback in the capture toolbar.
+
+ -- Mark Shot maintainers <snemc@qq.com>  Mon, 28 Dec 2026 03:17:00 +0900
+
 mark-shot (0.2.10-1) unstable; urgency=medium
 
   * Add native macOS 15+ support with ScreenCaptureKit capture and recording, AppKit windows, menu bar and global shortcuts, mixed system and microphone audio, login item management, and DMG packaging (#247).

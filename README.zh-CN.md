@@ -59,10 +59,11 @@ Mark Shot 冻结屏幕画面，由用户框选区域并添加标注，然后复�
 
 GNOME Wayland 可在本仓库目录执行 `bash scripts/install-gnome-pin-extension.sh`，
 注销并重新登录后执行 `gnome-extensions enable mark-shot-pin@jswysnemc`。
-该可选扩展会在 `mark-shot-pin` 窗口出现时置顶一次，并在多屏单显示器模式
-（`--monitor` 或 `freeze_scope = "cursor-screen"`）下提供光标所在显示器定位；之后可在
-GNOME 窗口菜单中取消“总在最前”，独占全屏窗口仍可能遮挡贴图。其他 Wayland 合成器需要
-提供 `wlr-layer-shell`，程序才能控制贴图置顶。
+该可选扩展会保留贴图选区位置、在贴图窗口菜单中切换“总在最前”、在截图编辑器全屏时临时降低
+贴图层级，并在多屏单显示器模式（`--monitor` 或 `freeze_scope = "cursor-screen"`）下提供光标
+所在显示器定位。Linux 安装包已包含该扩展；**设置 → 贴图与外框 → Mark Shot Pin 安装引导**可
+打开这些说明。独占全屏窗口仍可能遮挡贴图。其他 Wayland 合成器需要提供 `wlr-layer-shell`，
+程序才能控制贴图置顶。
 
 ## 安装
 
@@ -98,7 +99,7 @@ yay -S mark-shot
 例如在 Ubuntu 24.04（amd64）下执行：
 
 ```sh
-sudo apt install ./mark-shot_0.2.10-1_amd64.ubuntu24.04.deb
+sudo apt install ./mark-shot_0.2.11-1_amd64.ubuntu24.04.deb
 ```
 
 请按实际使用的系统版本与架构替换文件名。
@@ -109,7 +110,7 @@ sudo apt install ./mark-shot_0.2.10-1_amd64.ubuntu24.04.deb
 [Releases](https://github.com/jswysnemc/mark-shot/releases) 页面下载对应架构的 `.rpm` 文件后执行：
 
 ```sh
-sudo dnf install ./mark-shot-0.2.10-1.fc43.x86_64.rpm
+sudo dnf install ./mark-shot-0.2.11-1.fc43.x86_64.rpm
 ```
 
 #### Linux 一键安装脚本
@@ -219,6 +220,7 @@ mark-shot --settings         # 打开设置
   [@KIDult2226](https://github.com/KIDult2226)（#260–#263）、
   [@eacheat53](https://github.com/eacheat53)（#258）、
   [@mengdehong](https://github.com/mengdehong)（#247）
+- **0.2.11：** [@eacheat53](https://github.com/eacheat53)（#267）
 - **0.2.9：** [@brucexiaok](https://github.com/brucexiaok)（#246）
 - **历史版本：** [@Crescentm](https://github.com/Crescentm)、
   [@Asanilo](https://github.com/Asanilo)、

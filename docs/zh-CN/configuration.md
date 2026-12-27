@@ -54,11 +54,18 @@ mark-shot --print-default-config
 
 ```toml
 [ui]
-theme = "light"      # light | dark | system
-language = ""        # 留空或 "system"、"english"、"chinese"
+theme = "light"          # light | dark | system
+apply_matugen = false    # Linux：应用生成的 Matugen 配色
+language = ""            # 留空或 "system"、"english"、"chinese"
 ```
 
 在编辑器中按 `Ctrl+Shift+L` 可以切换浅色和深色主题，并保存选择。
+
+Linux 上，`apply_matugen = true` 会应用 `scripts/mark-shot-matugen-merge.py` 按
+`contrib/matugen/mark-shot.toml` 生成并写入 `[matugen]` 的配色，不修改手动设置的 `theme`
+与 `[theme]` 值。在设置中选择手动主题会关闭 `apply_matugen`。尚未生成配色时沿用当前手动
+主题；0.2.10 之前直接写入 `[theme]` 的配色仍作为手动主题配色加载，本开关只控制 `[matugen]`
+分组。
 
 ### 完成动作与覆盖层
 
@@ -195,7 +202,7 @@ max_file_size_mb = 1
 | `[toolbar_layout]`、`[toolbar]` | 工具栏按钮、图标与字号 |
 | `[tools]` 与 `[tools.*]` | 各工具的初始颜色、笔宽和样式 |
 | `[upload]`、`[log]` | 上传、日志 |
-| `[theme]`、`[selection]`、`[annotations.*]`、`[input]`、`[animation]` 等 | 外观和交互的高级参数，通常不需要修改 |
+| `[theme]`、`[matugen]`、`[selection]`、`[annotations.*]`、`[input]`、`[animation]` 等 | 外观和交互的高级参数，通常不需要修改 |
 
 `[tools]` 只决定工具的初始值。工具使用过之后，状态目录中记录的上次取值优先。
 

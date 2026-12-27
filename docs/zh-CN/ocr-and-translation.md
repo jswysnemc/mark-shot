@@ -151,13 +151,25 @@ command = ""
 基于模型的服务有两个开关：
 
 - **请求关闭思考**要求模型不经推理直接作答。并非所有模型都支持该参数；服务拒绝请求时请关闭这个开关。
+  当**请求体扩展**已设置 `reasoning_effort`、`thinking`、`enable_thinking`、`chat_template_kwargs`
+  等思考控制字段时，Mark Shot 不再注入默认参数。
 - **过滤译文中的思考标签**移除回答中的 `<think>` 块，默认开启。
 
-**自定义正文**接受一个 JSON 对象，并将其合并到请求中，可用于设置 `temperature` 等参数。
-模型、待翻译的文字和响应模式不能通过这种方式替换。
+**系统提示词**与**用户提示词**支持多行模板，可使用 `{{to}}`、`{{from}}`（以及
+`{{target_language}}`、`{{source_language}}`）；用户提示词还可使用 `{{segments}}` 引用带编号的
+JSON 分段，或用 `{{text}}` 引用纯文本。用户提示词留空时继续使用内置的编号 JSON 请求；自定义
+提示词未返回 JSON 时按纯文本处理并匹配到各分段。沉浸式翻译的 `{{title_prompt}}`、
+`{{summary_prompt}}`、`{{terms_prompt}}` 与 `{{imt_style_guide}}` 占位符会被移除。留空即可恢复
+默认提示词。
+
+**请求体扩展**接受多行 JSON 对象，并将其合并到请求中，可用于设置 `temperature`、
+`reasoning_effort` 等参数。模型、待翻译的文字和响应模式不能通过这种方式替换。
 
 ```json
 { "temperature": 0.1 }
 ```
+
+接口地址既可以填基础地址，也可以填完整端点，包括 Gemini 的 `:generateContent` 地址。
+OpenAI 兼容接口的返回内容既可以是字符串，也可以是文本内容块数组。
 
 腾讯机器翻译的政策变化及替代服务评估见[翻译替代方案](translation-alternatives.md)。

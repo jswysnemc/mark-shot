@@ -174,15 +174,30 @@ command = ""
 Two switches apply to model-based services:
 
 - **Request thinking off** asks the model not to reason before answering. Not every model
-  supports this; turn the switch off if the service rejects the request.
+  supports this; turn the switch off if the service rejects the request. When **Extra request
+  body** already sets a thinking control field such as `reasoning_effort`, `thinking`,
+  `enable_thinking` or `chat_template_kwargs`, Mark Shot does not inject the default parameter.
 - **Filter thinking tags** removes `<think>` blocks from the answer. It is on by default.
 
-**Custom body** accepts a JSON object that is merged into the request, for parameters such as
-`temperature`. The model, the text to translate and the response mode cannot be replaced this way.
+**System prompt** and **User prompt** accept multiline templates. They support `{{to}}` and
+`{{from}}` (plus `{{target_language}}` and `{{source_language}}`); the user prompt can also use
+`{{segments}}` for the ID-mapped JSON or `{{text}}` for plain text. Leaving the user prompt empty
+keeps the built-in ID-mapped JSON request; a custom prompt without JSON is returned as plain text
+and matched to the segments. Placeholders from Immersive Translate such as `{{title_prompt}}`,
+`{{summary_prompt}}`, `{{terms_prompt}}` and `{{imt_style_guide}}` are removed. Empty prompts reset
+to the defaults.
+
+**Extra request body** accepts a multiline JSON object merged into the request, for parameters
+such as `temperature` or `reasoning_effort`. The model, the text to translate and the response
+mode cannot be replaced this way.
 
 ```json
 { "temperature": 0.1 }
 ```
+
+API addresses accept either a base URL or a complete endpoint, including Gemini
+`:generateContent` URLs. OpenAI-compatible responses may return message content as text or as an
+array of text content blocks.
 
 For Tencent Machine Translation policy changes and an evaluation of alternative services, see
 [Translation alternatives](translation-alternatives.md).

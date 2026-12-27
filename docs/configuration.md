@@ -58,11 +58,19 @@ Mark Shot reads that file and keeps writing to it in the same format.
 
 ```toml
 [ui]
-theme = "light"      # light | dark | system
-language = ""        # empty or "system", "english", "chinese"
+theme = "light"          # light | dark | system
+apply_matugen = false    # Linux: apply a generated Matugen palette
+language = ""            # empty or "system", "english", "chinese"
 ```
 
 `Ctrl+Shift+L` in the editor switches between light and dark and saves the choice.
+
+On Linux, `apply_matugen = true` applies the palette that `scripts/mark-shot-matugen-merge.py`
+writes under `[matugen]` from `contrib/matugen/mark-shot.toml`, without changing the manual
+`theme` or `[theme]` values. Choosing a manual theme in Settings turns `apply_matugen` off.
+Without a generated palette the current manual theme stays in effect. A palette generated before
+0.2.10 and written directly to `[theme]` still loads as manual theme colors; this switch controls
+only the `[matugen]` section.
 
 ### Finish action and overlay
 
@@ -203,7 +211,7 @@ max_file_size_mb = 1
 | `[toolbar_layout]`, `[toolbar]` | Toolbar buttons, icon and font size |
 | `[tools]` and `[tools.*]` | Initial colour, width and style of each tool |
 | `[upload]`, `[log]` | Upload, logging |
-| `[theme]`, `[selection]`, `[annotations.*]`, `[input]`, `[animation]` and others | Advanced appearance and interaction tuning; the defaults rarely need changing |
+| `[theme]`, `[matugen]`, `[selection]`, `[annotations.*]`, `[input]`, `[animation]` and others | Advanced appearance and interaction tuning; the defaults rarely need changing |
 
 `[tools]` only sets the values a tool starts with. Once a tool has been used, the last used values
 in the state folder take precedence.

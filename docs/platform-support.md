@@ -75,13 +75,17 @@ desktop-specific source.
 - Without `wlr-layer-shell`, single-monitor capture (`--monitor` or `[capture] freeze_scope = "cursor-screen"`)
   defaults to the first output on multi-monitor GNOME setups. Linux packages install the optional
   `mark-shot-pin@jswysnemc` GNOME Shell extension under `/usr/share/gnome-shell/extensions/` (or
-  install from source via `scripts/install-gnome-pin-extension.sh`); enabling it raises pin windows
-  and lets Mark Shot query the pointer's monitor via D-Bus.
+  install from source via `scripts/install-gnome-pin-extension.sh`); enabling it keeps pins at
+  their selection position, applies Always on Top from the pin window menu, temporarily lowers pins
+  while a full-screen capture editor is open, and lets Mark Shot query the pointer's monitor via
+  D-Bus. The extension is available through **Settings → Pins & frames → Mark Shot Pin setup
+  guide**.
 - There is no public interface for the active window or for window geometry, so `-w` and window
   snapping report that they are unsupported.
 - The tray needs an extension that provides StatusNotifierItem.
 - GNOME Wayland VM regression covers portal capture, annotation, pin editing, settings, recording,
-  scrolling capture, shortcuts and large PNG transfers through Xwayland.
+  scrolling capture, shortcuts, pin positioning and stacking during capture, and large PNG
+  transfers through Xwayland.
 
 ### X11
 
