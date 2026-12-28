@@ -75,6 +75,23 @@ fn the_template_mentions_every_option() {
     assert!(missing.is_empty(), "not in TEMPLATE: {missing:?}");
 }
 
+/// 【配置测试】【参考命令】首次文件和完整参考写明的选项必须被命令行接受，并输出默认配置
+#[test]
+fn the_files_name_the_option_that_prints_the_defaults() {
+    for text in [INITIAL, TEMPLATE] {
+        let option = text
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+            .find(|word| word.starts_with("--"))
+            .unwrap();
+        let arguments =
+            crate::cli::arguments::parse([option.into()], std::time::Instant::now()).unwrap();
+        assert!(matches!(
+            arguments.command,
+            crate::cli::arguments::Command::DefaultConfig
+        ));
+    }
+}
+
 #[test]
 fn partial_file_keeps_the_rest_default() {
     let config = read("[toolbar]\nbutton_size = 50.0\n");
