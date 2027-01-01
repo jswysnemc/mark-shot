@@ -110,6 +110,7 @@ impl Source {
         source.outline = tools.outline.then_some(tools.outline_color);
         source.appearance.family.clone_from(&tools.text_family);
         source.appearance.background = tools.text_background;
+        source.appearance.callout = tools.text_callout.then(Default::default);
         Some(source)
     }
 }

@@ -36,7 +36,19 @@ impl Annotation {
     /// 【文字标注】【字形读取】返回当前比例的字形范围，未建立字体缓存时使用选框，无参数
     pub fn text_painted_bounds(&self) -> Rect {
         match &self.shape {
-            AnnotationShape::Text { frame, .. } => frame.painted.unwrap_or(self.bbox),
+            AnnotationShape::Text { frame, .. } => {
+                let bounds = frame.painted.unwrap_or(self.bbox);
+                let Some(tail) = crate::features::text::callout::tail(self) else {
+                    return bounds;
+                };
+                Rect::from_ltrb(
+                    bounds.left().min(tail.tip.0),
+                    bounds.top().min(tail.tip.1),
+                    bounds.right().max(tail.tip.0),
+                    bounds.bottom().max(tail.tip.1),
+                )
+                .unwrap_or(bounds)
+            }
             _ => self.bbox,
         }
     }

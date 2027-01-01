@@ -6,3 +6,4 @@ pub const COLOR: &str = include_str!("../../../assets/icons/mark-shot/color.svg"
 pub const BACKGROUND: &str = include_str!("../../../assets/icons/mark-shot/text-background.svg");
 pub const FONT: &str = include_str!("../../../assets/icons/mark-shot/font.svg");
 pub const EDIT: &str = include_str!("../../../assets/icons/mark-shot/edit-text.svg");
+pub const CALLOUT: &str = include_str!("../../../assets/icons/mark-shot/callout.svg");

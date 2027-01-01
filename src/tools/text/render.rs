@@ -66,12 +66,7 @@ pub fn render_text_annotation_with_caret(
         bounds.width() * scale,
         bounds.height() * scale,
     ) {
-        super::background::draw(
-            pixmap,
-            physical,
-            appearance.background,
-            4.0 * appearance.size_scale * scale,
-        );
+        super::background::draw(pixmap, physical, appearance, ann.color, scale);
     }
     let padding = crate::features::text::geometry::padding(appearance.size_scale);
     let base = ann.text_stored_bounds();

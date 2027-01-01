@@ -123,6 +123,7 @@ pub fn begin_new(state: &mut EditorState, position: (f32, f32), size_scale: f32,
             appearance: crate::features::text::TextAppearance {
                 family: tools.text_family.clone(),
                 background: tools.text_background,
+                callout: tools.text_callout.then(Default::default),
                 size_scale,
             },
         },

@@ -10,6 +10,7 @@ pub enum Control {
     Background,
     Font,
     Edit,
+    Callout,
 }
 
 impl Control {
@@ -27,6 +28,7 @@ impl Control {
             Self::Background,
             Self::Font,
             Self::Edit,
+            Self::Callout,
         ]
         .get(index)
         .copied()
@@ -38,7 +40,7 @@ pub struct TextLayout {
     pub size: (f32, f32),
     pub glyphs: [Rect; 2],
     pub values: [Rect; 2],
-    pub controls: [Option<Rect>; 6],
+    pub controls: [Option<Rect>; 7],
     pub value_font_size: f32,
     pub icon_size: f32,
 }
@@ -108,9 +110,12 @@ impl TextLayout {
             None,
             None,
             None,
+            None,
         ];
         for (index, slot) in controls.iter_mut().enumerate().skip(2) {
-            if index == Control::Edit.index() && !editing_available {
+            if index == Control::Callout.index()
+                || index == Control::Edit.index() && !editing_available
+            {
                 break;
             }
             *slot = Some(rect(x, margin_y, button, button));
@@ -124,6 +129,17 @@ impl TextLayout {
             value_font_size: (font_size - 1.0).max(8.0),
             icon_size: icon_size.round().min(button_size - 8.0).max(8.0),
         }
+    }
+
+    /// 【文字气泡】【扩展按钮】在原版控件之后追加气泡按钮，返回可继续换行的单个文字布局
+    pub fn with_callout(mut self) -> Self {
+        let font = self.controls[Control::Font.index()].unwrap();
+        let step = font.left() - self.controls[Control::Background.index()].unwrap().left();
+        let last = self.controls[Control::Edit.index()].unwrap_or(font);
+        self.controls[Control::Callout.index()] =
+            Rect::from_xywh(last.left() + step, font.top(), font.width(), font.height());
+        self.size.0 += step;
+        self
     }
 
     /// 【文字属性栏】【控件命中】将面板本地 point 映射到控件，图形标签、数值标签和留白均不接受按钮输入

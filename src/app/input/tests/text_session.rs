@@ -130,6 +130,70 @@ fn selected_text_editor_keeps_tool_and_commits_one_global_change() {
     assert_eq!(content(&state), "original");
 }
 
+/// 【文字气泡】【属性点击】在 state 当前属性栏点击气泡按钮，dirty 接收重绘范围，无返回值
+fn click_callout(state: &mut EditorState, dirty: &mut u32) {
+    let rect = state
+        .settings_panel
+        .widget_rect(Control::Callout.index())
+        .unwrap();
+    click(
+        state,
+        f64::from(rect.left() + rect.width() / 2.0),
+        f64::from(rect.top() + rect.height() / 2.0),
+        dirty,
+    );
+}
+
+/// 【文字气泡】【真实操作】验证草稿开关、尾部选中、指向拖动及独立撤销，无参数和返回值
+#[test]
+fn callout_tip_drag_and_toggle_preserve_text_and_history() {
+    use crate::features::text::callout::{handle, tail};
+    let mut state = prepared();
+    let mut dirty = 0;
+    click(&mut state, 300.0, 200.0, &mut dirty);
+    input(&mut state, "Note", &mut dirty);
+    click_callout(&mut state, &mut dirty);
+    assert!(state.settings_panel.text_callout);
+    assert!(handle(&state.text_session.as_ref().unwrap().working).is_some());
+    key(&mut state, "Ctrl+Return", &mut dirty);
+    assert_eq!(state.undo_stack.len(), 1);
+    let original = handle(&state.annotations[0]).unwrap();
+    let bbox = state.annotations[0].bbox;
+    let base = tail(&state.annotations[0]).unwrap().base;
+    state.selected_tool = Tool::Pick;
+    super::super::refresh_panels(&mut state, &mut dirty);
+    click(
+        &mut state,
+        f64::from((base[0].0 + base[1].0 + 2.0 * original.0) / 4.0),
+        f64::from(original.1 - 16.0),
+        &mut dirty,
+    );
+    assert_eq!(state.selected_annotation_index(), Some(0));
+    pointer(&mut state, original.0.into(), original.1.into(), &mut dirty);
+    super::super::handle_pointer_button(&mut state, MouseButton::Left, true, &mut dirty);
+    assert_eq!(
+        state.ann_drag.as_ref().unwrap().handle,
+        crate::types::SelectionHandle::CalloutTip
+    );
+    let target = (bbox.right() + 50.0, bbox.top() + 15.0);
+    pointer(&mut state, target.0.into(), target.1.into(), &mut dirty);
+    super::super::handle_pointer_button(&mut state, MouseButton::Left, false, &mut dirty);
+    assert_eq!(handle(&state.annotations[0]), Some(target));
+    assert_eq!(state.annotations[0].bbox, bbox);
+    state.undo(&mut dirty);
+    assert_eq!(handle(&state.annotations[0]), Some(original));
+    state.redo(&mut dirty);
+    assert_eq!(handle(&state.annotations[0]), Some(target));
+    state.select_annotation_index(Some(0));
+    super::super::refresh_panels(&mut state, &mut dirty);
+    click_callout(&mut state, &mut dirty);
+    assert!(handle(&state.annotations[0]).is_none());
+    assert!(state.tool_settings.text_callout);
+    state.undo(&mut dirty);
+    assert_eq!(handle(&state.annotations[0]), Some(target));
+    assert_eq!(content(&state), "Note");
+}
+
 /// 【文字事务测试】【状态对照】返回 state 与 Qt 纯文本接口同义的状态，不把预览正文当作持久标注
 fn observed(state: &EditorState) -> serde_json::Value {
     let session = state.text_session.as_ref();

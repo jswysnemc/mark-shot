@@ -70,6 +70,65 @@ fn draw(
     image
 }
 
+/// 【文字气泡】【绘制边界】验证半透明指向三角形、局部缓冲及旋转命中，无参数和返回值
+#[test]
+fn callout_tail_matches_pixels_damage_and_rotated_hits() {
+    use mark_shot::features::text::callout::{self, Tip};
+    let mut ann = annotation("Note");
+    let (mut editor, mut fonts) = layout(&mut ann);
+    let bounds = ann.bbox;
+    let AnnotationShape::Text { appearance, .. } = &mut ann.shape else {
+        unreachable!()
+    };
+    appearance.callout = Some(Tip::Offset((0.0, 60.0)));
+    appearance.background = Color::from_rgba8(16, 32, 64, 128);
+    let tip = callout::handle(&ann).unwrap();
+    assert_eq!(ann.text_painted_bounds().bottom(), tip.1);
+    assert!(ann.damage_bbox(false).bottom() >= tip.1);
+    let sample = (tip.0, bounds.bottom() + 8.0);
+    for scale in [1.0, 1.5, 2.0] {
+        let image = draw(
+            &ann,
+            &mut editor,
+            &mut fonts,
+            (256, 256),
+            scale,
+            (0.0, 0.0),
+            false,
+        );
+        let x = (sample.0 * scale) as u32;
+        let y = (sample.1 * scale) as u32;
+        assert_eq!(image.pixel(x, y).unwrap().alpha(), 128);
+        assert_eq!(image.pixel(x + 20, y).unwrap().alpha(), 0);
+        let crop = draw(
+            &ann,
+            &mut editor,
+            &mut fonts,
+            (256, 128),
+            scale,
+            (0.0, bounds.bottom()),
+            false,
+        );
+        assert_eq!(crop.pixel(x, (8.0 * scale) as u32).unwrap().alpha(), 128);
+    }
+    for degrees in [0.0, 45.0, 90.0, 180.0, 270.0] {
+        ann.rotation_degrees = degrees;
+        let point = ann.to_visual(sample);
+        assert!(callout::contains(&ann, point));
+        assert!(!callout::contains(
+            &ann,
+            ann.to_visual((sample.0 + 20.0, sample.1))
+        ));
+        let damage = ann.damage_bbox(false);
+        assert!(
+            point.0 >= damage.left()
+                && point.0 <= damage.right()
+                && point.1 >= damage.top()
+                && point.1 <= damage.bottom()
+        );
+    }
+}
+
 /// 【文字测试】【像素字号】点字号先取整再转换并取整像素，覆盖默认、上下限及缩小显示
 #[test]
 fn point_sizes_match_the_qt_integer_pixel_conversion() {

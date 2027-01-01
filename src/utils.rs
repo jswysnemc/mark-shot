@@ -310,6 +310,7 @@ pub fn cursor_for_handle(handle: SelectionHandle, dragging: bool) -> Option<Curs
         }
         SelectionHandle::AngleVertex
         | SelectionHandle::ColorSampleTip
+        | SelectionHandle::CalloutTip
         | SelectionHandle::AngleFirstArm
         | SelectionHandle::AngleSecondArm
         | SelectionHandle::LinePoint(_)

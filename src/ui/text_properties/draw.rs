@@ -121,12 +121,14 @@ pub fn draw(p: &mut Painter, panel: &SettingsPanel, current_color: Color) {
         (Control::Background, icons::BACKGROUND),
         (Control::Font, icons::FONT),
         (Control::Edit, icons::EDIT),
+        (Control::Callout, icons::CALLOUT),
     ] {
         let Some(cell) = layout.controls[control.index()] else {
             continue;
         };
         let hovered = panel.hovered == Some(control.index());
-        let selected = panel.selected == Some(control.index());
+        let selected = panel.selected == Some(control.index())
+            || control == Control::Callout && panel.text_callout;
         let mut ink = palette.text;
         if matches!(control, Control::Color | Control::Background) {
             let color = if control == Control::Color {

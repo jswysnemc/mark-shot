@@ -17,6 +17,28 @@ pub enum Property {
     Italic(bool),
 }
 
+/// 【文字气泡】【开关】切换 state 的选中文字或工具默认值，dirty 接收重绘范围，无返回值
+pub fn toggle_callout(state: &mut EditorState, dirty: &mut u32) {
+    let selected = active_annotation_idx(state).is_some();
+    super::edits::commit_settings_change(
+        state,
+        true,
+        true,
+        |tools| {
+            if !selected {
+                tools.text_callout = !tools.text_callout;
+            }
+        },
+        |annotation| {
+            if let AnnotationShape::Text { appearance, .. } = &mut annotation.shape {
+                appearance.callout = appearance.callout.is_none().then(Default::default);
+            }
+        },
+        dirty,
+    );
+    super::text_session::sync_style(state, dirty);
+}
+
 /// 【文字属性】【当前字号】返回 state 选中文字或工具默认使用的原始点字号，不返回预览像素
 pub fn current_points(state: &EditorState) -> f32 {
     active_annotation_idx(state)

@@ -276,7 +276,13 @@ pub fn apply_annotation_drag(state: &mut EditorState, global: (f64, f64)) {
     ));
 
     // 2. 【标注】【更新拖动】普通手势和专用工具均以开始时的几何快照计算，不累计旋转或缩放误差
-    if handle == SelectionHandle::CornerRadius {
+    if handle == SelectionHandle::CalloutTip {
+        let before = &state.ann_drag.as_ref().unwrap().orig;
+        if let AnnotationShape::Text { appearance, .. } = &mut ann.shape {
+            appearance.callout =
+                crate::features::text::callout::dragged(before, start_global, global);
+        }
+    } else if handle == SelectionHandle::CornerRadius {
         let before = &state.ann_drag.as_ref().unwrap().orig;
         if let Some(value) = corner_radius::dragged(before, start_global, global) {
             corner_radius::set(&mut ann.shape, value);

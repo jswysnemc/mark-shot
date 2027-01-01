@@ -6,6 +6,7 @@ use tiny_skia::Color;
 pub struct TextAppearance {
     pub family: String,
     pub background: Color,
+    pub callout: Option<super::callout::Tip>,
     pub size_scale: f32,
 }
 
@@ -15,6 +16,7 @@ impl Default for TextAppearance {
         Self {
             family: "Sans Serif".into(),
             background: Color::TRANSPARENT,
+            callout: None,
             size_scale: 1.0,
         }
     }

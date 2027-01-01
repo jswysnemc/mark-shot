@@ -88,9 +88,9 @@ pub fn draw_annotation_handles_only(p: &mut Painter, ann: &Annotation) {
             draw_annotation_handles(p, &bounds);
         }
     }
-    if let Some(point) =
+    if let Some(point) = crate::features::text::callout::handle(ann).or_else(|| {
         crate::features::annotation_selection::corner_radius::position(ann, p.window_units())
-    {
+    }) {
         crate::ui::annotation_selection::draw::circle(
             p,
             point,

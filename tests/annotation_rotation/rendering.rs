@@ -149,6 +149,33 @@ pub(super) fn text() -> Annotation {
     annotation
 }
 
+/// 【文字气泡】【旋转导出】验证四边指向在旋转、设备缩放和导出时保留实际像素，无参数和返回值
+#[test]
+fn callout_tails_survive_rotated_export_on_all_sides() {
+    use mark_shot::features::text::callout::{self, Tip};
+    for offset in [(0.0, 90.0), (0.0, -90.0), (98.0, 0.0), (-98.0, 0.0)] {
+        let mut ann = text();
+        let AnnotationShape::Text { appearance, .. } = &mut ann.shape else {
+            unreachable!()
+        };
+        appearance.callout = Some(Tip::Offset(offset));
+        ann.rotation_degrees = 35.0;
+        let tail = callout::tail(&ann).unwrap();
+        let [a, b] = tail.base;
+        let sample = ann.to_visual((
+            (a.0 + b.0 + 2.0 * tail.tip.0) / 4.0,
+            (a.1 + b.1 + 2.0 * tail.tip.1) / 4.0,
+        ));
+        assert!(callout::contains(&ann, sample));
+        for image in [render(&ann, 2.0), render_at(&ann.scaled(2.0), 1.0, 512)] {
+            let pixel = image
+                .pixel((sample.0 * 2.0) as u32, (sample.1 * 2.0) as u32)
+                .unwrap();
+            assert!(pixel.alpha() >= 250, "{offset:?} {pixel:?}");
+        }
+    }
+}
+
 /// 【普通标注旋转验证】【真实文字】旋转正文保持原始字形，不能只移动文字锚点或旋转外围控制点，无参数、无返回值
 #[test]
 fn text_body_rotates_its_actual_glyphs() {

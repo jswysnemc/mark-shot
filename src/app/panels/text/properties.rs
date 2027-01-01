@@ -177,6 +177,10 @@ pub fn finish(state: &mut EditorState, activate: bool, dirty: &mut u32) -> bool 
     {
         match press.control {
             Control::Font => super::font_popup::toggle(state, dirty),
+            Control::Callout => {
+                text_edits::toggle_callout(state, dirty);
+                super::super::settings::update_settings_panel(state, dirty);
+            }
             Control::Edit => {
                 if let Some(index) = state.selected_annotation_index() {
                     let id = state.annotations[index].id;

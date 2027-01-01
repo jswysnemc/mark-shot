@@ -114,6 +114,10 @@ pub fn update_settings_panel(editor_state: &mut EditorState, dirty_mask: &mut u3
     }
     let ann_idx = active_annotation_idx(editor_state);
     let selected_ann = ann_idx.and_then(|i| editor_state.annotations.get(i));
+    editor_state.settings_panel.text_callout = match selected_ann.map(|ann| &ann.shape) {
+        Some(AnnotationShape::Text { appearance, .. }) => appearance.callout.is_some(),
+        _ => editor_state.tool_settings.text_callout,
+    };
     editor_state.settings_panel.text_background = match selected_ann.map(|ann| &ann.shape) {
         Some(AnnotationShape::Text { appearance, .. }) => appearance.background,
         _ => editor_state.tool_settings.text_background,
@@ -261,12 +265,10 @@ pub fn update_settings_panel(editor_state: &mut EditorState, dirty_mask: &mut u3
                 crate::ui::toolbar::metrics::icon(),
                 selected_ann.is_some() && editor_state.selected_tool == Tool::Pick,
             )
+            .with_callout()
             .fit(available_width)
         })
     };
-    if text_layout.is_some_and(|layout| layout.controls[5].is_some()) {
-        new_widgets = crate::ui::settings_panel::TEXT_EDIT_WIDGETS;
-    }
     let layout_changed = editor_state.settings_panel.text_layout != text_layout
         || editor_state.settings_panel.widgets.len() != new_widgets.len();
     editor_state.settings_panel.text_layout = text_layout;

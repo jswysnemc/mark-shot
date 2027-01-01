@@ -187,7 +187,9 @@ pub fn initial(annotation: &Annotation, point: Point, window: WindowUnits) -> bo
     if let AnnotationShape::Ruler { measurement } = annotation.shape {
         return ruler::drag::body_hit(measurement, point, tolerance, true) != SelectionHandle::None;
     }
-    if special_drag(annotation, point, window) != SelectionHandle::None {
+    if crate::features::text::callout::contains(annotation, point)
+        || special_drag(annotation, point, window) != SelectionHandle::None
+    {
         return true;
     }
     if let AnnotationShape::ColorSample { sample } = annotation.shape {
@@ -242,6 +244,14 @@ pub fn selected(annotation: &Annotation, point: Point, window: WindowUnits) -> S
         .is_some_and(|center| distance(center, point) <= window.canvas(8.0))
     {
         return SelectionHandle::CornerRadius;
+    }
+    if crate::features::text::callout::handle(annotation)
+        .is_some_and(|tip| distance(tip, point) <= window.canvas(9.0))
+    {
+        return SelectionHandle::CalloutTip;
+    }
+    if crate::features::text::callout::contains(annotation, point) {
+        return SelectionHandle::Move;
     }
     let special = special_with_padding(annotation, point, window, window.canvas(super::frame::GAP));
     if special != SelectionHandle::None {

@@ -104,6 +104,7 @@ pub struct ToolSettings {
     pub font_size: f32,
     pub text_family: String,
     pub text_background: Color,
+    pub text_callout: bool,
     pub strength: f32,
     pub filter_mode: crate::features::filter::FilterMode,
     pub bold: bool,
@@ -171,6 +172,7 @@ impl Default for ToolSettings {
                 .clone()
                 .unwrap_or_else(|| "Sans Serif".into()),
             text_background: saved.text_background.unwrap_or(Rgba(0, 0, 0, 0)).color(),
+            text_callout: false,
             font_size: saved
                 .font_size
                 .unwrap_or(tools.font.size)

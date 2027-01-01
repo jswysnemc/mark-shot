@@ -437,14 +437,8 @@ pub const TEXT_WIDGETS: &[SettingsWidget] = &[
     SettingsWidget::TextControl(crate::ui::text_properties::layout::Control::Color),
     SettingsWidget::TextControl(crate::ui::text_properties::layout::Control::Background),
     SettingsWidget::TextControl(crate::ui::text_properties::layout::Control::Font),
-];
-pub const TEXT_EDIT_WIDGETS: &[SettingsWidget] = &[
-    SettingsWidget::TextControl(crate::ui::text_properties::layout::Control::Size),
-    SettingsWidget::TextControl(crate::ui::text_properties::layout::Control::Opacity),
-    SettingsWidget::TextControl(crate::ui::text_properties::layout::Control::Color),
-    SettingsWidget::TextControl(crate::ui::text_properties::layout::Control::Background),
-    SettingsWidget::TextControl(crate::ui::text_properties::layout::Control::Font),
     SettingsWidget::TextControl(crate::ui::text_properties::layout::Control::Edit),
+    SettingsWidget::TextControl(crate::ui::text_properties::layout::Control::Callout),
 ];
 
 impl SettingsWidget {

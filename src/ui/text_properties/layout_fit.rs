@@ -62,7 +62,9 @@ mod tests {
     /// 【文字属性测试】【放大换行】无参数，最大字号在窄窗口内保留全部控件且绘制区域与命中一致
     #[test]
     fn large_font_wraps_groups_without_clipping_or_changing_hit_targets() {
-        let layout = TextLayout::new(56.0, 24.0, 48.0, true).fit(624.0);
+        let layout = TextLayout::new(56.0, 24.0, 48.0, true)
+            .with_callout()
+            .fit(624.0);
         assert!(layout.size.0 <= 624.0);
         assert!(layout.size.1 > 80.0);
         for (index, cell) in layout.controls.iter().enumerate() {
