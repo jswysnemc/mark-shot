@@ -66,6 +66,61 @@ fn clavis_panel_restores_both_output_offsets_without_changing_exact_positions() 
     }
 }
 
+/// 【niri 窗口识别回归】【隐藏停靠栏】无参数，验证平铺候选框补齐顶部预留空间且浮动坐标不变，无返回值
+#[test]
+fn noctalia_overlay_dock_preserves_the_top_bar_offset() {
+    let outputs = serde_json::from_value(json!({"DP-1":{"logical":{
+        "x":0,"y":0,"width":1920,"height":1080
+    }}}))
+    .unwrap();
+    let workspace =
+        serde_json::from_value(json!({"id":1,"output":"DP-1","is_active":true})).unwrap();
+    let windows = serde_json::from_value::<Vec<model::Window>>(json!([
+        {"id":1,"workspace_id":1,"layout":{
+            "pos_in_scrolling_layout":[0,0],"tile_pos_in_workspace_view":null,
+            "tile_size":[900,1018],"window_size":[896,1014]
+        }},
+        {"id":2,"workspace_id":1,"is_floating":true,"layout":{
+            "tile_pos_in_workspace_view":[552,332],"window_size":[700,450]
+        }}
+    ]))
+    .unwrap();
+    let mut layers = vec![
+        surface("noctalia-bar-default", "DP-1", "Top"),
+        surface("noctalia-dock", "DP-1", "Top"),
+    ];
+    let home = tempfile::tempdir().unwrap();
+    let state = home.path().join("state/settings.toml");
+    std::fs::create_dir(home.path().join("state")).unwrap();
+    std::fs::write(
+        home.path().join("config.toml"),
+        "[dock]\nauto_hide=true\nreserve_space=true",
+    )
+    .unwrap();
+    super::noctalia::filter_from(&mut layers, home.path(), None);
+    assert_eq!(layers.len(), 2);
+    std::fs::write(
+        &state,
+        "[dock]\nreserve_space=false\n[dock.monitor.external]\nmatch='DP-2'\nreserve_space=true",
+    )
+    .unwrap();
+    layers.push(surface("noctalia-dock", "DP-2", "Top"));
+    super::noctalia::filter_from(&mut layers, home.path(), Some(&state));
+    assert_eq!(layers.len(), 2);
+    assert_eq!(layers[1].output.as_deref(), Some("DP-2"));
+    let actual = geometry::build(
+        &outputs,
+        &[workspace],
+        &windows,
+        &layers,
+        &layout::Layout::default(),
+        &settings(),
+    );
+    assert_eq!(actual.len(), 2);
+    assert_eq!(actual[0].rect.top(), 332.0);
+    assert_eq!(actual[1].rect.top(), 46.0);
+}
+
 /// 【niri 窗口识别回归】【保守推算】无参数，验证方向、层级、输出、占用上限和显式覆盖，无返回值
 #[test]
 fn custom_panel_inference_requires_matching_horizontal_surface_and_bounded_height() {

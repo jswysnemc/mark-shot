@@ -3,6 +3,7 @@
 mod geometry;
 mod layout;
 mod model;
+mod noctalia;
 mod panel_inference;
 #[cfg(test)]
 mod panel_inference_tests;
@@ -24,10 +25,11 @@ pub(super) async fn snapshot(connection: &Connection, path: &Path) -> Result<Vec
     let workspaces: Vec<model::Workspace> =
         client.query(&json!("Workspaces"), "Workspaces").await?;
     let windows: Vec<model::Window> = client.query(&json!("Windows"), "Windows").await?;
-    let layers: Vec<model::Layer> = client
+    let mut layers: Vec<model::Layer> = client
         .query(&json!("Layers"), "Layers")
         .await
         .unwrap_or_default();
+    noctalia::filter_layers(&mut layers);
     Ok(geometry::build(
         &outputs,
         &workspaces,
