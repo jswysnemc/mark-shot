@@ -53,6 +53,28 @@ fn result(path: &Path) -> serde_json::Value {
     }
 }
 
+/// 【打开方式测试】【自定义程序】无参数，验证配置解析及带空格程序路径和图片单参数交付，无返回值
+#[cfg(target_os = "linux")]
+#[test]
+fn configured_program_receives_one_literal_image_path() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let program = root.path().join("PicPick Portable");
+    let image = root.path().join("image %f & test.png");
+    let output = root.path().join("args.json");
+    std::fs::write(&program, format!("#!/usr/bin/python3\nimport sys, json, pathlib\npathlib.Path({:?}).write_text(json.dumps(sys.argv[1:]))\n", output)).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let config: mark_shot::config::Config =
+        toml::from_str(&format!("[open_with]\nPicPick = '{}'", program.display())).unwrap();
+    let apps = mark_shot::features::external_actions::open_with::discover(&config.open_with);
+    let action = &apps[0];
+    assert_eq!(action.name(), "PicPick");
+    assert!(action.needs_image() && action.close_on_start());
+    assert!(launch::start(action, None, "").is_err());
+    launch::start(action, Some(&image), "").unwrap();
+    assert_eq!(result(&output), serde_json::json!([image]));
+}
+
 /// 【外部动作测试】【桌面过滤】NoDisplay 图片查看器正常保留，Hidden、无图片 MIME、非应用和动作分组不进入打开方式列表
 #[test]
 fn desktop_entries_filter_visibility_mime_and_action_sections() {

@@ -65,7 +65,9 @@ pub(super) fn lookup(source: &str) -> Option<&'static str> {
         "Failed to save settings" => "保存设置失败",
         "Open with" => "打开方式",
         "Extensions" => "扩展",
-        "No image desktop entries found" => "未找到图片桌面程序",
+        "No image apps found. Add executable paths under [open_with] in config.toml." => {
+            "未找到图片程序。请在 config.toml 的 [open_with] 下添加程序路径。"
+        }
         "No extension commands configured.\nCreate %1" => "未配置扩展命令。\n请创建 %1",
         _ => return None,
     })

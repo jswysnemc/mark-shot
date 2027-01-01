@@ -4,7 +4,7 @@ use crate::{
     AppResult,
     backend::ScreenOverlay,
     editor::{EditorState, dirty::apply_damage_rects},
-    features::external_actions::{Action, desktop_apps, extensions, launch},
+    features::external_actions::{Action, extensions, launch, open_with},
     renderer::{Painter, text::TextStyle},
     theme::Rgba,
     types::{MouseButton, ScrollEvent},
@@ -58,17 +58,12 @@ pub fn toggle(state: &mut EditorState, kind: Kind, dirty: &mut u32) {
     state.input.right_clicks.clear();
     let language = crate::ui::language::Language::current();
     let (actions, message) = match kind {
-        Kind::OpenWith => {
-            #[cfg(target_os = "macos")]
-            let apps = desktop_apps::registered();
-            #[cfg(not(target_os = "macos"))]
-            let apps = desktop_apps::discover(&desktop_apps::search_dirs());
-            let actions = apps.into_iter().map(Action::Desktop).collect();
-            (
-                actions,
-                language.text("No image desktop entries found").to_owned(),
-            )
-        }
+        Kind::OpenWith => (
+            open_with::discover(&crate::config::get().open_with),
+            language
+                .text("No image apps found. Add executable paths under [open_with] in config.toml.")
+                .to_owned(),
+        ),
         Kind::Extensions => match extensions::config_path() {
             Ok(path) => match extensions::load(&path) {
                 Ok(commands) => (

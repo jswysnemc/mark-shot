@@ -88,6 +88,13 @@ pub fn temporary_image(png: &[u8], directory: &Path) -> io::Result<tempfile::Nam
 /// 【外部动作】【独立启动】为 action 交付 image 与 geometry，返回启动结果；成功只表示程序完成 exec，不等待外部业务结束
 pub fn start(action: &Action, image: Option<&Path>, geometry: &str) -> io::Result<()> {
     let mut command = match action {
+        Action::Program { path, .. } => {
+            let image =
+                image.ok_or_else(|| io::Error::other("image application requires an image"))?;
+            let mut command = Command::new(path);
+            command.arg(image);
+            command
+        }
         #[cfg(target_os = "macos")]
         Action::Desktop(app) => {
             let image =

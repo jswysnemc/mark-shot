@@ -101,7 +101,10 @@ pub(super) fn warn_unknown_keys(text: &str, origin: &str) {
                 (None, _) => complain(format!("config: {origin}: unknown key {full}, ignoring it")),
                 // 1. 【配置】【独立校验】快捷键、翻译厂商和导出兼容字段由各自解析器处理，额外请求正文允许服务专有字段
                 (Some(_), _)
-                    if matches!(full.as_str(), "keys" | "translation" | "export" | "upload") => {}
+                    if matches!(
+                        full.as_str(),
+                        "keys" | "translation" | "export" | "upload" | "open_with"
+                    ) => {}
                 (Some(toml::Value::Table(known)), toml::Value::Table(user)) => {
                     walk(user, known, &full, origin)
                 }

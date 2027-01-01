@@ -97,6 +97,7 @@ pub struct Config {
     pub capture: capture::Capture,
     pub recording: recording::Recording,
     pub desktop: desktop::Desktop,
+    pub open_with: BTreeMap<String, PathBuf>,
     pub ui: Ui,
     #[serde(default, skip_serializing_if = "matugen::Palette::is_empty")]
     pub(crate) matugen: matugen::Palette,
@@ -146,6 +147,7 @@ impl Default for Config {
             capture: capture::Capture::default(),
             recording: recording::Recording::default(),
             desktop: desktop::Desktop::default(),
+            open_with: BTreeMap::new(),
             ui: Ui::default(),
             matugen: matugen::Palette::default(),
             startup: Startup::default(),
