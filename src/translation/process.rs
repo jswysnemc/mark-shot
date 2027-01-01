@@ -109,7 +109,8 @@ async fn read_limited(reader: impl tokio::io::AsyncRead + Unpin, limit: usize) -
 }
 
 /// 【翻译任务】【外部执行】按服务、命令、原文、目标、配置路径、cancellation 和 timeout 返回有限结果，取消或超时后先终止进程组再回收直接子进程
-#[cfg(test)]
+// 1. 【翻译命令测试】【平台范围】仅 Unix 的命令测试调用该入口，Windows 测试使用 run_request
+#[cfg(all(test, unix))]
 pub(crate) async fn run(
     provider: Provider,
     template: &str,

@@ -1,6 +1,7 @@
 //! 【翻译任务测试】【真实资源】本地 TCP 请求验证取消、超时和一次性交付，拒绝依赖用户凭据或外部网络
 
 use super::*;
+#[cfg(unix)]
 use crate::translation::source_segments;
 use std::{
     io::{Read, Write},
@@ -10,6 +11,8 @@ use std::{
 
 mod catalog_tests;
 mod image_tests;
+// 1. 【翻译任务测试】【平台范围】进程测试依赖 POSIX shell 引用和 /proc 进程检查，仅在 Unix 运行
+#[cfg(unix)]
 mod process_tests;
 mod provider_tests;
 mod response_tests;
@@ -234,6 +237,7 @@ fn actual_http_errors_cannot_echo_configured_credentials() {
 }
 
 /// 【翻译任务测试】【命令取消】自定义命令优先于缺失服务，取消同时终止独立进程组中的后代，不遗留睡眠工作，无参数、无返回值
+#[cfg(unix)]
 #[test]
 fn command_priority_and_cancel_reclaim_the_owned_process_group() {
     let root = tempfile::tempdir().unwrap();

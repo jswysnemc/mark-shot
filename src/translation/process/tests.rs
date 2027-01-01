@@ -1,9 +1,12 @@
 //! 【翻译命令测试】【实际进程】验证 shell 参数引用、有限协议和私有输入，不运行用户配置中的命令
 
 use super::*;
+// 1. 【翻译命令测试】【平台范围】占位符引用和真实 python 进程断言依赖 POSIX /usr/bin/python3，仅在 Unix 运行
+#[cfg(unix)]
 use serde_json::json;
 
 /// 【翻译命令测试】【占位符引用】路径和目标中的 shell 元字符保持字面参数，缺少占位符时只追加输入文件，无参数、无返回值
+#[cfg(unix)]
 #[test]
 fn placeholders_are_quoted_and_preserve_original_append_rules() {
     assert_eq!(quote("a'b"), "'a'\\''b'");
@@ -32,6 +35,7 @@ fn placeholders_are_quoted_and_preserve_original_append_rules() {
 }
 
 /// 【翻译命令测试】【占位符字面量】输入路径和语言包含其他占位符时保持字面参数，不递归展开用户数据，无参数、无返回值
+#[cfg(unix)]
 #[test]
 fn placeholder_values_are_not_reinterpreted_as_template_markers() {
     assert_eq!(
@@ -46,6 +50,7 @@ fn placeholder_values_are_not_reinterpreted_as_template_markers() {
 }
 
 /// 【翻译命令测试】【真实输入文件】实际子进程检查私有权限和原文快照，返回固定译文，结束后临时文件已经删除，无参数、无返回值
+#[cfg(unix)]
 #[test]
 fn command_receives_private_original_protocol_and_cleans_up_input() {
     let root = tempfile::tempdir().unwrap();

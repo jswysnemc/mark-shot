@@ -24,6 +24,7 @@ fn blocks() -> Vec<SourceBlock> {
 }
 
 /// 【图片翻译测试】【命令坐标】真实命令接收原图坐标和私有输入，响应行号失配时按面积恢复，任务只通知一次并删除输入
+#[cfg(unix)]
 #[test]
 fn real_command_preserves_image_geometry_and_notifies_once_after_mapping() {
     let root = tempfile::tempdir().unwrap();
@@ -99,6 +100,7 @@ fn native_http_image_request_keeps_paragraph_ids_and_original_text() {
 }
 
 /// 【图片翻译测试】【响应资格】只有文字没有图像坐标的命令回复不能伪造图片翻译成功，原有纯文本协议仍可接收
+#[cfg(unix)]
 #[test]
 fn geometry_free_command_result_is_rejected_for_image_translation() {
     let config = Translation {

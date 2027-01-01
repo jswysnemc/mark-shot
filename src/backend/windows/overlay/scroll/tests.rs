@@ -125,6 +125,16 @@ fn panel_pointer_is_translated_to_the_original_output() {
     ));
 }
 
+/// 【Windows长截图测试】【可见样式】按 hwnd 返回窗口自身的 WS_VISIBLE 样式位，不依赖交互桌面上的 IsWindowVisible 结果
+fn visible_style(hwnd: isize) -> isize {
+    unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(
+            hwnd as _,
+            windows_sys::Win32::UI::WindowsAndMessaging::GWL_STYLE,
+        ) & windows_sys::Win32::UI::WindowsAndMessaging::WS_VISIBLE as isize
+    }
+}
+
 /// 【Windows长截图测试】【污染隔离】面板重叠选区时隐藏并拒绝在途帧，干净帧后才允许暂停界面恢复
 #[test]
 fn overlapping_panel_rejects_stale_frames_before_restoring_controls() {
@@ -137,23 +147,23 @@ fn overlapping_panel_rejects_stale_frames_before_restoring_controls() {
     let region = tiny_skia::Rect::from_xywh(400.0, 100.0, 300.0, 300.0).unwrap();
     assert!(!overlay.allow_scroll(region).unwrap());
     assert!(overlay.scroll_controls_hidden());
-    let hwnd = overlay.surfaces[0].1.handle() as _;
-    assert_eq!(
-        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd) },
-        0
+    let hwnd = overlay.surfaces[0].1.handle();
+    assert_eq!(visible_style(hwnd), 0);
+    // 1. 【Windows长截图测试】【期限已过】使用已过去的期限代替等待 150ms，消除同一时钟刻度内的比较竞态
+    overlay.scroll.repaint_after = Some(
+        std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_millis(1))
+            .unwrap_or_else(std::time::Instant::now),
     );
-    overlay.scroll.repaint_after = Some(std::time::Instant::now());
     assert!(!overlay.allow_scroll(region).unwrap());
+    assert!(overlay.scroll.repaint_after.is_none());
     assert!(overlay.allow_scroll(region).unwrap());
     overlay
         .configure_scroll_panel(overlay.scroll.rect.unwrap(), true)
         .unwrap();
     paint(&mut overlay);
     assert!(!overlay.scroll_controls_hidden());
-    assert_ne!(
-        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd) },
-        0
-    );
+    assert_ne!(visible_style(hwnd), 0);
 }
 
 /// 【Windows长截图测试】【暂停恢复】保存对话框隐藏后恢复原面板，窗口身份及局部尺寸保持一致

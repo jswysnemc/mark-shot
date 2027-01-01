@@ -9,12 +9,12 @@ use crate::{
         translation::input::{self, Field},
     },
     keys::{Key, Mods},
-    types::{
-        popup::PopupEvent,
-        text_input::{Edit, Preedit},
-    },
+    types::popup::PopupEvent,
     ui::text_editor::EditEvent,
 };
+// 1. 【OCR 翻译测试】【平台范围】文本输入事件只由 POSIX 命令测试使用，其他平台不导入
+#[cfg(unix)]
+use crate::types::text_input::{Edit, Preedit};
 
 /// 【OCR 翻译测试】【私有窗口】按 command 创建临时配置与未映射窗口，返回两者；所有任务使用本地命令，不读取环境凭据
 pub(in crate::features::ocr_result) fn window(command: &str) -> (tempfile::TempDir, ResultWindow) {
@@ -44,6 +44,7 @@ pub(in crate::features::ocr_result) fn window(command: &str) -> (tempfile::TempD
 }
 
 /// 【OCR 翻译测试】【真实完成等待】在实际期限内向 window 交付 Wake 并等待任务完成，无返回值，超时直接失败
+#[cfg(unix)]
 fn finish(window: &mut ResultWindow) {
     let deadline = Instant::now() + Duration::from_secs(2);
     while window.translation.state.busy() && Instant::now() < deadline {
@@ -63,6 +64,7 @@ fn key(key: Option<Key>, text: &str, mods: Mods) -> WindowEvent {
 }
 
 /// 【OCR 翻译测试】【候选快照隔离】任务使用确认原文，忙碌中原文继续编辑，完成只更新译文并显示过期提示，无参数、无返回值
+#[cfg(unix)]
 #[test]
 fn real_task_preserves_source_composition_and_later_source_edits() {
     let command = "sleep 0.2; printf '%s' '{\"tokens\":[{\"text\":\"translated\"}]}' < {input}";
@@ -294,6 +296,7 @@ fn stale_translation_popup_cannot_edit_the_replacement_editor() {
 }
 
 /// 【OCR 翻译测试】【候选不改变业务状态】取消显示候选和没有历史的撤销不触发原文变化，原版取消提示应保留，无参数、无返回值
+#[cfg(unix)]
 #[test]
 fn canceled_notice_survives_composition_cancellation_and_noop_undo() {
     let (_root, mut window) =
