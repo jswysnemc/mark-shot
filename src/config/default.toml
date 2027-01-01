@@ -1,4 +1,4 @@
-# Mark Shot 完整配置参考（--default-config 输出）
+# Mark Shot 完整配置参考（--print-default-config 输出）
 # 首次启动只创建最小偏好文件；未写入的字段自动继承当前版本默认值
 # 删除单项可以恢复继承。设置窗口保留注释和未知字段，按项原子保存
 # [ui].theme 控制明暗模式；[theme] 以及各组件尺寸属于高级外观参数
