@@ -16,7 +16,8 @@ use std::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-#[cfg(test)]
+// 1. 【OCR 翻译测试】【平台范围】资源清理测试使用 POSIX python3 命令和 /proc 进程检查，仅在 Unix 运行
+#[cfg(all(test, unix))]
 mod lifecycle_tests;
 #[cfg(test)]
 pub(in crate::features::ocr_result) mod tests;
