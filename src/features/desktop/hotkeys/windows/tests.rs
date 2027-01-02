@@ -197,25 +197,62 @@ fn hook_selects_the_binding_with_matching_modifiers() {
     );
 }
 
-/// 【Windows快捷键测试】【开始菜单】无参数，截获Win组合后只吞掉一次随后的Win释放，避免系统打开开始菜单
+/// 【Windows快捷键测试】【开始菜单】无参数，只有仅含 Win 的组合在吞掉触发键后需要注入其他按键防止开始菜单
 #[test]
-fn captured_logo_combination_swallows_the_win_release() {
-    let mut suppress = true;
-    assert!(print_screen::swallow_logo_release(
-        &mut suppress,
-        u32::from(VK_LWIN)
-    ));
-    assert!(!suppress);
-    assert!(!print_screen::swallow_logo_release(
-        &mut suppress,
-        u32::from(VK_LWIN)
-    ));
-    let mut suppress = true;
-    assert!(!print_screen::swallow_logo_release(
-        &mut suppress,
-        u32::from(VK_SHIFT)
-    ));
-    assert!(suppress);
+fn only_logo_only_combinations_need_the_start_menu_guard() {
+    assert!(print_screen::needs_start_menu_guard(Mods {
+        logo: true,
+        ..Mods::default()
+    }));
+    assert!(!print_screen::needs_start_menu_guard(Mods {
+        logo: true,
+        shift: true,
+        ..Mods::default()
+    }));
+    assert!(!print_screen::needs_start_menu_guard(Mods {
+        logo: true,
+        ctrl: true,
+        ..Mods::default()
+    }));
+    assert!(!print_screen::needs_start_menu_guard(Mods {
+        logo: true,
+        alt: true,
+        ..Mods::default()
+    }));
+    assert!(!print_screen::needs_start_menu_guard(Mods::default()));
+}
+
+/// 【Windows快捷键测试】【释放透传】无参数，截获 Win+Shift+S 后 Win 释放不被吞掉，系统不会留下按住的 Win 修饰键
+#[test]
+fn captured_win_combination_passes_the_win_release() {
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let reporter = Reporter {
+        sender,
+        generation: 1,
+        hotkey: true,
+    };
+    let chord = Chord {
+        mods: Mods {
+            shift: true,
+            logo: true,
+            ..Mods::default()
+        },
+        key: Key::Char('s'),
+    };
+    let mut bindings = vec![print_screen::Binding::new(chord, Action::Capture, reporter).unwrap()];
+    let mut mods = Mods::default();
+    print_screen::track(&mut mods, u32::from(VK_LWIN), true);
+    print_screen::track(&mut mods, u32::from(VK_SHIFT), true);
+    let (s, _) = virtual_key(Key::Char('s')).unwrap();
+    assert_eq!(
+        print_screen::press(&mut bindings, s, mods),
+        print_screen::Press::Fire(0)
+    );
+    assert!(print_screen::release(&mut bindings, s));
+    print_screen::track(&mut mods, u32::from(VK_LWIN), false);
+    print_screen::track(&mut mods, u32::from(VK_SHIFT), false);
+    assert_eq!(mods, Mods::default());
+    assert!(!print_screen::release(&mut bindings, u32::from(VK_LWIN)));
 }
 
 /// 【Windows快捷键测试】【键盘布局】无参数，注册标点时保留系统映射所需修饰键，扩展Unicode不能截断成其他按键
