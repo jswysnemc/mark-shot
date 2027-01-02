@@ -150,7 +150,9 @@ See [Nix](docs/nix.md) for package contents, checks, and NixOS usage.
   archive from [Releases](https://github.com/jswysnemc/mark-shot/releases), extract it, and run
   the executable.
 - **Windows installer**: Download `mark-shot-native-*-windows-x86_64-msvc-setup.exe` and follow
-  the setup wizard. The portable ZIP is available as well.
+  the setup wizard, or run `winget install jswysnemc.mark-shot`. Setup adds the install directory
+  to your user PATH, so `mark-shot --ocr`, `mark-shot --help` and the other flags work from a new
+  terminal; uninstall removes that PATH entry again. The portable ZIP is available as well.
 - **macOS**: Build the app and DMG from source as described in
   [Installation](docs/installation.md#macos).
 

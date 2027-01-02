@@ -276,6 +276,12 @@ for the current user in `%LOCALAPPDATA%\Programs\Mark Shot`, includes the same r
 and creates Start menu entries for the application and preferences. Its uninstaller preserves
 user preferences and removes login startup registration only when it points to that installation.
 
+Setup also appends its install directory to the current user's `PATH` (the uninstaller removes only
+that entry), so `mark-shot`, `mark-shot --ocr` and `mark-shot --help` work from a new terminal. The
+executable uses the GUI subsystem and attaches to the parent console for terminal output. Because
+double-clicking the program passes no arguments, `mark-shot` without arguments starts the background
+tray service on Windows; pass a flag such as `--ocr`, `-r` or `-f` to capture from a terminal.
+
 Installed packages use this layout:
 
 ```text
