@@ -91,20 +91,23 @@ pub(super) fn release(bindings: &mut [Binding], vk: u32) -> bool {
     true
 }
 
-/// 【Windows快捷键】【Win释放】按待抑制标记和虚拟键决定是否吞掉 Win 键释放，返回吞掉状态
-pub(super) fn swallow_logo_release(suppress: &mut bool, vk: u32) -> bool {
-    if *suppress && matches!(vk as u16, VK_LWIN | VK_RWIN) {
-        *suppress = false;
-        return true;
-    }
-    false
+/// 【Windows快捷键】【开始菜单】按组合判断被吞掉触发键后是否只剩 Win，需要注入一次其他按键防止释放 Win 打开开始菜单
+pub(super) fn needs_start_menu_guard(mods: Mods) -> bool {
+    mods.logo && !mods.ctrl && !mods.alt && !mods.shift
 }
 
-/// 【Windows快捷键】【钩子状态】绑定列表、按事件顺序累计的修饰键与待抑制的 Win 释放
+/// 【Windows快捷键】【开始菜单防护】无参数，注入一次 Shift 按下和释放，系统记录 Win 按住期间有其他按键且不留下卡住的修饰键
+fn guard_start_menu() {
+    unsafe {
+        keybd_event(VK_SHIFT as u8, 0, 0, 0);
+        keybd_event(VK_SHIFT as u8, 0, KEYEVENTF_KEYUP, 0);
+    }
+}
+
+/// 【Windows快捷键】【钩子状态】绑定列表与按事件顺序累计的修饰键
 struct State {
     bindings: Vec<Binding>,
     mods: Mods,
-    suppress_logo_up: bool,
 }
 
 thread_local! {
@@ -117,7 +120,6 @@ thread_local! {
                 alt: false,
                 logo: false,
             },
-            suppress_logo_up: false,
         })
     };
 }
@@ -145,7 +147,6 @@ impl Hook {
             let mut state = state.borrow_mut();
             state.bindings = bindings;
             state.mods = mods;
-            state.suppress_logo_up = false;
         });
         Ok(Self(hook))
     }
@@ -160,7 +161,6 @@ impl Drop for Hook {
         STATE.with(|state| {
             let mut state = state.borrow_mut();
             state.bindings.clear();
-            state.suppress_logo_up = false;
         });
     }
 }
@@ -202,6 +202,12 @@ fn foreign_fullscreen() -> bool {
         {
             return false;
         }
+        // 1. 【Windows快捷键】【最大化窗口】带标题栏的最大化窗口矩形会超出显示器边界，不能当作全屏让位
+        if IsZoomed(foreground) != 0
+            && GetWindowLongPtrW(foreground, GWL_STYLE) as u32 & WS_CAPTION != 0
+        {
+            return false;
+        }
         let mut class = [0u16; 64];
         let length = GetClassNameW(foreground, class.as_mut_ptr(), class.len() as i32).max(0);
         let class = String::from_utf16_lossy(&class[..length as usize]);
@@ -230,7 +236,7 @@ fn foreign_fullscreen() -> bool {
 enum Outcome {
     Pass,
     Swallow,
-    Fire(Action, Reporter),
+    Fire(Action, Reporter, bool),
 }
 
 /// 【Windows快捷键】【按键回调】按系统code、message和data处理接管组合，返回吞掉已处理按键或继续系统钩子链
@@ -257,25 +263,29 @@ unsafe extern "system" fn keyboard(code: i32, message: WPARAM, data: LPARAM) -> 
                                 Outcome::Pass
                             }
                             Press::Fire(index) => {
-                                // 3. 【Windows快捷键】【开始菜单】记录截获的 Win 组合，随后吞掉 Win 释放，系统不会打开开始菜单
-                                state.suppress_logo_up |= state.bindings[index].mods.logo;
+                                // 3. 【Windows快捷键】【开始菜单】不吞掉 Win 释放，避免系统认为 Win 一直按住；仅含 Win 的组合注入一次 Shift 防止开始菜单
                                 let binding = &state.bindings[index];
-                                Outcome::Fire(binding.action, binding.reporter.clone())
+                                Outcome::Fire(
+                                    binding.action,
+                                    binding.reporter.clone(),
+                                    needs_start_menu_guard(binding.mods),
+                                )
                             }
                             // 4. 【Windows快捷键】【重复】自动重复只吞掉，不再触发截图
                             Press::Repeat => Outcome::Swallow,
                             Press::Ignored => Outcome::Pass,
                         }
-                    } else if swallow_logo_release(&mut state.suppress_logo_up, event.vkCode)
-                        || release(&mut state.bindings, event.vkCode)
-                    {
+                    } else if release(&mut state.bindings, event.vkCode) {
                         Outcome::Swallow
                     } else {
                         Outcome::Pass
                     }
                 });
                 match outcome {
-                    Outcome::Fire(action, reporter) => {
+                    Outcome::Fire(action, reporter, guard) => {
+                        if guard {
+                            guard_start_menu();
+                        }
                         reporter.action(action);
                         return 1;
                     }
